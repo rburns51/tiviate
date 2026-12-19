@@ -31,5 +31,6 @@
 "Updating guide… %d programmes": "Updating guide… %d programs",
 "No archive for this programme: the channel's server sent live TV": "No archive for this program: the channel's server sent live TV",
 "Sends your playlists, favourites, channel changes, film progress and settings straight to %s. Recordings stay here.": "Sends your playlists, favorites, channel changes, film progress and settings straight to %s. Recordings stay here.",
-"Colour shows by genre": "Color shows by genre"
+"Colour shows by genre": "Color shows by genre",
+"The guide link sent no programmes, so the previous guide was kept.": "The guide link sent no programs, so the previous guide was kept."
 }

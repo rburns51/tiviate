@@ -1065,5 +1065,6 @@
 "Show video and sound details": "Rādīt attēla un skaņas datus",
 "The resolution, frame rate and sound format beside the channel's name.": "Izšķirtspēja, kadru nomaiņas ātrums un skaņas formāts blakus kanāla nosaukumam.",
 "Episode %d": "%d. sērija",
-"Solid black info bar": "Pilnīgi melna informācijas josla"
+"Solid black info bar": "Pilnīgi melna informācijas josla",
+"The guide link sent no programmes, so the previous guide was kept.": "Programmas saite neatsūtīja nevienu raidījumu, tāpēc tika saglabāta iepriekšējā programma."
 }

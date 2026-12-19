@@ -1067,5 +1067,6 @@
 "Show video and sound details": "వీడియో, ధ్వని వివరాలు చూపించు",
 "The resolution, frame rate and sound format beside the channel's name.": "ఛానెల్ పేరు పక్కన రిజల్యూషన్, ఫ్రేమ్ రేట్, ధ్వని ఫార్మాట్.",
 "Episode %d": "ఎపిసోడ్ %d",
-"Solid black info bar": "పూర్తి నలుపు సమాచార పట్టీ"
+"Solid black info bar": "పూర్తి నలుపు సమాచార పట్టీ",
+"The guide link sent no programmes, so the previous guide was kept.": "గైడ్ లింక్ ఏ కార్యక్రమాలనూ పంపలేదు, కాబట్టి మునుపటి గైడ్‌ను ఉంచాము."
 }

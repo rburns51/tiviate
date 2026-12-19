@@ -292,6 +292,91 @@ class EpgSyncerTest {
     }
 
     /**
+     * An Xtream panel's xmltv.php lists its channels but no programmes while its own guide grab runs (or after it failed).
+     * Taking that as the new guide emptied every channel until the next good refresh: the guide already here stays.
+     */
+    @Test
+    fun aGuideWithChannelsButNoProgrammesKeepsTheGuideAlreadyHere() = runBlocking {
+        val hour = 3_600_000L
+        h.routes["/epg.xml.gz"] = { gzipOctet(guideOf(Triple(h.now - hour, h.now + hour, "On now"), Triple(h.now + hour, h.now + 2 * hour, "Next"))) }
+        val id = setUpPlaylist()
+        h.epgSyncer().syncForPlaylist(id)
+
+        h.routes["/epg.xml.gz"] = { gzipOctet(guideOf()) }
+        h.now += 60_000
+        val result = h.epgSyncer().syncForPlaylist(id)
+
+        val ref = h.db.channels().allInPlaylist(id).first { it.name == "News One HD" }.epgRef!!
+        assertEquals(listOf("On now", "Next"), h.db.epg().programmesFor(listOf(ref), 0, Long.MAX_VALUE).map { it.title })
+        assertEquals(1, result.failedSources)
+        assertEquals("Settings says why the guide didn't change", EpgSyncer.NO_PROGRAMMES, h.db.epg().autoSource(id)!!.lastError)
+    }
+
+    /**
+     * Of two guide links, one sends its channels but no programmes this time: like a link that failed, its channels keep
+     * their programmes, and the other link's channels get their new ones.
+     */
+    @Test
+    fun oneOfTwoGuideLinksWithChannelsButNoProgrammesKeepsItsChannelsProgrammes() = runBlocking {
+        val hour = 3_600_000L
+        fun fmt(ms: Long) = java.text.SimpleDateFormat("yyyyMMddHHmmss Z", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(ms))
+        fun guide(id: String, name: String, vararg titles: String) = gzipOctet(
+            "<tv><channel id=\"$id\"><display-name>$name</display-name></channel>" + titles.withIndex().joinToString("") { (i, t) ->
+                "<programme start=\"${fmt(h.now + i * hour)}\" stop=\"${fmt(h.now + (i + 1) * hour)}\" channel=\"$id\"><title>$t</title></programme>"
+            } + "</tv>",
+        )
+        h.routes["/a.xml.gz"] = { guide("news.one", "News One", "From A") }
+        h.routes["/b.xml.gz"] = { guide("9001", "Sport Two", "From B", "Later B") }
+        h.routes["/list.m3u"] = {
+            text(
+                "#EXTM3U x-tvg-url=\"${h.url("/a.xml.gz")}, ${h.url("/b.xml.gz")}\"\n" +
+                    "#EXTINF:-1 tvg-id=\"news.one\",News One HD\nhttp://h/1.m3u8\n#EXTINF:-1,UK: Sport Two FHD\nhttp://h/2.m3u8\n",
+            )
+        }
+        val id = h.db.playlists().insert(PlaylistEntity(name = "P", type = PlaylistType.M3U_URL, url = h.url("/list.m3u")))
+        h.playlistSyncer().sync(id)
+        h.epgSyncer().syncForPlaylist(id)
+        suspend fun titles(name: String): List<String> =
+            h.db.channels().allInPlaylist(id).first { it.name == name }.epgRef?.let { r -> h.db.epg().programmesFor(listOf(r), 0, Long.MAX_VALUE).map { it.title } } ?: emptyList()
+
+        h.routes["/a.xml.gz"] = { guide("news.one", "News One", "New A") }
+        h.routes["/b.xml.gz"] = { guide("9001", "Sport Two") } // channels only this time
+        val result = h.epgSyncer().syncForPlaylist(id)
+        assertEquals(0, result.failedSources)
+        assertEquals("the other link's channel is replaced", listOf("New A"), titles("News One HD"))
+        assertEquals("the empty link's channel keeps its programmes", listOf("From B", "Later B"), titles("UK: Sport Two FHD"))
+        assertNull(h.db.epg().autoSource(id)!!.lastError)
+    }
+
+    /** A first guide with no programmes yet is taken as it is: its channels are stored and nothing is reported as failed. */
+    @Test
+    fun aFirstGuideWithNoProgrammesIsTakenAsItIs() = runBlocking {
+        h.routes["/epg.xml.gz"] = { gzipOctet(guideOf()) }
+        val id = setUpPlaylist()
+        val result = h.epgSyncer().syncForPlaylist(id)
+        assertEquals(0, result.failedSources)
+        val source = h.db.epg().autoSource(id)!!
+        assertNull(source.lastError)
+        assertEquals(2, h.db.epg().channels(source.id).size)
+        assertTrue(h.db.channels().allInPlaylist(id).first { it.name == "News One HD" }.epgRef!!.endsWith(":news.one"))
+    }
+
+    /** A stored guide that has all aired has nothing left to protect: an empty guide replaces it, as before. */
+    @Test
+    fun aGuideThatHasAllAiredIsReplacedByAnEmptyOne() = runBlocking {
+        val hour = 3_600_000L
+        h.routes["/epg.xml.gz"] = { gzipOctet(guideOf(Triple(h.now - 2 * hour, h.now - hour, "Earlier"))) }
+        val id = setUpPlaylist()
+        h.epgSyncer().syncForPlaylist(id)
+
+        h.routes["/epg.xml.gz"] = { gzipOctet(guideOf()) }
+        h.now += 60_000
+        val result = h.epgSyncer().syncForPlaylist(id)
+        assertEquals(0, result.failedSources)
+        assertNull(h.db.epg().autoSource(id)!!.lastError)
+    }
+
+    /**
      * Discussion #19: a guide merged from several files spelled a channel's id in its programmes with other capitals
      * than in its <channel> ("fox.news.hd" for "Fox.News.HD"). The channel was linked, yet showed no programmes.
      */

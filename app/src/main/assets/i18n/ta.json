@@ -1067,5 +1067,6 @@
 "Show video and sound details": "வீடியோ, ஒலி விவரங்களைக் காட்டு",
 "The resolution, frame rate and sound format beside the channel's name.": "சேனல் பெயருக்கு அருகில் தெளிவுத்திறன், பிரேம் வீதம், ஒலி வடிவம்.",
 "Episode %d": "அத்தியாயம் %d",
-"Solid black info bar": "முழு கருப்பு தகவல் பட்டை"
+"Solid black info bar": "முழு கருப்பு தகவல் பட்டை",
+"The guide link sent no programmes, so the previous guide was kept.": "வழிகாட்டி இணைப்பு எந்த நிகழ்ச்சிகளையும் அனுப்பவில்லை, அதனால் முந்தைய வழிகாட்டி வைக்கப்பட்டது."
 }

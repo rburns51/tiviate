@@ -1063,5 +1063,6 @@
 "Show video and sound details": "Visa bild- och ljuddetaljer",
 "The resolution, frame rate and sound format beside the channel's name.": "Upplösning, bildfrekvens och ljudformat bredvid kanalens namn.",
 "Episode %d": "Avsnitt %d",
-"Solid black info bar": "Helt svart informationsfält"
+"Solid black info bar": "Helt svart informationsfält",
+"The guide link sent no programmes, so the previous guide was kept.": "Guidelänken skickade inga program, så den tidigare guiden behölls."
 }

@@ -1067,5 +1067,6 @@
 "Show video and sound details": "Hiện thông tin hình và âm thanh",
 "The resolution, frame rate and sound format beside the channel's name.": "Độ phân giải, số khung hình và định dạng âm thanh cạnh tên kênh.",
 "Episode %d": "Tập %d",
-"Solid black info bar": "Thanh thông tin đen hoàn toàn"
+"Solid black info bar": "Thanh thông tin đen hoàn toàn",
+"The guide link sent no programmes, so the previous guide was kept.": "Liên kết lịch phát sóng không gửi chương trình nào nên lịch phát sóng trước đó được giữ lại."
 }

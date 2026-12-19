@@ -1066,5 +1066,6 @@
 "Show video and sound details": "Zobrazit údaje o obrazu a zvuku",
 "The resolution, frame rate and sound format beside the channel's name.": "Rozlišení, snímková frekvence a formát zvuku vedle názvu kanálu.",
 "Episode %d": "Díl %d",
-"Solid black info bar": "Plná černá informační lišta"
+"Solid black info bar": "Plná černá informační lišta",
+"The guide link sent no programmes, so the previous guide was kept.": "Odkaz na průvodce neposlal žádné pořady, proto zůstal předchozí průvodce."
 }

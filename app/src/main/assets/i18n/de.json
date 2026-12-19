@@ -1064,5 +1064,6 @@
 "Show video and sound details": "Bild- und Tondetails anzeigen",
 "The resolution, frame rate and sound format beside the channel's name.": "Auflösung, Bildrate und Tonformat neben dem Sendernamen.",
 "Episode %d": "Folge %d",
-"Solid black info bar": "Infoleiste ganz schwarz"
+"Solid black info bar": "Infoleiste ganz schwarz",
+"The guide link sent no programmes, so the previous guide was kept.": "Der Programmführer-Link hat keine Sendungen geliefert, deshalb wurde der bisherige Programmführer behalten."
 }

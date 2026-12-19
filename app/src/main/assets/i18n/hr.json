@@ -1066,5 +1066,6 @@
 "Show video and sound details": "Prikaži podatke o slici i zvuku",
 "The resolution, frame rate and sound format beside the channel's name.": "Razlučivost, broj sličica u sekundi i format zvuka uz naziv kanala.",
 "Episode %d": "Epizoda %d",
-"Solid black info bar": "Potpuno crna informacijska traka"
+"Solid black info bar": "Potpuno crna informacijska traka",
+"The guide link sent no programmes, so the previous guide was kept.": "Poveznica vodiča nije poslala nijednu emisiju, pa je zadržan prethodni vodič."
 }

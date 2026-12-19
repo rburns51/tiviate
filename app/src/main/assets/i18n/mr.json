@@ -1067,5 +1067,6 @@
 "Show video and sound details": "व्हिडिओ आणि आवाजाची माहिती दाखवा",
 "The resolution, frame rate and sound format beside the channel's name.": "चॅनलच्या नावाशेजारी रिझोल्यूशन, फ्रेम रेट आणि आवाजाचा फॉरमॅट.",
 "Episode %d": "भाग %d",
-"Solid black info bar": "पूर्ण काळी माहिती पट्टी"
+"Solid black info bar": "पूर्ण काळी माहिती पट्टी",
+"The guide link sent no programmes, so the previous guide was kept.": "गाइड लिंकने कोणतेही कार्यक्रम पाठवले नाहीत, त्यामुळे आधीचे गाइड ठेवले आहे."
 }

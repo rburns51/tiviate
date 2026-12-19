@@ -1061,5 +1061,6 @@
 "Show video and sound details": "Arată detaliile de imagine și sunet",
 "The resolution, frame rate and sound format beside the channel's name.": "Rezoluția, cadrele pe secundă și formatul sunetului lângă numele canalului.",
 "Episode %d": "Episodul %d",
-"Solid black info bar": "Bară de informații complet neagră"
+"Solid black info bar": "Bară de informații complet neagră",
+"The guide link sent no programmes, so the previous guide was kept.": "Linkul ghidului nu a trimis nicio emisiune, așa că s-a păstrat ghidul anterior."
 }
