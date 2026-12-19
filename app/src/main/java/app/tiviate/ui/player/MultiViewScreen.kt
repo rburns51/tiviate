@@ -63,6 +63,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import app.tiviate.AppGraph
+import app.tiviate.data.AppSettings
 import app.tiviate.data.Parental
 import app.tiviate.data.PlaylistChannel
 import app.tiviate.data.db.ChannelEntity
@@ -146,6 +147,23 @@ fun MultiViewScreen() {
     val playlistUa by produceState<String?>(null) {
         value = graph.settings.settings.first().activePlaylistId?.let { graph.playlists.get(it)?.userAgent }
     }
+    // A channel for a tile, within the connections; a newer pick for the same tile replaces one still waiting.
+    fun pick(slot: Int, c: ChannelEntity) {
+        picks[slot]?.cancel()
+        picks[slot] = scope.launch {
+            pickLock.withLock {
+                val choice = withinLimit(graph, c, tiles.filterIndexed { i, _ -> i != slot }.filterNotNull(), limits)
+                ensureActive() // replaced meanwhile
+                tiles[slot] = choice
+            }
+        }
+    }
+    // A locked channel waits for the PIN, as in the main player; the tile stays as it was until it is right.
+    fun pickOrAsk(slot: Int, c: ChannelEntity) {
+        if (!multiViewNeedsPin(graph.settings.latest, graph.player.unlocked.value, c)) return pick(slot, c)
+        picks[slot]?.cancel()
+        graph.player.pinRequest.value = { pick(slot, c) }
+    }
 
     // The channel on screen starts in the first tile (from the playlist it was playing from); the main player rests meanwhile.
     LaunchedEffect(Unit) {
@@ -160,7 +178,8 @@ fun MultiViewScreen() {
         graph.multiViewExtra.value?.let { extra ->
             graph.multiViewExtra.value = null
             if (extra.stableKey != current?.stableKey || extra.playlistId != current?.playlistId) {
-                tiles[1] = withinLimit(graph, extra, tiles.filterIndexed { i, _ -> i != 1 }.filterNotNull(), limits)
+                if (multiViewNeedsPin(graph.settings.latest, graph.player.unlocked.value, extra)) graph.player.pinRequest.value = { pick(1, extra) }
+                else tiles[1] = withinLimit(graph, extra, tiles.filterIndexed { i, _ -> i != 1 }.filterNotNull(), limits)
             }
         }
         focusSoon(root)
@@ -313,17 +332,9 @@ fun MultiViewScreen() {
                 channels.forEach { c ->
                     add(
                         Choice(c.name, c.id == tiles[selected]?.picked?.id) {
-                            val slot = selected
                             picking = false
                             root.requestFocusSafely()
-                            picks[slot]?.cancel()
-                            picks[slot] = scope.launch {
-                                pickLock.withLock {
-                                    val choice = withinLimit(graph, c, tiles.filterIndexed { i, _ -> i != slot }.filterNotNull(), limits)
-                                    ensureActive() // replaced meanwhile
-                                    tiles[slot] = choice
-                                }
-                            }
+                            pickOrAsk(selected, c)
                         },
                     )
                 }
@@ -347,6 +358,10 @@ private sealed interface PickAt {
 
 /** A tile's channel, the row whose stream it plays (null: none, its account has no free connection) and a note. */
 private data class TileChoice(val picked: ChannelEntity, val playing: PlaylistChannel?, val note: String? = null)
+
+/** A tile's channel asks for the parental PIN first: it, or its group, is locked and the PIN wasn't entered yet. */
+internal fun multiViewNeedsPin(settings: AppSettings, unlocked: Boolean, channel: ChannelEntity): Boolean =
+    !unlocked && Parental.locked(settings, channel)
 
 /**
  * Keeps the tiles within each provider account's connections (other tiles plus running recordings against
