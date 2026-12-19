@@ -178,10 +178,34 @@ object Recordings {
 
     fun workName(id: Long) = "record:$id"
 
-    /** "News at Ten 2026-11-20 21-00" → a file name that every file system accepts. */
+    /**
+     * "News - News at Ten - 2026-11-20 21-00 (42)" → a file name that every file system accepts. The row's id makes it
+     * the recording's own (two recordings in one minute, or a season's episodes all starting at once, would share one
+     * file); a long channel and title are cut, by UTF-8 bytes as file systems count them, to leave the date and id whole.
+     * The channel (a series' name for an episode) is cut first, so the title or episode still shows.
+     */
     internal fun fileName(r: RecordingEntity): String {
         val date = SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.ROOT).format(Date(r.startMs))
-        return "${r.channelName} - ${r.title} - $date".replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_").take(120).trim()
+        val end = " - $date (${r.id})"
+        val head = "${cutToBytes(r.channelName, CHANNEL_BYTES).trim()} - ${r.title}".replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
+        return cutToBytes(head, NAME_BYTES - end.toByteArray(Charsets.UTF_8).size).trim() + end
+    }
+
+    /** The longest name, leaving room for the extension within the 255 bytes file systems allow. */
+    private const val NAME_BYTES = 240
+    private const val CHANNEL_BYTES = 80
+
+    /** The start of [text] that fits in [max] UTF-8 bytes, never cutting a character (or a surrogate pair) in two. */
+    private fun cutToBytes(text: String, max: Int): String {
+        var bytes = 0
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            bytes += when { cp < 0x80 -> 1; cp < 0x800 -> 2; cp < 0x10000 -> 3; else -> 4 }
+            if (bytes > max) break
+            i += Character.charCount(cp)
+        }
+        return text.substring(0, i)
     }
 }
 
