@@ -277,4 +277,32 @@ class Media3EngineTest {
         assertNull("a live channel goes through the buffer", live.player.currentMediaItem)
         live.release()
     }
+
+    /**
+     * The player is built anew when a decoder gives way mid-stream (sound decoder failed, picture froze) or a playback
+     * setting changes. An archive or a film then started again from its beginning: the place was read from the new player.
+     */
+    @Test
+    fun anArchiveKeepsItsPlaceWhenThePlayerIsBuiltAnew() {
+        val engine = Media3Engine(ApplicationProvider.getApplicationContext(), HttpClients.create(), AppSettings())
+        engine.archiveSpan = 0L to 60 * 60_000L
+        engine.play("http://127.0.0.1:9/archive/1.ts", emptyMap(), "ua", "k@0")
+        engine.player.seekTo(25 * 60_000L) // the viewer is 25 minutes in
+        val before = engine.player
+        engine.reconfigure(AppSettings(bufferPreset = BufferPreset.LARGE))
+        assertFalse(before === engine.player)
+        assertEquals("the new player carries on where the old one was", 25 * 60_000L, engine.player.currentPosition)
+        engine.release()
+    }
+
+    /** Live TV has no place to keep: a rebuilt player joins the live picture, as before. */
+    @Test
+    fun aLiveChannelStartsAtItsLiveEdgeWhenThePlayerIsBuiltAnew() {
+        val engine = Media3Engine(ApplicationProvider.getApplicationContext(), HttpClients.create(), AppSettings())
+        engine.play("http://127.0.0.1:9/live/1.ts", emptyMap(), "ua", "k")
+        engine.reconfigure(AppSettings(bufferPreset = BufferPreset.LARGE))
+        assertEquals(0L, engine.player.currentPosition)
+        assertEquals("http://127.0.0.1:9/live/1.ts", engine.player.currentMediaItem?.localConfiguration?.uri?.toString())
+        engine.release()
+    }
 }
