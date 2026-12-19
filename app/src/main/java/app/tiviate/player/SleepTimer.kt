@@ -1,7 +1,12 @@
 package app.tiviate.player
 
-/** "Stop watching in N minutes": playback stops and the app leaves when it is due. */
-class SleepTimer(private val clock: () -> Long = System::currentTimeMillis) {
+import android.os.SystemClock
+
+/**
+ * "Stop watching in N minutes": playback stops and the app leaves when it is due. It counts time since boot,
+ * not the date: a box that sets its clock after start-up would otherwise fire it at once or hold it off.
+ */
+class SleepTimer(private val clock: () -> Long = SystemClock::elapsedRealtime) {
     private var endAt: Long? = null
 
     fun start(minutes: Int) {
