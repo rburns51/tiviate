@@ -100,6 +100,8 @@ class Media3Engine(
     private var unbufferable: String? = null
     /** The rewind buffer is taking a channel in (it holds a connection to the provider). */
     internal val rewindBufferAlive: Boolean get() = liveBuffer?.alive == true
+    /** The latest [startBuffer]: an earlier one, left for it, has nothing to say (its empty answer isn't "can't be buffered"). */
+    private var bufferStart: Any? = null
     /** An HLS link that listed no sound: started again reading the stream itself instead of trusting its playlist. */
     private var hlsReadStream: String? = null
     private val bufferScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
@@ -524,9 +526,11 @@ class Media3Engine(
         val buffer = liveBuffer?.takeIf { it.windowMs == window } ?: LiveBuffer(java.io.File(context.cacheDir, "live"), http, window).also { liveBuffer?.clear(); liveBuffer = it }
         bufferedLink = r.url
         bufferedLocal = null
+        val started = Any().also { bufferStart = it }
         bufferScope.launch {
             val local = buffer.start(r.url, r.userAgent, r.headers)
             if (request?.url != r.url) return@launch // another channel meanwhile
+            if (bufferStart !== started) return@launch // this channel started again meanwhile: the newer start answers
             if (local == null) unbufferable = r.url else bufferedLocal = local
             startCurrent()
         }
