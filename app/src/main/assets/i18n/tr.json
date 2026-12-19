@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Görüntü ve ses ayrıntılarını göster",
 "The resolution, frame rate and sound format beside the channel's name.": "Kanal adının yanında çözünürlük, kare hızı ve ses biçimi.",
 "Episode %d": "%d. bölüm",
-"Solid black info bar": "Tamamen siyah bilgi çubuğu"
+"Solid black info bar": "Tamamen siyah bilgi çubuğu",
+"If that doesn't open, try: %s": "Bu açılmazsa şunu deneyin: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Bir VPN açık. Sayfa telefonda açılmazsa VPN'yi kısa bir süre kapatın veya VPN uygulamasında yerel ağ erişimine izin verin.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Sayfa açılmıyor mu? Telefon mobil veride veya misafir Wi-Fi'sinde değil, tam olarak bu ağda olmalı ve VPN kullanmamalı."
 }

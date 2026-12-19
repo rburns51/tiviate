@@ -1067,5 +1067,8 @@
 "Show video and sound details": "ವೀಡಿಯೊ ಮತ್ತು ಧ್ವನಿಯ ವಿವರಗಳನ್ನು ತೋರಿಸಿ",
 "The resolution, frame rate and sound format beside the channel's name.": "ಚಾನಲ್ ಹೆಸರಿನ ಪಕ್ಕ ರೆಸಲ್ಯೂಶನ್, ಫ್ರೇಮ್ ದರ ಮತ್ತು ಧ್ವನಿ ಫಾರ್ಮ್ಯಾಟ್.",
 "Episode %d": "ಸಂಚಿಕೆ %d",
-"Solid black info bar": "ಸಂಪೂರ್ಣ ಕಪ್ಪು ಮಾಹಿತಿ ಪಟ್ಟಿ"
+"Solid black info bar": "ಸಂಪೂರ್ಣ ಕಪ್ಪು ಮಾಹಿತಿ ಪಟ್ಟಿ",
+"If that doesn't open, try: %s": "ಅದು ತೆರೆಯದಿದ್ದರೆ, ಇದನ್ನು ಪ್ರಯತ್ನಿಸಿ: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN ಆನ್ ಆಗಿದೆ. ಫೋನ್‌ನಲ್ಲಿ ಪುಟ ತೆರೆಯದಿದ್ದರೆ, ಸ್ವಲ್ಪ ಸಮಯ VPN ಆಫ್ ಮಾಡಿ, ಅಥವಾ VPN ಆ್ಯಪ್‌ನಲ್ಲಿ ಲೋಕಲ್ ನೆಟ್‌ವರ್ಕ್ ಪ್ರವೇಶಕ್ಕೆ ಅನುಮತಿ ನೀಡಿ.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "ಪುಟ ತೆರೆಯುತ್ತಿಲ್ಲವೇ? ಫೋನ್ ಇದೇ ನೆಟ್‌ವರ್ಕ್‌ನಲ್ಲಿರಬೇಕು, ಮೊಬೈಲ್ ಡೇಟಾ ಅಥವಾ ಅತಿಥಿ Wi-Fi ನಲ್ಲಿ ಅಲ್ಲ, ಮತ್ತು VPN ಇಲ್ಲದೆ."
 }

@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Прикажи податке о слици и звуку",
 "The resolution, frame rate and sound format beside the channel's name.": "Резолуција, број слика у секунди и формат звука поред назива канала.",
 "Episode %d": "Епизода %d",
-"Solid black info bar": "Потпуно црна трака са информацијама"
+"Solid black info bar": "Потпуно црна трака са информацијама",
+"If that doesn't open, try: %s": "Ако се то не отвори, пробајте: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Укључен је VPN. Ако се страница не отвара на телефону, накратко искључите VPN или у VPN апликацији дозволите приступ локалној мрежи.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Страница се не отвара? Телефон мора бити на овој истој мрежи, а не на мобилним подацима или Wi-Fi мрежи за госте, и без VPN-а."
 }

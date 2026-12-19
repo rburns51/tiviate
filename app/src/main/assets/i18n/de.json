@@ -1064,5 +1064,8 @@
 "Show video and sound details": "Bild- und Tondetails anzeigen",
 "The resolution, frame rate and sound format beside the channel's name.": "Auflösung, Bildrate und Tonformat neben dem Sendernamen.",
 "Episode %d": "Folge %d",
-"Solid black info bar": "Infoleiste ganz schwarz"
+"Solid black info bar": "Infoleiste ganz schwarz",
+"If that doesn't open, try: %s": "Falls sich das nicht öffnet, versuche: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Ein VPN ist aktiv. Wenn sich die Seite auf dem Handy nicht öffnet, schalte das VPN kurz aus oder erlaube in der VPN-App den Zugriff auf das lokale Netzwerk.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Seite öffnet sich nicht? Das Handy muss in genau diesem Netzwerk sein, nicht über mobile Daten oder ein Gäste-Wi-Fi verbunden und ohne VPN."
 }

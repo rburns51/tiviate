@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Εμφάνιση στοιχείων εικόνας και ήχου",
 "The resolution, frame rate and sound format beside the channel's name.": "Η ανάλυση, ο ρυθμός καρέ και η μορφή ήχου δίπλα στο όνομα του καναλιού.",
 "Episode %d": "Επεισόδιο %d",
-"Solid black info bar": "Συμπαγής μαύρη γραμμή πληροφοριών"
+"Solid black info bar": "Συμπαγής μαύρη γραμμή πληροφοριών",
+"If that doesn't open, try: %s": "Αν δεν ανοίξει, δοκιμάστε: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Ένα VPN είναι ενεργό. Αν η σελίδα δεν ανοίγει στο κινητό, απενεργοποιήστε το VPN για λίγο ή επιτρέψτε την πρόσβαση στο τοπικό δίκτυο στην εφαρμογή VPN.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Η σελίδα δεν ανοίγει; Το κινητό πρέπει να είναι σε αυτό το ίδιο δίκτυο, όχι σε δεδομένα κινητής ή σε Wi-Fi επισκεπτών, και χωρίς VPN."
 }

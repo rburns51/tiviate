@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Zobraziť údaje o obraze a zvuku",
 "The resolution, frame rate and sound format beside the channel's name.": "Rozlíšenie, snímková frekvencia a formát zvuku vedľa názvu kanála.",
 "Episode %d": "Diel %d",
-"Solid black info bar": "Plná čierna informačná lišta"
+"Solid black info bar": "Plná čierna informačná lišta",
+"If that doesn't open, try: %s": "Ak sa to neotvorí, skúste: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Je zapnutá VPN. Ak sa stránka v telefóne neotvorí, na chvíľu VPN vypnite alebo v aplikácii VPN povoľte prístup k miestnej sieti.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Stránka sa neotvorí? Telefón musí byť v tej istej sieti, nie na mobilných dátach ani na Wi-Fi pre hostí, a bez VPN."
 }

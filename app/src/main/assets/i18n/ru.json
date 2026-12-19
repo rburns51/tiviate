@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Показывать данные изображения и звука",
 "The resolution, frame rate and sound format beside the channel's name.": "Разрешение, частота кадров и формат звука рядом с названием канала.",
 "Episode %d": "Серия %d",
-"Solid black info bar": "Сплошная чёрная инфопанель"
+"Solid black info bar": "Сплошная чёрная инфопанель",
+"If that doesn't open, try: %s": "Если не открывается, попробуйте: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Включён VPN. Если страница не открывается на телефоне, ненадолго отключите VPN или разрешите доступ к локальной сети в приложении VPN.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Страница не открывается? Телефон должен быть в этой же сети, а не на мобильном интернете или в гостевой сети Wi-Fi, и без VPN."
 }

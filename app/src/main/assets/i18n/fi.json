@@ -1066,5 +1066,8 @@
 "Show video and sound details": "Näytä kuvan ja äänen tiedot",
 "The resolution, frame rate and sound format beside the channel's name.": "Tarkkuus, kuvataajuus ja äänimuoto kanavan nimen vieressä.",
 "Episode %d": "Jakso %d",
-"Solid black info bar": "Täysin musta tietopalkki"
+"Solid black info bar": "Täysin musta tietopalkki",
+"If that doesn't open, try: %s": "Jos se ei aukea, kokeile: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN on päällä. Jos sivu ei aukea puhelimessa, laita VPN hetkeksi pois päältä tai salli paikallisen verkon käyttö VPN-sovelluksessa.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Eikö sivu aukea? Puhelimen täytyy olla tässä samassa verkossa, ei mobiilidatalla eikä vieras-Wi-Fi-verkossa, ja ilman VPN:ää."
 }

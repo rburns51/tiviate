@@ -1067,5 +1067,8 @@
 "Show video and sound details": "הצגת פרטי תמונה וקול",
 "The resolution, frame rate and sound format beside the channel's name.": "הרזולוציה, קצב הפריימים ותבנית הקול ליד שם הערוץ.",
 "Episode %d": "פרק %d",
-"Solid black info bar": "פס מידע שחור אטום"
+"Solid black info bar": "פס מידע שחור אטום",
+"If that doesn't open, try: %s": "אם זה לא נפתח, אפשר לנסות: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN פועל. אם הדף לא נפתח בטלפון, יש לכבות את ה-VPN לרגע, או לאפשר גישה לרשת המקומית באפליקציית ה-VPN.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "הדף לא נפתח? הטלפון צריך להיות מחובר לאותה רשת בדיוק, לא לחבילת גלישה או ל-Wi-Fi של אורחים, ובלי VPN."
 }

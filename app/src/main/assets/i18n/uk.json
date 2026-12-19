@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Показувати дані зображення і звуку",
 "The resolution, frame rate and sound format beside the channel's name.": "Роздільність, частота кадрів і формат звуку поруч із назвою каналу.",
 "Episode %d": "Серія %d",
-"Solid black info bar": "Суцільна чорна інфопанель"
+"Solid black info bar": "Суцільна чорна інфопанель",
+"If that doesn't open, try: %s": "Якщо не відкривається, спробуйте: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Увімкнено VPN. Якщо сторінка не відкривається на телефоні, ненадовго вимкніть VPN або дозвольте доступ до локальної мережі в застосунку VPN.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Сторінка не відкривається? Телефон має бути в цій самій мережі, а не на мобільному інтернеті чи в гостьовій мережі Wi-Fi, і без VPN."
 }

@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Hiện thông tin hình và âm thanh",
 "The resolution, frame rate and sound format beside the channel's name.": "Độ phân giải, số khung hình và định dạng âm thanh cạnh tên kênh.",
 "Episode %d": "Tập %d",
-"Solid black info bar": "Thanh thông tin đen hoàn toàn"
+"Solid black info bar": "Thanh thông tin đen hoàn toàn",
+"If that doesn't open, try: %s": "Nếu không mở được, hãy thử: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN đang bật. Nếu trang không mở được trên điện thoại, hãy tắt VPN một lúc, hoặc cho phép truy cập mạng cục bộ trong ứng dụng VPN.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Trang không mở được? Điện thoại phải ở cùng mạng này, không dùng dữ liệu di động hay Wi-Fi khách, và không bật VPN."
 }

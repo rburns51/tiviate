@@ -1066,5 +1066,8 @@
 "Show video and sound details": "Rodyti vaizdo ir garso duomenis",
 "The resolution, frame rate and sound format beside the channel's name.": "Raiška, kadrų dažnis ir garso formatas šalia kanalo pavadinimo.",
 "Episode %d": "%d serija",
-"Solid black info bar": "Visiškai juoda informacijos juosta"
+"Solid black info bar": "Visiškai juoda informacijos juosta",
+"If that doesn't open, try: %s": "Jei neatsidaro, bandykite: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Įjungtas VPN. Jei puslapis telefone neatsidaro, trumpam išjunkite VPN arba VPN programėlėje leiskite prieigą prie vietinio tinklo.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Puslapis neatsidaro? Telefonas turi būti prijungtas prie to paties tinklo, ne prie mobiliųjų duomenų ar svečių Wi-Fi, ir be VPN."
 }

@@ -1061,5 +1061,8 @@
 "Show video and sound details": "Arată detaliile de imagine și sunet",
 "The resolution, frame rate and sound format beside the channel's name.": "Rezoluția, cadrele pe secundă și formatul sunetului lângă numele canalului.",
 "Episode %d": "Episodul %d",
-"Solid black info bar": "Bară de informații complet neagră"
+"Solid black info bar": "Bară de informații complet neagră",
+"If that doesn't open, try: %s": "Dacă nu se deschide, încercați: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Este activ un VPN. Dacă pagina nu se deschide pe telefon, dezactivați VPN-ul pentru un moment sau permiteți accesul la rețeaua locală în aplicația VPN.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Pagina nu se deschide? Telefonul trebuie să fie în aceeași rețea, nu pe date mobile sau pe o rețea Wi-Fi pentru oaspeți, și fără VPN."
 }

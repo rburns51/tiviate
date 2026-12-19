@@ -1067,5 +1067,8 @@
 "Show video and sound details": "வீடியோ, ஒலி விவரங்களைக் காட்டு",
 "The resolution, frame rate and sound format beside the channel's name.": "சேனல் பெயருக்கு அருகில் தெளிவுத்திறன், பிரேம் வீதம், ஒலி வடிவம்.",
 "Episode %d": "அத்தியாயம் %d",
-"Solid black info bar": "முழு கருப்பு தகவல் பட்டை"
+"Solid black info bar": "முழு கருப்பு தகவல் பட்டை",
+"If that doesn't open, try: %s": "அது திறக்கவில்லை என்றால், இதை முயற்சிக்கவும்: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN இயக்கத்தில் உள்ளது. ஃபோனில் பக்கம் திறக்கவில்லை என்றால், சிறிது நேரம் VPN-ஐ முடக்கவும், அல்லது VPN ஆப்ஸில் லோக்கல் நெட்வொர்க் அணுகலை அனுமதிக்கவும்.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "பக்கம் திறக்கவில்லையா? ஃபோன் இதே நெட்வொர்க்கில் இருக்க வேண்டும், மொபைல் டேட்டா அல்லது விருந்தினர் Wi-Fi இல் அல்ல, VPN இல்லாமலும் இருக்க வேண்டும்."
 }

@@ -1067,5 +1067,8 @@
 "Show video and sound details": "वीडियो और आवाज़ की जानकारी दिखाएँ",
 "The resolution, frame rate and sound format beside the channel's name.": "चैनल के नाम के पास रिज़ॉल्यूशन, फ़्रेम रेट और आवाज़ का फ़ॉर्मैट।",
 "Episode %d": "एपिसोड %d",
-"Solid black info bar": "पूरी काली जानकारी पट्टी"
+"Solid black info bar": "पूरी काली जानकारी पट्टी",
+"If that doesn't open, try: %s": "अगर वह न खुले, तो यह आज़माएँ: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN चालू है। अगर फ़ोन पर पेज न खुले, तो थोड़ी देर के लिए VPN बंद करें, या VPN ऐप में लोकल नेटवर्क ऐक्सेस की अनुमति दें।",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "पेज नहीं खुल रहा? फ़ोन इसी नेटवर्क पर होना चाहिए, मोबाइल डेटा या गेस्ट Wi-Fi पर नहीं, और बिना VPN के।"
 }

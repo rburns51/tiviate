@@ -1067,5 +1067,8 @@
 "Show video and sound details": "ვიდეოსა და ხმის დეტალების ჩვენება",
 "The resolution, frame rate and sound format beside the channel's name.": "გარჩევადობა, კადრების სიხშირე და ხმის ფორმატი არხის სახელთან.",
 "Episode %d": "ეპიზოდი %d",
-"Solid black info bar": "სრულად შავი ინფორმაციის ზოლი"
+"Solid black info bar": "სრულად შავი ინფორმაციის ზოლი",
+"If that doesn't open, try: %s": "თუ ის არ გაიხსნა, სცადეთ: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN ჩართულია. თუ გვერდი ტელეფონზე არ იხსნება, ცოტა ხნით გამორთეთ VPN, ან VPN აპში დაუშვით ლოკალურ ქსელზე წვდომა.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "გვერდი არ იხსნება? ტელეფონი სწორედ ამავე ქსელში უნდა იყოს, არა მობილურ ინტერნეტზე ან სტუმრების Wi-Fi-ზე, და VPN-ის გარეშე."
 }

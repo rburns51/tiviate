@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Kép- és hangadatok megjelenítése",
 "The resolution, frame rate and sound format beside the channel's name.": "A felbontás, a képkockasebesség és a hangformátum a csatorna neve mellett.",
 "Episode %d": "%d. epizód",
-"Solid black info bar": "Teljesen fekete információs sáv"
+"Solid black info bar": "Teljesen fekete információs sáv",
+"If that doesn't open, try: %s": "Ha ez nem nyílik meg, próbálja ezt: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Egy VPN be van kapcsolva. Ha az oldal nem nyílik meg a telefonon, kapcsolja ki egy időre a VPN-t, vagy engedélyezze a helyi hálózat elérését a VPN-alkalmazásban.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Nem nyílik meg az oldal? A telefonnak ugyanezen a hálózaton kell lennie, nem mobiladaton vagy vendég Wi-Fi-n, és VPN nélkül."
 }

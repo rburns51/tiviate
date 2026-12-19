@@ -1062,5 +1062,8 @@
 "Show video and sound details": "Vis detaljer om bilde og lyd",
 "The resolution, frame rate and sound format beside the channel's name.": "Oppløsning, bildefrekvens og lydformat ved siden av kanalnavnet.",
 "Episode %d": "Episode %d",
-"Solid black info bar": "Helt svart infolinje"
+"Solid black info bar": "Helt svart infolinje",
+"If that doesn't open, try: %s": "Hvis den ikke åpnes, prøv: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "En VPN er på. Hvis siden ikke åpnes på telefonen, slå av VPN-en en liten stund, eller tillat tilgang til lokalt nettverk i VPN-appen.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Åpnes ikke siden? Telefonen må være på dette samme nettverket, ikke på mobildata eller et gjeste-Wi-Fi, og uten VPN."
 }

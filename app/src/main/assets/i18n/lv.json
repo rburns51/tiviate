@@ -1065,5 +1065,8 @@
 "Show video and sound details": "Rādīt attēla un skaņas datus",
 "The resolution, frame rate and sound format beside the channel's name.": "Izšķirtspēja, kadru nomaiņas ātrums un skaņas formāts blakus kanāla nosaukumam.",
 "Episode %d": "%d. sērija",
-"Solid black info bar": "Pilnīgi melna informācijas josla"
+"Solid black info bar": "Pilnīgi melna informācijas josla",
+"If that doesn't open, try: %s": "Ja tā neatveras, mēģiniet: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Ir ieslēgts VPN. Ja lapa tālrunī neatveras, uz brīdi izslēdziet VPN vai VPN lietotnē atļaujiet piekļuvi lokālajam tīklam.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Lapa neatveras? Tālrunim jābūt tieši šajā pašā tīklā, nevis mobilajos datos vai viesu Wi-Fi, un bez VPN."
 }

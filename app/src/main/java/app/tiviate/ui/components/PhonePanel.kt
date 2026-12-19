@@ -15,6 +15,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -26,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,11 +38,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import app.tiviate.core.qr.QrCode
+import app.tiviate.data.PhoneAddress
 import app.tiviate.data.PhoneLink
 import app.tiviate.ui.t
+import app.tiviate.ui.tf
 import app.tiviate.ui.theme.Tokens
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * "Easier with your phone": the address, a QR code that opens it with the code filled in, and the code. What the
@@ -70,7 +76,18 @@ fun PhonePanel(
         onDispose { link.stop() }
     }
     val code by link.code.collectAsState()
-    val address = remember(running) { if (running) link.address() else null }
+    // Looked up again every few seconds while the panel shows: the TV may join the Wi-Fi, or change network, after
+    // it opened. The first address goes into the QR code; any others (Wi-Fi and Ethernet together) are listed.
+    val context = LocalContext.current.applicationContext
+    val first = remember { PhoneAddress.find(context) }
+    val reach by produceState(first) {
+        while (true) {
+            delay(ADDRESS_CHECK_MS)
+            value = withContext(Dispatchers.IO) { PhoneAddress.find(context) }
+        }
+    }
+    val addresses = if (running) reach.hosts.map { "http://$it:${link.port}" } else emptyList()
+    val address = addresses.firstOrNull()
     // A rounded panel as in Settings: a phone badge and title, the steps, the code beside the QR in a pill.
     Column(
         modifier.background(Tokens.Surface, androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).padding(18.dp).testTag("phone_panel"),
@@ -90,6 +107,10 @@ fun PhonePanel(
             QrImage("$address/?code=$code", 108.dp, Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).testTag("phone_qr"))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(address, modifier = Modifier.testTag("phone_address"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+                if (addresses.size > 1) Text(
+                    tf("If that doesn't open, try: %s", addresses.drop(1).joinToString("  ")),
+                    modifier = Modifier.testTag("phone_address_other"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize),
+                )
                 Text(t("Code"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
                 Text(
                     code,
@@ -104,9 +125,19 @@ fun PhonePanel(
             PhoneLink.Form.KEYS -> t("Paste your keys and send them. They're saved and checked here.")
             PhoneLink.Form.ORGANISE, PhoneLink.Form.SYNC -> t("Hide, rename and move groups and channels on the phone; changes show here at once.")
         })
+        // The causes the app can't fix, said where the address is: a VPN on this device (Android knows), or the phone
+        // not really on this network.
+        Text(
+            if (reach.vpn) t("A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.")
+            else t("Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN."),
+            modifier = Modifier.testTag("phone_help"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize),
+        )
         status?.let { Text(it, modifier = Modifier.testTag("phone_status"), style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)) }
     }
 }
+
+/** How often the panel looks up the device's addresses again while it shows. */
+private const val ADDRESS_CHECK_MS = 3_000L
 
 @Composable
 private fun Step(n: Int, text: String) {

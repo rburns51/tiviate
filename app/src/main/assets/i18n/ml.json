@@ -1067,5 +1067,8 @@
 "Show video and sound details": "വീഡിയോയുടെയും ശബ്ദത്തിന്റെയും വിവരങ്ങൾ കാണിക്കുക",
 "The resolution, frame rate and sound format beside the channel's name.": "ചാനലിന്റെ പേരിനടുത്ത് റെസല്യൂഷൻ, ഫ്രെയിം റേറ്റ്, ശബ്ദ ഫോർമാറ്റ്.",
 "Episode %d": "എപ്പിസോഡ് %d",
-"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ"
+"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ",
+"If that doesn't open, try: %s": "അത് തുറക്കുന്നില്ലെങ്കിൽ, ഇത് ശ്രമിക്കുക: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "ഒരു VPN ഓണാണ്. ഫോണിൽ പേജ് തുറക്കുന്നില്ലെങ്കിൽ, കുറച്ചുനേരത്തേക്ക് VPN ഓഫ് ചെയ്യുക, അല്ലെങ്കിൽ VPN ആപ്പിൽ ലോക്കൽ നെറ്റ്‌വർക്ക് ആക്‌സസ് അനുവദിക്കുക.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "പേജ് തുറക്കുന്നില്ലേ? ഫോൺ ഇതേ നെറ്റ്‌വർക്കിൽ ആയിരിക്കണം, മൊബൈൽ ഡാറ്റയിലോ ഗസ്റ്റ് Wi-Fi-യിലോ അല്ല, VPN ഇല്ലാതെയും."
 }

@@ -7,8 +7,6 @@ import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.Inet4Address
-import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
@@ -294,13 +292,7 @@ if (code) open();
             URLDecoder.decode(key, "UTF-8") to URLDecoder.decode(value, "UTF-8")
         }
 
-        /** The TV's address on the home network (Wi-Fi or Ethernet). */
-        fun localAddress(): String? = runCatching {
-            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-                .filter { it.isUp && !it.isLoopback && !it.isVirtual }
-                .sortedBy { if (it.name.startsWith("wlan") || it.name.startsWith("eth")) 0 else 1 }
-                .flatMap { it.inetAddresses.toList() }
-                .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
-        }.getOrNull()
+        /** The first address a phone on the home network can open, by interface names alone; [PhoneAddress] says how it is chosen. */
+        fun localAddress(): String? = PhoneAddress.find(null).hosts.firstOrNull()
     }
 }

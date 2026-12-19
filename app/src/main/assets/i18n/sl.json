@@ -1066,5 +1066,8 @@
 "Show video and sound details": "Prikaži podatke o sliki in zvoku",
 "The resolution, frame rate and sound format beside the channel's name.": "Ločljivost, hitrost sličic in oblika zvoka ob imenu kanala.",
 "Episode %d": "Epizoda %d",
-"Solid black info bar": "Povsem črna informacijska vrstica"
+"Solid black info bar": "Povsem črna informacijska vrstica",
+"If that doesn't open, try: %s": "Če se to ne odpre, poskusite: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Vklopljen je VPN. Če se stran na telefonu ne odpre, za trenutek izklopite VPN ali v aplikaciji VPN dovolite dostop do lokalnega omrežja.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Se stran ne odpre? Telefon mora biti v tem istem omrežju, ne na mobilnih podatkih ali v omrežju Wi-Fi za goste, in brez VPN-ja."
 }

@@ -62,6 +62,8 @@ class AddPlaylistFlowTest {
         // The QR code opens the page with the code filled in.
         val link = rule.textOf("phone_address") + "/?code=" + rule.textOf("phone_code")
         rule.onNodeWithTag("phone_qr").assert(androidx.compose.ui.test.hasContentDescription(link))
+        // What to check when the page doesn't open on the phone is said on the panel itself.
+        rule.onNodeWithTag("phone_help").assertExists()
         val status = rule.sendFromPhone("type" to "xtream", "server" to fixtures.url("/").trimEnd('/'), "username" to "u", "password" to "p", "name" to "From the phone")
         org.junit.Assert.assertTrue("status $status", status == 200)
         rule.waitUntil(30_000) { rule.onAllNodesWithTagExists("guide_screen") }

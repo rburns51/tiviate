@@ -1067,5 +1067,8 @@
 "Show video and sound details": "إظهار تفاصيل الصورة والصوت",
 "The resolution, frame rate and sound format beside the channel's name.": "الدقة ومعدل الإطارات وصيغة الصوت بجانب اسم القناة.",
 "Episode %d": "الحلقة %d",
-"Solid black info bar": "شريط معلومات أسود بالكامل"
+"Solid black info bar": "شريط معلومات أسود بالكامل",
+"If that doesn't open, try: %s": "إذا لم يُفتح، فجرّب: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "شبكة VPN قيد التشغيل. إذا لم تُفتح الصفحة على الهاتف، فأوقف VPN قليلًا، أو اسمح بالوصول إلى الشبكة المحلية في تطبيق VPN.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "ألا تُفتح الصفحة؟ يجب أن يكون الهاتف متصلًا بهذه الشبكة نفسها، لا ببيانات الجوال ولا بشبكة Wi-Fi للضيوف، ومن دون VPN."
 }
