@@ -1,5 +1,7 @@
 package app.tiviate.ui.theme
 
+import app.tiviate.BuildConfig
+
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
@@ -72,22 +74,22 @@ object ThemeState {
 /** Tiviate's own visual language, derived from the app logo (deep navy, blue → cyan). */
 object Tokens {
     val Background: Color get() = when (ThemeState.background) {
-        BackgroundTheme.DARK -> Color(0xFF05080F)
+        BackgroundTheme.DARK -> if (BuildConfig.SEDATE) Color(0xFF10131F) else Color(0xFF05080F)
         BackgroundTheme.BLACK -> Color(0xFF000000)
         BackgroundTheme.BLUE_GREY -> Color(0xFF0F1720)
     }
     val Surface: Color get() = when (ThemeState.background) {
-        BackgroundTheme.DARK -> Color(0xFF0B1220)
+        BackgroundTheme.DARK -> if (BuildConfig.SEDATE) Color(0xFF161A29) else Color(0xFF0B1220)
         BackgroundTheme.BLACK -> Color(0xFF0B0B0B)
         BackgroundTheme.BLUE_GREY -> Color(0xFF18232E)
     }
     val Raised: Color get() = when (ThemeState.background) {
-        BackgroundTheme.DARK -> Color(0xFF121C30)
+        BackgroundTheme.DARK -> if (BuildConfig.SEDATE) Color(0xFF1D2233) else Color(0xFF121C30)
         BackgroundTheme.BLACK -> Color(0xFF171717)
         BackgroundTheme.BLUE_GREY -> Color(0xFF223140)
     }
     val Outline: Color get() = when (ThemeState.background) {
-        BackgroundTheme.DARK -> Color(0xFF1E2A44)
+        BackgroundTheme.DARK -> if (BuildConfig.SEDATE) Color(0xFF2A314A) else Color(0xFF1E2A44)
         BackgroundTheme.BLACK -> Color(0xFF282828)
         BackgroundTheme.BLUE_GREY -> Color(0xFF2E3F50)
     }

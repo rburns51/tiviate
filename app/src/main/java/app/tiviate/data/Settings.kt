@@ -1,5 +1,6 @@
 package app.tiviate.data
 
+import app.tiviate.BuildConfig
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.Context
@@ -300,7 +301,7 @@ data class AppSettings(
     /** How far Left/Right (and the remote's rewind and fast-forward keys) skip in the archive, in seconds (GitHub #53). */
     val archiveSkipSec: Int = 10,
     /** "Ask if you are still watching" on live TV after this many hours without a key press (0 = off, the default). */
-    val stillWatchingLiveHours: Int = 0,
+    val stillWatchingLiveHours: Int = defaultStillWatchingLiveHours(BuildConfig.SEDATE),
     /** A crash is sent to the developer by itself at the next start (Settings → About; off until the viewer turns it on). */
     val autoCrashReports: Boolean = false,
     /** Household profiles (Settings → Profiles, off by default) and the one watching now. */
@@ -391,9 +392,9 @@ data class AppSettings(
     /** A goal of a followed team (football, hockey) pops up over any screen while Tiviate is open. */
     val goalAlerts: Boolean = true,
     // --- B2: appearance
-    val accent: AccentColor = AccentColor.CYAN,
+    val accent: AccentColor = defaultAccent(BuildConfig.SEDATE),
     val backgroundTheme: BackgroundTheme = BackgroundTheme.DARK,
-    val uiStyle: UiStyle = UiStyle.CLASSIC,
+    val uiStyle: UiStyle = defaultUiStyle(BuildConfig.SEDATE),
     val fontSize: FontSize = FontSize.MEDIUM,
     /** Panel transparency, 0 (solid) to 60 %. */
     val panelTransparency: Int = 0,
@@ -796,7 +797,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         liveRewind = p[LIVE_REWIND] ?: false,
         liveRewindMinutes = p[LIVE_REWIND_MIN] ?: 30,
         archiveSkipSec = p[ARCHIVE_SKIP] ?: 10,
-        stillWatchingLiveHours = p[STILL_WATCHING_LIVE] ?: 0,
+        stillWatchingLiveHours = p[STILL_WATCHING_LIVE] ?: defaultStillWatchingLiveHours(BuildConfig.SEDATE),
         autoCrashReports = p[AUTO_CRASH_REPORTS] ?: false,
         profiles = p[PROFILES] ?: false,
         activeProfileId = p[ACTIVE_PROFILE],
@@ -844,9 +845,9 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         sportsLiveOnly = p[SPORTS_LIVE_ONLY] ?: false,
         radarFavoritesOnly = p[RADAR_FAVORITES_ONLY] ?: false,
         goalAlerts = p[GOAL_ALERTS] ?: true,
-        accent = enumOr(p[ACCENT], AccentColor.CYAN),
+        accent = enumOr(p[ACCENT], defaultAccent(BuildConfig.SEDATE)),
         backgroundTheme = enumOr(p[BACKGROUND], BackgroundTheme.DARK),
-        uiStyle = enumOr(p[UI_STYLE], UiStyle.CLASSIC),
+        uiStyle = enumOr(p[UI_STYLE], defaultUiStyle(BuildConfig.SEDATE)),
         fontSize = enumOr(p[FONT_SIZE], FontSize.MEDIUM),
         panelTransparency = p[TRANSPARENCY] ?: 0,
         clockSize = enumOr(p[CLOCK_SIZE], ClockSize.MEDIUM),
@@ -1095,3 +1096,10 @@ fun mergeCardOrder(saved: List<String>, defaults: List<String>): List<String> {
     defaults.forEachIndexed { i, card -> if (card !in out) out.add(i.coerceAtMost(out.size), card) }
     return out
 }
+
+/** Sedate TV (-Psedate) starts in the Minimalist look with the amber accent; every other build keeps Classic and Cyan. */
+internal fun defaultUiStyle(sedate: Boolean): UiStyle = if (sedate) UiStyle.MINIMALIST else UiStyle.CLASSIC
+internal fun defaultAccent(sedate: Boolean): AccentColor = if (sedate) AccentColor.AMBER else AccentColor.CYAN
+
+/** Sedate TV (-Psedate) asks "Still watching?" after four hours of live TV by default; every other build keeps it off. */
+internal fun defaultStillWatchingLiveHours(sedate: Boolean): Int = if (sedate) 4 else 0

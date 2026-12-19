@@ -34,4 +34,14 @@ class SedateReportsTest {
         assertEquals(Reports.relayFor(BuildConfig.SEDATE), Reports.relay)
         assertEquals(!BuildConfig.SEDATE, Reports.available)
     }
+
+    @Test
+    fun sedateBuildsStartInMinimalistWithAmberAndAskStillWatchingAfterFourHours() {
+        assertEquals(UiStyle.MINIMALIST, defaultUiStyle(sedate = true))
+        assertEquals(UiStyle.CLASSIC, defaultUiStyle(sedate = false))
+        assertEquals(AccentColor.AMBER, defaultAccent(sedate = true))
+        assertEquals(AccentColor.CYAN, defaultAccent(sedate = false))
+        assertEquals(4, defaultStillWatchingLiveHours(sedate = true))
+        assertEquals(0, defaultStillWatchingLiveHours(sedate = false))
+    }
 }
