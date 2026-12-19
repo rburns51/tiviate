@@ -21,7 +21,7 @@ class StyleTest {
     @Test
     fun classicIsTheLookUnlessMinimalistIsChosen() {
         ThemeState.apply(AppSettings())
-        assertFalse("the default", Tokens.minimal)
+        org.junit.Assert.assertEquals("the default (Sedate TV: Minimalist)", app.tiviate.BuildConfig.SEDATE, Tokens.minimal)
         ThemeState.apply(AppSettings(uiStyle = UiStyle.MINIMALIST))
         assertTrue("chosen", Tokens.minimal)
         ThemeState.apply(AppSettings(uiStyle = UiStyle.CLASSIC))

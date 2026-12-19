@@ -187,7 +187,7 @@ internal fun brandTitle(text: String, name: String): Pair<String, Int> {
 private fun SourceCard(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, height: Dp, phone: Boolean, primary: Boolean = false, onClick: () -> Unit) {
     val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
     var focused by remember { mutableStateOf(false) }
-    val lit = if (touch) primary else focused
+    val lit = if (touch && !app.tiviate.BuildConfig.SEDATE) primary else focused // Sedate TV: no card stays lit
     val badge = if (phone) 44.dp else 52.dp
     val minimal = Tokens.minimal
     FocusSurface(

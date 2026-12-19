@@ -393,7 +393,7 @@ data class AppSettings(
     // --- B2: appearance
     val accent: AccentColor = AccentColor.CYAN,
     val backgroundTheme: BackgroundTheme = BackgroundTheme.DARK,
-    val uiStyle: UiStyle = UiStyle.CLASSIC,
+    val uiStyle: UiStyle = app.tiviate.SedateLook.DEFAULT_UI_STYLE,
     val fontSize: FontSize = FontSize.MEDIUM,
     /** Panel transparency, 0 (solid) to 60 %. */
     val panelTransparency: Int = 0,
@@ -846,7 +846,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         goalAlerts = p[GOAL_ALERTS] ?: true,
         accent = enumOr(p[ACCENT], AccentColor.CYAN),
         backgroundTheme = enumOr(p[BACKGROUND], BackgroundTheme.DARK),
-        uiStyle = enumOr(p[UI_STYLE], UiStyle.CLASSIC),
+        uiStyle = enumOr(p[UI_STYLE], app.tiviate.SedateLook.DEFAULT_UI_STYLE),
         fontSize = enumOr(p[FONT_SIZE], FontSize.MEDIUM),
         panelTransparency = p[TRANSPARENCY] ?: 0,
         clockSize = enumOr(p[CLOCK_SIZE], ClockSize.MEDIUM),
