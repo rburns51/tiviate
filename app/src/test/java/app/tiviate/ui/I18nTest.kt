@@ -73,6 +73,21 @@ class I18nTest {
         }
     }
 
+    /** Record at a time: every word of the dialog is translated, with its times kept. */
+    @Test
+    fun recordAtATimeIsTranslatedInEveryNonEnglishLanguage() {
+        val texts = listOf("Record at a time", "Day", "Hour", "Minute", "Length", "Record %s – %s", "Record now until %s", "Record for")
+        for ((tag, _) in I18n.LANGUAGES) {
+            if (tag == "en" || tag == "en-US") continue
+            I18n.use(context, tag)
+            for (text in texts) {
+                // "Minute" is the same word in German and French.
+                assertTrue("$tag: $text", t(text) != text || text == "Minute" && tag in setOf("de", "fr"))
+                assertEquals("$tag: $text", text.split("%s").size, t(text).split("%s").size)
+            }
+        }
+    }
+
     @Test
     fun europeanPortugueseIsOfferedAndLoads() {
         assertTrue(I18n.LANGUAGES.any { it.first == "pt-PT" })

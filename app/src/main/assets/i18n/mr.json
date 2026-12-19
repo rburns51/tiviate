@@ -1079,5 +1079,13 @@
 "Updated %1$s: %2$d channels in %3$d groups": "अपडेट झाले %1$s: %3$d गटांमध्ये %2$d चॅनेल",
 "New groups: %s": "नवे गट: %s",
 "%1$d channels added, %2$d removed": "%1$d चॅनेल जोडले, %2$d काढले",
-"Nothing changed at the provider since the last update.": "शेवटच्या अपडेटनंतर प्रदात्याकडे काहीही बदललेले नाही."
+"Nothing changed at the provider since the last update.": "शेवटच्या अपडेटनंतर प्रदात्याकडे काहीही बदललेले नाही.",
+"Record at a time": "ठरलेल्या वेळी रेकॉर्ड",
+"Day": "दिवस",
+"Hour": "तास",
+"Minute": "मिनिट",
+"Length": "कालावधी",
+"Record %s – %s": "रेकॉर्ड %s – %s",
+"Record now until %s": "आतापासून %s पर्यंत रेकॉर्ड",
+"Record for": "किती वेळ रेकॉर्ड करायचे"
 }

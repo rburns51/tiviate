@@ -1079,5 +1079,13 @@
 "Updated %1$s: %2$d channels in %3$d groups": "আপডেট হয়েছে %1$s: %3$d গ্রুপে %2$d চ্যানেল",
 "New groups: %s": "নতুন গ্রুপ: %s",
 "%1$d channels added, %2$d removed": "%1$d চ্যানেল যোগ হয়েছে, %2$d সরানো হয়েছে",
-"Nothing changed at the provider since the last update.": "শেষ আপডেটের পর প্রদানকারীর কাছে কিছুই বদলায়নি।"
+"Nothing changed at the provider since the last update.": "শেষ আপডেটের পর প্রদানকারীর কাছে কিছুই বদলায়নি।",
+"Record at a time": "নির্দিষ্ট সময়ে রেকর্ড",
+"Day": "দিন",
+"Hour": "ঘণ্টা",
+"Minute": "মিনিট",
+"Length": "সময়কাল",
+"Record %s – %s": "রেকর্ড %s – %s",
+"Record now until %s": "এখন থেকে %s পর্যন্ত রেকর্ড",
+"Record for": "কতক্ষণ রেকর্ড হবে"
 }

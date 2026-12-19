@@ -111,6 +111,8 @@ private sealed interface SheetDialog {
     data object CreateGroup : SheetDialog
     /** Record series: every airing, or skipping episodes already recorded. */
     data object SeriesRecord : SheetDialog
+    /** Record at a time: a day, a start and a length, with or without a guide. */
+    data object RecordAtTime : SheetDialog
     /** The PIN first, then [then] (removing a lock needs the PIN). */
     data class Pin(val then: () -> Unit) : SheetDialog
 }
@@ -198,6 +200,17 @@ fun ChannelSheet(
                 message = t("Records the show each time the guide lists it on this channel. Skip repeats leaves out episodes recorded before."),
                 tag = "series_record_dialog", onDismiss = { dialog = null },
             )
+            return
+        }
+        SheetDialog.RecordAtTime -> if (ch != null) {
+            CustomRecordDialog(ch, onDismiss = { dialog = null }) { from, until ->
+                scope.launch {
+                    // The viewer typed these times: no early or late minutes (Settings → Recording) are added.
+                    app.tiviate.data.record.Recordings.schedule(context, ch, ch.name, from, until, early = false)
+                    onMessage(if (from > System.currentTimeMillis()) t("Recording scheduled") else t("Recording started"))
+                    onClose()
+                }
+            }
             return
         }
         SheetDialog.GuideTime -> if (ch?.epgRef != null) {
@@ -325,6 +338,10 @@ fun ChannelSheet(
             add(SheetItem.Row("sheet_favorite", if (fav) t("Remove from Favorites") else t("Add to Favorites")) {
                 scope.launch { val added = graph.channels.toggleFavorite(target.playlistId, ch.stableKey); onMessage(if (added) t("Added to Favorites") else t("Removed from Favorites")); onClose() }
             })
+            // Record by the clock: for channels without a guide, or a time the guide doesn't cover (kids profiles: no).
+            if (settings.recordingAllowed && !app.tiviate.player.DrmSupport.unrecordable(ch)) {
+                add(SheetItem.Row("sheet_record_time", t("Record at a time")) { dialog = SheetDialog.RecordAtTime })
+            }
             add(SheetItem.Row("sheet_hide", t("Hide channel")) {
                 scope.launch { graph.channels.setHidden(target.playlistId, listOf(ch.stableKey), true); onMessage(t("Hidden — show it again in Manage visibility")); onClose() }
             })
@@ -502,6 +519,7 @@ private val SHEET_ICONS: Map<String, ImageVector> = mapOf(
     "sheet_description" to Icons.Rounded.Info,
     "sheet_record" to Icons.Rounded.FiberManualRecord,
     "sheet_record_series" to Icons.Rounded.Repeat,
+    "sheet_record_time" to Icons.Rounded.Schedule,
     "sheet_remind" to Icons.Rounded.Notifications,
     "sheet_programmes" to Icons.AutoMirrored.Rounded.ViewList,
     "sheet_favorite" to Icons.Rounded.Star,

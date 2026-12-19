@@ -1074,5 +1074,13 @@
 "Updated %1$s: %2$d channels in %3$d groups": "Mis à jour à %1$s : %2$d chaînes dans %3$d groupes",
 "New groups: %s": "Nouveaux groupes : %s",
 "%1$d channels added, %2$d removed": "%1$d chaînes ajoutées, %2$d retirées",
-"Nothing changed at the provider since the last update.": "Rien n'a changé chez le fournisseur depuis la dernière mise à jour."
+"Nothing changed at the provider since the last update.": "Rien n'a changé chez le fournisseur depuis la dernière mise à jour.",
+"Record at a time": "Enregistrer à une heure précise",
+"Day": "Jour",
+"Hour": "Heure",
+"Minute": "Minute",
+"Length": "Durée",
+"Record %s – %s": "Enregistrer %s – %s",
+"Record now until %s": "Enregistrer maintenant jusqu'à %s",
+"Record for": "Enregistrer pendant"
 }
