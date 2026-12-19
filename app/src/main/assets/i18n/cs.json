@@ -1067,5 +1067,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "Rozlišení, snímková frekvence a formát zvuku vedle názvu kanálu.",
 "Episode %d": "Díl %d",
 "Solid black info bar": "Plná černá informační lišta",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Příliš mnoho chybných kódů. Počkejte %d s a pak zadejte nový kód z televize."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Příliš mnoho chybných kódů. Počkejte %d s a pak zadejte nový kód z televize.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Stránku pro telefon se na tomto zařízení nepodařilo spustit. Zavřete toto okno a otevřete ho znovu. Pokud to tak zůstane, restartujte aplikaci."
 }

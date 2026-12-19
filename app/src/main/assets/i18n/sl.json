@@ -1067,5 +1067,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "Ločljivost, hitrost sličic in oblika zvoka ob imenu kanala.",
 "Episode %d": "Epizoda %d",
 "Solid black info bar": "Povsem črna informacijska vrstica",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Preveč napačnih kod. Počakajte %d s, nato vpišite novo kodo s televizorja."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Preveč napačnih kod. Počakajte %d s, nato vpišite novo kodo s televizorja.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Strani za telefon na tej napravi ni bilo mogoče zagnati. Zaprite to okno in ga znova odprite. Če ostane tako, znova zaženite aplikacijo."
 }

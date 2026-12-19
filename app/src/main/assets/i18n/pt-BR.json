@@ -1066,5 +1066,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "A resolução, a taxa de quadros e o formato do som ao lado do nome do canal.",
 "Episode %d": "Episódio %d",
 "Solid black info bar": "Barra de informações preta sólida",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Muitos códigos errados. Aguarde %d s e digite o novo código mostrado na TV."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Muitos códigos errados. Aguarde %d s e digite o novo código mostrado na TV.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Não foi possível iniciar a página do celular neste aparelho. Feche isto e abra de novo. Se continuar assim, reinicie o app."
 }

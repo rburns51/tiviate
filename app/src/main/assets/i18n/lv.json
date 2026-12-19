@@ -1066,5 +1066,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "Izšķirtspēja, kadru nomaiņas ātrums un skaņas formāts blakus kanāla nosaukumam.",
 "Episode %d": "%d. sērija",
 "Solid black info bar": "Pilnīgi melna informācijas josla",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Pārāk daudz nepareizu kodu. Uzgaidiet %d s, tad ievadiet jauno kodu no televizora."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Pārāk daudz nepareizu kodu. Uzgaidiet %d s, tad ievadiet jauno kodu no televizora.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Tālruņa lapu šajā ierīcē neizdevās palaist. Aizveriet šo un atveriet vēlreiz. Ja tā arī paliek, restartējiet lietotni."
 }

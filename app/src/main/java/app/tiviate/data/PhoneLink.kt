@@ -5,7 +5,6 @@ import app.tiviate.ui.t
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedInputStream
-import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.Inet4Address
@@ -53,31 +52,59 @@ class PhoneLink(
     internal var headerTimeoutMs = HEADER_TIMEOUT_MS
     /** The least time a body may take to arrive in all (more for a large one, see [readBody]); tests shorten it. */
     internal var minBodyTimeoutMs = MIN_BODY_TIMEOUT_MS
+    /** Says "this is me" on /alive: not a secret, it only tells this page from another program on the same port. */
+    private val name = "tiviate-" + java.lang.Long.toHexString(random.nextLong())
+    /** Opens the listening socket; tests pass one that fails. */
+    internal var open: (Int) -> ServerSocket = { ServerSocket(it) }
 
-    /** Starts listening (first free port of 8765–8775); false when none is free. */
+    /**
+     * Starts listening on the first port of 8765–8775 that this page really answers on, or on any free port when
+     * all eleven are taken; false only when nothing can be opened. Safe to call again: a page that died is restarted.
+     */
     fun start(): Boolean = start(8765..8775)
 
-    /** Tests use port 0 (any free port), so another app on 8765 can't answer in this server's place. */
+    @Synchronized
     internal fun start(ports: IntRange): Boolean {
-        if (server != null) return true
-        val ss = ports.firstNotNullOfOrNull { p -> runCatching { ServerSocket(p) }.getOrNull() } ?: return false
+        if (running()) return true
+        stop()
+        // On some systems a port opens although another program already listens on it for one address of the device
+        // (macOS, where the tests run; Android refuses such a port by itself). So a port where something else answers
+        // is passed over. When the check gets no answer, or has taken too long, the port that opened is kept, as
+        // before the check existed.
+        var spare: ServerSocket? = null
+        val giveUpAt = System.nanoTime() + START_BUDGET_MS * 1_000_000L
+        for (p in ports.toList() + 0) {
+            val ss = runCatching { open(p) }.getOrNull() ?: continue
+            listen(ss)
+            val who = if (System.nanoTime() < giveUpAt) whoAnswers(ss.localPort) else null
+            if (who != false) { runCatching { spare?.close() }; return use(ss) }
+            if (spare == null) spare = ss else runCatching { ss.close() }
+        }
+        return spare?.let { use(it) } ?: false
+    }
+
+    private fun use(ss: ServerSocket): Boolean {
         server = ss
         port = ss.localPort
+        return true
+    }
+
+    private fun listen(ss: ServerSocket) {
         thread(name = "phone-link", isDaemon = true) {
+            var failures = 0
             while (!ss.isClosed) {
-                val socket = try {
-                    ss.accept()
-                } catch (e: IOException) {
-                    // Closed by stop(): done. Anything else (no file handles left for a moment) mustn't end the
-                    // server while the screen still shows its address: wait a little and go on.
+                // One failed accept (a connection reset before it was taken, no free file handle for a moment) must
+                // not end the page while the TV still shows its address. Many in a row: closed, so [start] reopens it.
+                val socket = try { ss.accept() } catch (e: Exception) {
                     if (ss.isClosed) break
-                    Thread.sleep(ACCEPT_RETRY_MS)
+                    if (++failures >= MAX_ACCEPT_FAILURES) { runCatching { ss.close() }; break }
+                    runCatching { Thread.sleep(100) }
                     continue
                 }
+                failures = 0
                 serve(socket)
             }
         }
-        return true
     }
 
     /**
@@ -98,6 +125,42 @@ class PhoneLink(
         }.onFailure { clients.release(); runCatching { socket.close() } }
     }
 
+    /** True while the page is being served. */
+    fun running(): Boolean = server?.isClosed == false
+
+    /**
+     * Asks this device's own page for its name, as a phone's browser would ask for the page: true when this page
+     * answered, false when something else did, null when nothing did in time. Off the calling thread (Android
+     * refuses network calls on the main one) and never longer than [CHECK_MS].
+     */
+    private fun whoAnswers(port: Int): Boolean? {
+        var mine: Boolean? = null
+        val asking = thread(isDaemon = true) {
+            mine = runCatching {
+                Socket().use { s ->
+                    s.connect(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), port), CHECK_MS)
+                    s.soTimeout = CHECK_MS
+                    // Connected: from here a wrong answer or a dropped connection is another program's doing; only
+                    // silence until the timeout stays "don't know".
+                    try {
+                        s.getOutputStream().apply { write("GET /alive HTTP/1.0\r\n\r\n".toByteArray()); flush() }
+                        String(s.getInputStream().readBytes(), Charsets.UTF_8).endsWith("\r\n\r\n$name")
+                    } catch (e: java.net.SocketTimeoutException) {
+                        null
+                    } catch (e: java.io.IOException) {
+                        false
+                    }
+                }
+            }.getOrNull()
+        }
+        runCatching { asking.join(CHECK_MS.toLong()) }
+        return mine
+    }
+
+    /** Whether the page answers right now (false also when it was never started). It waits: not for the main thread. */
+    fun answers(): Boolean = running() && whoAnswers(port) == true
+
+    @Synchronized
     fun stop() {
         runCatching { server?.close() }
         server = null
@@ -117,6 +180,12 @@ class PhoneLink(
         // The request line and headers must all arrive within [headerTimeoutMs], and at most [MAX_HEADER_LINES] of
         // them: one header line every few seconds would otherwise keep a place forever (each wait is 20 s).
         val deadline = System.nanoTime() + headerTimeoutMs * 1_000_000
+        // A browser that tries https first sends a TLS hello (first byte 22) and waits. This page is plain http:
+        // hang up at once so it falls back to http now, not after the 20 seconds a silent server would cost it.
+        socket.soTimeout = headerTimeoutMs.coerceIn(1, 20_000).toInt()
+        input.mark(1)
+        if (input.read() == TLS_HANDSHAKE) return
+        input.reset()
         val request = readLine(input, socket, deadline)?.split(' ') ?: return
         val method = request.getOrNull(0).orEmpty()
         val path = request.getOrNull(1).orEmpty().substringBefore('?')
@@ -130,6 +199,7 @@ class PhoneLink(
             if (colon > 0 && line.substring(0, colon).trim().equals("Content-Length", ignoreCase = true)) length = line.substring(colon + 1).trim().toIntOrNull() ?: 0
         }
         when {
+            method == "GET" && path == "/alive" -> respond(out, 200, "text/plain; charset=utf-8", name)
             method == "GET" && path == "/" -> respond(out, 200, "text/html; charset=utf-8", if (form == Form.ORGANISE) organiserPage() else page())
             method == "POST" && (path == "/send" || (path == "/api" && onAsk != null)) -> {
                 // Locked: every code is refused anyway, so answer before reading (up to 40 MB of) a body to compare one.
@@ -432,12 +502,15 @@ if (code) open();
         /** "Busy, try again in a second", for requests past [MAX_CLIENTS] or a second large body. */
         private val BUSY = ("HTTP/1.1 503 Service Unavailable\r\nContent-Type: $JSON\r\nContent-Length: 12\r\nRetry-After: 1\r\n" +
             "Cache-Control: no-store\r\nConnection: close\r\n\r\n{\"ok\":false}").toByteArray()
-        private const val ACCEPT_RETRY_MS = 200L
         /** Big enough for an M3U with tens of thousands of channels. */
         private const val MAX_BODY = 40 * 1024 * 1024
         private const val MAX_WRONG = 5
         private const val FIRST_LOCK_MS = 30_000L
         private const val MAX_LOCK_MS = 3_600_000L
+        private const val MAX_ACCEPT_FAILURES = 20
+        private const val CHECK_MS = 1_500
+        private const val START_BUDGET_MS = 3_000L
+        private const val TLS_HANDSHAKE = 22
 
         fun parseForm(body: String): Map<String, String> = body.split('&').filter { it.isNotEmpty() }.associate { pair ->
             val i = pair.indexOf('=')

@@ -1067,5 +1067,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "Tarkkuus, kuvataajuus ja äänimuoto kanavan nimen vieressä.",
 "Episode %d": "Jakso %d",
 "Solid black info bar": "Täysin musta tietopalkki",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Liian monta väärää koodia. Odota %d s ja kirjoita sitten TV:ssä näkyvä uusi koodi."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Liian monta väärää koodia. Odota %d s ja kirjoita sitten TV:ssä näkyvä uusi koodi.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Puhelimen sivua ei voitu käynnistää tällä laitteella. Sulje tämä ja avaa se uudelleen. Jos tilanne jatkuu, käynnistä sovellus uudelleen."
 }

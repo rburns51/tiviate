@@ -1068,5 +1068,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "გარჩევადობა, კადრების სიხშირე და ხმის ფორმატი არხის სახელთან.",
 "Episode %d": "ეპიზოდი %d",
 "Solid black info bar": "სრულად შავი ინფორმაციის ზოლი",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "ძალიან ბევრი არასწორი კოდი. დაელოდეთ %d წამს, შემდეგ აკრიფეთ ტელევიზორზე ნაჩვენები ახალი კოდი."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "ძალიან ბევრი არასწორი კოდი. დაელოდეთ %d წამს, შემდეგ აკრიფეთ ტელევიზორზე ნაჩვენები ახალი კოდი.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ტელეფონის გვერდი ამ მოწყობილობაზე ვერ გაეშვა. დახურეთ ეს და ხელახლა გახსენით. თუ ასე დარჩა, გადატვირთეთ აპი."
 }

@@ -1068,5 +1068,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "A felbontás, a képkockasebesség és a hangformátum a csatorna neve mellett.",
 "Episode %d": "%d. epizód",
 "Solid black info bar": "Teljesen fekete információs sáv",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Túl sok hibás kód. Várjon %d mp-et, majd írja be a TV-n látható új kódot."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Túl sok hibás kód. Várjon %d mp-et, majd írja be a TV-n látható új kódot.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "A telefonos oldal nem tudott elindulni ezen az eszközön. Zárja be ezt, és nyissa meg újra. Ha így marad, indítsa újra az alkalmazást."
 }

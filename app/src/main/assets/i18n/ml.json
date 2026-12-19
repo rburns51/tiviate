@@ -1068,5 +1068,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "ചാനലിന്റെ പേരിനടുത്ത് റെസല്യൂഷൻ, ഫ്രെയിം റേറ്റ്, ശബ്ദ ഫോർമാറ്റ്.",
 "Episode %d": "എപ്പിസോഡ് %d",
 "Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "വളരെയധികം തെറ്റായ കോഡുകൾ. %d സെക്കൻഡ് കാത്തിരിക്കുക, തുടർന്ന് ടിവിയിൽ കാണിക്കുന്ന പുതിയ കോഡ് ടൈപ്പ് ചെയ്യുക."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "വളരെയധികം തെറ്റായ കോഡുകൾ. %d സെക്കൻഡ് കാത്തിരിക്കുക, തുടർന്ന് ടിവിയിൽ കാണിക്കുന്ന പുതിയ കോഡ് ടൈപ്പ് ചെയ്യുക.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ഫോണിനുള്ള പേജ് ഈ ഉപകരണത്തിൽ ആരംഭിക്കാനായില്ല. ഇത് അടച്ച് വീണ്ടും തുറക്കുക. ഇങ്ങനെ തന്നെ തുടർന്നാൽ, ആപ്പ് റീസ്റ്റാർട്ട് ചെയ്യുക."
 }

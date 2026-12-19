@@ -1061,5 +1061,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "De resolutie, beeldsnelheid en het geluidsformaat naast de naam van de zender.",
 "Episode %d": "Aflevering %d",
 "Solid black info bar": "Volledig zwarte infobalk",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Te veel onjuiste codes. Wacht %d s en typ dan de nieuwe code op de tv."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Te veel onjuiste codes. Wacht %d s en typ dan de nieuwe code op de tv.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "De pagina voor de telefoon kon op dit apparaat niet starten. Sluit dit en open het opnieuw. Blijft het zo, start de app dan opnieuw."
 }

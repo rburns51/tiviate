@@ -1068,5 +1068,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "الدقة ومعدل الإطارات وصيغة الصوت بجانب اسم القناة.",
 "Episode %d": "الحلقة %d",
 "Solid black info bar": "شريط معلومات أسود بالكامل",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "رموز خاطئة كثيرة. انتظر %d ث، ثم اكتب الرمز الجديد الظاهر على التلفزيون."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "رموز خاطئة كثيرة. انتظر %d ث، ثم اكتب الرمز الجديد الظاهر على التلفزيون.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "تعذّر تشغيل صفحة الهاتف على هذا الجهاز. أغلق هذه النافذة وافتحها مرة أخرى. إذا بقي الأمر كذلك، فأعد تشغيل التطبيق."
 }

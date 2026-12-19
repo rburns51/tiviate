@@ -1068,5 +1068,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "ఛానెల్ పేరు పక్కన రిజల్యూషన్, ఫ్రేమ్ రేట్, ధ్వని ఫార్మాట్.",
 "Episode %d": "ఎపిసోడ్ %d",
 "Solid black info bar": "పూర్తి నలుపు సమాచార పట్టీ",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "చాలా తప్పు కోడ్‌లు. %d సెకన్లు ఆగి, ఆపై టీవీలో చూపిన కొత్త కోడ్‌ను టైప్ చేయండి."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "చాలా తప్పు కోడ్‌లు. %d సెకన్లు ఆగి, ఆపై టీవీలో చూపిన కొత్త కోడ్‌ను టైప్ చేయండి.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ఫోన్ కోసం పేజీని ఈ పరికరంలో ప్రారంభించలేకపోయాము. దీన్ని మూసివేసి మళ్లీ తెరవండి. ఇలాగే ఉంటే, యాప్‌ను రీస్టార్ట్ చేయండి."
 }

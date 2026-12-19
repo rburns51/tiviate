@@ -1068,5 +1068,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "Роздільність, частота кадрів і формат звуку поруч із назвою каналу.",
 "Episode %d": "Серія %d",
 "Solid black info bar": "Суцільна чорна інфопанель",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Забагато неправильних кодів. Зачекайте %d с, потім введіть новий код з телевізора."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Забагато неправильних кодів. Зачекайте %d с, потім введіть новий код з телевізора.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Не вдалося запустити сторінку для телефона на цьому пристрої. Закрийте це вікно й відкрийте його знову. Якщо нічого не зміниться, перезапустіть застосунок."
 }

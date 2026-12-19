@@ -1062,5 +1062,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "Rezoluția, cadrele pe secundă și formatul sunetului lângă numele canalului.",
 "Episode %d": "Episodul %d",
 "Solid black info bar": "Bară de informații complet neagră",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Prea multe coduri greșite. Așteptați %d s, apoi introduceți codul nou afișat pe televizor."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Prea multe coduri greșite. Așteptați %d s, apoi introduceți codul nou afișat pe televizor.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Pagina pentru telefon nu a putut porni pe acest dispozitiv. Închideți fereastra și deschideți-o din nou. Dacă rămâne așa, reporniți aplicația."
 }

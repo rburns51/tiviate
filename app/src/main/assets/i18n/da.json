@@ -1062,5 +1062,6 @@
 "The resolution, frame rate and sound format beside the channel's name.": "Opløsning, billedfrekvens og lydformat ved siden af kanalens navn.",
 "Episode %d": "Afsnit %d",
 "Solid black info bar": "Helt sort infolinje",
-"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "For mange forkerte koder. Vent %d s, og skriv så den nye kode, der vises på TV'et."
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "For mange forkerte koder. Vent %d s, og skriv så den nye kode, der vises på TV'et.",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Siden til telefonen kunne ikke starte på denne enhed. Luk dette, og åbn det igen. Hvis det bliver ved, så genstart appen."
 }
