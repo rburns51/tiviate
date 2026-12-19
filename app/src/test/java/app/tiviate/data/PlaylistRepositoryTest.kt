@@ -307,6 +307,28 @@ class PlaylistRepositoryTest {
         assertEquals(listOf("Show"), h.db.epg().programmesFor(listOf(ref), 0, Long.MAX_VALUE).map { it.title })
     }
 
+    /**
+     * "Tidier channel names" hides every separator row in one UPDATE ... IN (ids): with more ids than SQLite takes as
+     * variables it threw and closed Tiviate (999 on Android 11 and older; 33,000 is past even the newer 32,766).
+     */
+    @Test
+    fun tidierNamesHidesAPlaylistWithVeryManySeparators() = runBlocking {
+        val id = h.db.playlists().insert(PlaylistEntity(name = "P", type = PlaylistType.M3U_URL, url = "http://h/p.m3u"))
+        fun row(i: Int, name: String) = app.tiviate.data.db.ChannelEntity(
+            playlistId = id, stableKey = "k$i", number = i, name = name, groupName = "G", logoUrl = null, streamUrl = "http://h/$i",
+            tvgId = null, tvgName = null, userAgent = null, referrer = null, epgRef = null, logoFallback = null,
+            catchupDays = null, sortIndex = i, syncStamp = 1,
+        )
+        val separators = 33_000
+        h.db.channels().insertAll((1..separators).map { row(it, "##### UK $it #####") } + row(separators + 1, "BBC One"))
+        fun hidden() = h.db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM channel WHERE hidden = 1").use { it.moveToFirst(); it.getInt(0) }
+
+        repo().applyPlainNames(true)
+        assertEquals(separators, hidden())
+        repo().applyPlainNames(false)
+        assertEquals("shown again", 0, hidden())
+    }
+
     @Test
     fun addedGuideLinksCanBeMovedUpAndDown() = runBlocking {
         val repo = repo()

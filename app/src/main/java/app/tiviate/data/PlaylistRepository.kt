@@ -122,7 +122,9 @@ class PlaylistRepository(
     suspend fun applyPlainNames(on: Boolean) {
         for (p in db.playlists().all()) {
             renameAll(p, on)
-            db.channels().setSeparatorsHidden(p.id, on, db.channels().nameRows(p.id).filter { NameEditor.isSeparator(it.originalName ?: it.name) }.map { it.id })
+            val ids = db.channels().nameRows(p.id).filter { NameEditor.isSeparator(it.originalName ?: it.name) }.map { it.id }
+            // In chunks: SQLite on Android 11 and older takes at most 999 variables, and a big playlist has more separators.
+            db.withTransaction { for (chunk in ids.chunked(900)) db.channels().setSeparatorsHidden(p.id, on, chunk) }
         }
     }
 
