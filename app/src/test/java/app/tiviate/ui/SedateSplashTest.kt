@@ -67,4 +67,15 @@ class SedateSplashTest {
         assertEquals("only the T's bar so far", 1, early.size)
         assertTrue(early[0][2] < 194.208f)
     }
+
+    @Test
+    fun theAnimationPlaysOnceToItsEndOverTheFirstScreen() {
+        val m = SedateSplashMotion
+        assertTrue(m.over(sedate = true, loading = false, played = false))
+        assertTrue(m.over(sedate = true, loading = true, played = true))
+        assertFalse(m.over(sedate = true, loading = false, played = true))
+        assertFalse("Tiviate has no splash", m.over(sedate = false, loading = true, played = false))
+        assertTrue(m.holdMs(animations = true) >= m.INTRO_MS)
+        org.junit.Assert.assertEquals(0L, m.holdMs(animations = false))
+    }
 }

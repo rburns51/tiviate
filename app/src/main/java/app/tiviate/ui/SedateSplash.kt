@@ -33,6 +33,22 @@ import kotlin.math.hypot
  * never holds the app back: when loading is done the channel comes straight away, wherever the animation is.
  * "Animations" off in Settings shows the finished logo, still.
  */
+/**
+ * Over the first screen: the animation plays once to its end even when the first screen is ready sooner (on a fast
+ * box that is at once), then fades away. With "Animations" off it is gone the moment the first screen is ready.
+ */
+@Composable
+internal fun SedateSplashOver(screen: Screen) {
+    if (!app.tiviate.BuildConfig.SEDATE) return
+    val played = remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(SedateSplashMotion.holdMs(ThemeState.animations)); played.value = true }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = SedateSplashMotion.over(sedate = true, loading = screen == Screen.Loading, played = played.value),
+        enter = androidx.compose.animation.EnterTransition.None,
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if (ThemeState.animations) 300 else 0)),
+    ) { SedateSplash() }
+}
+
 @Composable
 internal fun SedateSplash() {
     val animations = ThemeState.animations
@@ -119,6 +135,12 @@ internal object SedateSplashMotion {
 
     /** Only Sedate TV, and only while the first screen loads: the moment it is ready, the splash is gone. */
     fun shows(sedate: Boolean, screen: Screen): Boolean = sedate && screen == Screen.Loading
+
+    /** How long the animation is kept up after the start: its whole intro and a short rest, or not at all when still. */
+    fun holdMs(animations: Boolean): Long = if (animations) INTRO_MS + 400L else 0L
+
+    /** Drawn over the screens while the first one loads, and until the animation has played once. */
+    fun over(sedate: Boolean, loading: Boolean, played: Boolean): Boolean = sedate && (loading || !played)
 
     fun frame(elapsedMs: Long, animations: Boolean): Frame {
         if (!animations) return STILL

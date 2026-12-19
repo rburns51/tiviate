@@ -269,7 +269,7 @@ fun AppRoot() {
                 libraryStates.SaveableStateProvider(key, content)
             }
             when (val screen = nav.current) {
-                Screen.Loading -> if (SedateSplashMotion.shows(app.tiviate.BuildConfig.SEDATE, screen)) SedateSplash() // Sedate TV
+                Screen.Loading -> Unit // Sedate TV draws its start animation over the screens, just below
                 Screen.Welcome -> WelcomeScreen()
                 is Screen.AddPlaylist -> AddPlaylistScreen(screen.type, screen.editId)
                 is Screen.Syncing -> SyncingScreen(screen.playlistId, screen.isEdit)
@@ -293,6 +293,7 @@ fun AppRoot() {
                 Screen.Recordings -> app.tiviate.ui.library.RecordingsScreen()
                 Screen.MultiView -> app.tiviate.ui.player.MultiViewScreen()
             }
+            SedateSplashOver(nav.current) // Sedate TV
             }
             }
             // The channel couldn't play and another playlist's copy took over: said once, when it starts playing
