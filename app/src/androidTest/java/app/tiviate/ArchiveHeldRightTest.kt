@@ -57,6 +57,12 @@ class ArchiveHeldRightTest {
         val start = System.currentTimeMillis() - 2 * 3_600_000L
         rule.runOnUiThread { org.junit.Assert.assertTrue(graph.player.playCatchup(channel, playlist, "Aired", start, start + 180_000L)) }
         rule.waitUntil(15_000) { graph.player.catchup.value != null && graph.player.engine.state.value.isPlaying }
+        // The archive's own stream, ready to skip in (the live one's isPlaying may still have been true above).
+        rule.waitUntil(15_000) {
+            var seekable = false
+            rule.runOnUiThread { seekable = graph.player.engine.seekInfo() != null && graph.player.engine.state.value.channelKey?.contains("@") == true }
+            seekable
+        }
         rule.waitForIdle()
 
         // Held until the archive has ended and the channel plays live, with repeats still coming.
