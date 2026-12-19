@@ -186,6 +186,9 @@ object Recordings {
 
     fun workName(id: Long) = "record:$id"
 
+    /** Sedate TV (watch while recording): where the growing lists of recordings in progress are kept. */
+    fun listRoot(context: Context): File = File(context.noBackupFilesDir, "recording-lists")
+
     /**
      * "News - News at Ten - 2026-11-20 21-00 (42)" → a file name that every file system accepts. The row's id makes it
      * the recording's own (two recordings in one minute, or a season's episodes all starting at once, would share one
@@ -275,6 +278,15 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
         runCatching { setForeground(foregroundInfo(r)) } // without it the system may stop long recordings
         dao.setStatus(id, RecordingStatus.RECORDING)
         val dir = Recordings.folder(applicationContext, settings.recordingFolder)
+        // Sedate TV (watch while recording): a growing list beside the file, so Recordings can play it while it records.
+        val lists = Recordings.listRoot(applicationContext)
+        runCatching { RecordingList.cleanUp(lists, Recordings.running, System.currentTimeMillis()) }
+        val list = if (download == null) RecordingList(RecordingList.dir(lists, id)) else null
+        // Sedate TV (dvr-connection): the connection it holds, and the account's limit, so the player can say so.
+        if (channel != null) {
+            val limit = runCatching { kotlinx.coroutines.withTimeoutOrNull(5_000) { graph.playlists.xtreamAccount(r.playlistId)?.maxConnections } }.getOrNull()
+            RecordingConnections.hold(id, r.playlistId, channel.streamUrl, limit)
+        }
         var file: File? = earlier
         var bytes = before
         var lastSaved = 0L
@@ -287,9 +299,9 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 val going = earlier ?: file?.takeIf { it.isFile && it.length() > 0 }
                 if (going != null) {
                     if (ext != "ts") throw java.io.IOException(t("Recording failed")) // the channel changed format: what was saved stays
-                    java.io.FileOutputStream(going, true).buffered(256 * 1024)
+                    java.io.FileOutputStream(going, true).buffered(256 * 1024).also { list?.start(going.toURI().toString(), going.length()) }
                 } else {
-                    File(dir, "${Recordings.fileName(r)}.$ext").also { file = it }.outputStream().buffered(256 * 1024)
+                    File(dir, "${Recordings.fileName(r)}.$ext").also { file = it }.let { f -> f.outputStream().buffered(256 * 1024).also { list?.start(f.toURI().toString()) } }
                 }
             }
             val onProgress = { total: Long ->
@@ -320,6 +332,7 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         untilMs = r.stopMs,
                         open = open,
                         onProgress = onProgress,
+                        list = list,
                     ) + base - before
                 }
             }
@@ -340,6 +353,10 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
         } catch (e: Exception) {
             dao.setFile(id, file?.path, bytes)
             dao.setStatus(id, if (bytes > 0 && download == null) RecordingStatus.DONE else RecordingStatus.FAILED, e.message ?: t("Recording failed"))
+        } finally {
+            // Sedate TV: a player on the growing list plays to its end; the connection is no longer this recording's.
+            runCatching { list?.finish() }
+            RecordingConnections.release(id)
         }
         return Result.success()
     }

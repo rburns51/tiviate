@@ -107,6 +107,10 @@ fun RecordingsScreen() {
     // Sedate TV: why a Delete of a recording in Google Drive could not go ahead.
     var driveNote by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
 
+    // Sedate TV (watch while recording): a recording in progress plays from its start through its growing list.
+    fun playGrowing(r: RecordingEntity, list: File) =
+        nav.push(Screen.VodPlayer(VodPlay(r.playlistId, "recording:${r.id}", "${r.title} · ${r.channelName}", null, list.toURI().toString(), startAtMs = 1)))
+
     Column(Modifier.fillMaxSize().padding(Tokens.SafeMargin).testTag("recordings_screen"), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap * 1.5f else 14.dp)) {
         // The order and Select sit beside the title; on an upright phone they wrap under it.
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -193,7 +197,12 @@ fun RecordingsScreen() {
                         val hold: (() -> Unit)? = if (RecordingsList.selectable(r)) ({ startSelect(r) }) else null
                         when (r.status) {
                             RecordingStatus.DONE -> RecordingButton(t("Play"), { play(r) }, hold, firstModifier, primary = true, tag = "recording_play_$i")
-                            RecordingStatus.RECORDING -> ActionButton(if (r.url != null) t("Stop download") else t("Stop recording"), { graph.appScope.launch { Recordings.stop(context, r.id) } }, firstModifier, tag = "recording_stop_$i")
+                            RecordingStatus.RECORDING -> {
+                                // Sedate TV: Play while it records, once its first seconds are written (r.bytes changes every few seconds).
+                                val growing = if (r.url == null) remember(r.id, r.bytes) { app.tiviate.data.record.RecordingList.playable(Recordings.listRoot(context), r.id) } else null
+                                growing?.let { ActionButton(t("Play"), { playGrowing(r, it) }, firstModifier, primary = true, tag = "recording_play_$i") }
+                                ActionButton(if (r.url != null) t("Stop download") else t("Stop recording"), { graph.appScope.launch { Recordings.stop(context, r.id) } }, if (growing == null) firstModifier else Modifier, tag = "recording_stop_$i")
+                            }
                             RecordingStatus.SCHEDULED -> RecordingButton(t("Cancel"), { graph.appScope.launch { Recordings.stop(context, r.id) } }, hold, firstModifier, tag = "recording_cancel_$i")
                         }
                         // Keep: no automatic deletion rule removes it (downloads are never removed by the rules).

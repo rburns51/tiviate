@@ -1,5 +1,6 @@
 package app.tiviate.data.record
 
+import app.tiviate.player.StreamShare
 import java.io.IOException
 import java.io.OutputStream
 import java.net.URI
@@ -7,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -87,10 +89,13 @@ class StreamRecorder(
     private val http: OkHttpClient,
     private val clock: () -> Long = System::currentTimeMillis,
     private val pause: suspend (Long) -> Unit = { delay(it) },
+    // Sedate TV (dvr-connection): a plain stream's connection is shared with the rewind buffer of the channel watched.
+    private val share: StreamShare = StreamShare.shared,
 ) {
     /**
      * Records [url] until [untilMs]. [open] creates the file once the format is known ("ts" or "mp4");
      * [onProgress] gets the bytes written so far. Returns the bytes written.
+     * [list]: Sedate TV (watch while recording), the growing list beside the file, told where each playable piece is.
      */
     suspend fun record(
         url: String,
@@ -99,7 +104,10 @@ class StreamRecorder(
         untilMs: Long,
         open: (extension: String) -> OutputStream,
         onProgress: (Long) -> Unit = {},
+        list: RecordingList? = null,
     ): Long = withContext(Dispatchers.IO) {
+        // Sedate TV (dvr-connection): the viewer's rewind buffer already has this channel's connection open: no second one.
+        share.join(url)?.let { return@withContext recordShared(url, it, untilMs, open, onProgress, list) }
         // A box just woken may not have its network yet, or the server answers 503 for a moment: a scheduled
         // recording would fail before it began, so the first connection is retried like a dropped one.
         val first = retried(untilMs) { get(url, userAgent, headers) }
@@ -114,10 +122,49 @@ class StreamRecorder(
         val hls = url.substringBefore('?').endsWith(".m3u8") || first.header("Content-Type").orEmpty().contains("mpegurl", ignoreCase = true) || Hls.isPlaylist(head)
         if (hls) {
             val text = first.use { it.body.string() }
-            recordHls(url, text, userAgent, headers, untilMs, open, onProgress, retryStart = true)
+            recordHls(url, text, userAgent, headers, untilMs, open, onProgress, retryStart = true, list = list)
         } else {
-            recordPlain(url, first, userAgent, headers, untilMs, open, onProgress)
+            recordShared(url, share.adopt(url, userAgent, headers, http, first, clock, pause), untilMs, open, onProgress, list)
         }
+    }
+
+    /**
+     * Sedate TV (dvr-connection): saves a plain stream read from its shared connection ([StreamShare]) until [untilMs].
+     * The connection is opened again there when it drops (8 drops in a row end the recording, as before); when the
+     * viewer leaves the channel it stays open for the recording. Let go for falling behind (a stalled drive), the
+     * recording joins again: a short gap, no lost recording.
+     */
+    private suspend fun recordShared(
+        url: String, joined: StreamShare.Reader, untilMs: Long, open: (String) -> OutputStream, onProgress: (Long) -> Unit, list: RecordingList?,
+    ): Long {
+        var reader = joined
+        var out: OutputStream? = null
+        var total = 0L
+        try {
+            while (clock() < untilMs) {
+                coroutineContext.ensureActive()
+                val chunk = try {
+                    // Waits a moment at most, so the end time is kept even while the provider sends nothing.
+                    withTimeoutOrNull(WAIT_MS) { reader.read() ?: ENDED } ?: continue
+                } catch (e: StreamShare.FellBehind) {
+                    reader = share.join(url) ?: throw IOException("The stream kept stopping")
+                    list?.newConnection()
+                    continue
+                }
+                if (chunk === ENDED) throw IOException("The stream kept stopping")
+                if (chunk.atMs >= untilMs) break
+                if (chunk.newConnection) list?.newConnection()
+                val o = out ?: open("ts").also { o -> out = o; list?.flush = { o.flush() } }
+                o.write(chunk.bytes, chunk.offset, chunk.length)
+                list?.plain(chunk.bytes, chunk.offset, chunk.length)
+                total += chunk.length
+                onProgress(total)
+            }
+        } finally {
+            reader.close()
+            out?.close()
+        }
+        return total
     }
 
     /**
@@ -196,56 +243,10 @@ class StreamRecorder(
         }
     }
 
-    private suspend fun recordPlain(
-        url: String, first: Response, userAgent: String, headers: Map<String, String>, untilMs: Long,
-        open: (String) -> OutputStream, onProgress: (Long) -> Unit,
-    ): Long {
-        var out: OutputStream? = null
-        var total = 0L
-        var response: Response? = first
-        var failures = 0
-        val buffer = ByteArray(64 * 1024)
-        try {
-            while (clock() < untilMs) {
-                coroutineContext.ensureActive()
-                val r = response ?: runCatching { get(url, userAgent, headers) }.getOrNull()
-                response = null
-                var got = 0L
-                if (r != null) {
-                    try {
-                        val input = r.body.byteStream()
-                        while (clock() < untilMs) {
-                            coroutineContext.ensureActive()
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            if (n == 0) continue
-                            val o = out ?: open("ts").also { out = it }
-                            o.write(buffer, 0, n)
-                            total += n
-                            got += n
-                            onProgress(total)
-                        }
-                    } catch (e: IOException) {
-                        // Connection dropped: reopened below.
-                    } finally {
-                        r.close()
-                    }
-                }
-                if (clock() >= untilMs) break
-                failures = if (got > RESET_AFTER_BYTES) 1 else failures + 1
-                if (failures > MAX_FAILURES) throw IOException("The stream kept stopping")
-                pause(RETRY_MS)
-            }
-        } finally {
-            out?.close()
-        }
-        return total
-    }
-
     /** [retryStart]: the variant's list is retried like a later refresh (recordings; a download fails at once, as before). */
     private suspend fun recordHls(
         url: String, firstText: String, userAgent: String, headers: Map<String, String>, untilMs: Long,
-        open: (String) -> OutputStream, onProgress: (Long) -> Unit, retryStart: Boolean = false,
+        open: (String) -> OutputStream, onProgress: (Long) -> Unit, retryStart: Boolean = false, list: RecordingList? = null,
     ): Long {
         var playlistUrl = url
         var text = firstText
@@ -264,11 +265,17 @@ class StreamRecorder(
                 coroutineContext.ensureActive()
                 val media = Hls.media(text, playlistUrl)
                 if (media.encrypted) throw IOException("This stream is encrypted and can't be recorded")
-                val o = out ?: open(media.extension).also { o -> out = o; media.init?.let { total += copy(it, userAgent, headers, o) } }
+                val o = out ?: open(media.extension).also { o ->
+                    out = o
+                    list?.flush = { o.flush() }
+                    media.init?.let { total += copy(it, userAgent, headers, o); list?.init(0, total) }
+                }
                 for (segment in media.segments) {
                     if (segment.sequence <= lastSequence) continue
                     if (clock() >= untilMs) return total
+                    val at = total
                     total += runCatching { copy(segment.uri, userAgent, headers, o) }.getOrElse { 0L }
+                    list?.segment(at, total - at, segment.durationMs * 1000) // Sedate TV (watch while recording)
                     lastSequence = segment.sequence
                     onProgress(total)
                 }
@@ -326,6 +333,10 @@ class StreamRecorder(
         const val RETRY_MS = 3_000L
         /** A connection that delivered this much counts as working (the failure count starts again). */
         const val RESET_AFTER_BYTES = 1_000_000L
+        /** Sedate TV (dvr-connection): how long a shared recording waits for bytes before it looks at the clock again. */
+        const val WAIT_MS = 1_000L
+        /** The shared connection ended for good. */
+        val ENDED = StreamShare.Chunk(ByteArray(0), 0, 0, false, 0)
     }
 }
 

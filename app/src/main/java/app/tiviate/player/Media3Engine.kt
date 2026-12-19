@@ -227,7 +227,9 @@ class Media3Engine(
         giveUp = { issue, detail -> gaveUp(issue, detail) },
     )
 
-    internal fun gaveUp(issue: PlaybackIssue, detail: String?) {
+    internal fun gaveUp(issue: PlaybackIssue, given: String?) {
+        // Sedate TV (dvr-connection): the account is busy and a recording holds one of its connections: the card says so.
+        val detail = if (issue == PlaybackIssue.ACCOUNT_BUSY && app.tiviate.data.record.RecordingConnections.any()) app.tiviate.ui.t("A recording is using one of your provider's connections.") else given
         handingOver = true // set before stop(): its idle event must not hide the spinner
         player.stop() // a stalled stream still holds the account's connection
         dropBuffer() // and so does the rewind buffer; "Try again" takes the channel in afresh
@@ -502,7 +504,8 @@ class Media3Engine(
     }
 
     /** A film keeps its place when reconnecting or resuming after a long pause. */
-    private fun isFilm(): Boolean = request?.film == true || archiveSpan != null
+    // Sedate TV (watch while recording): a recording still being made is a growing (live) list, yet keeps its place like a film.
+    private fun isFilm(): Boolean = request?.film == true || archiveSpan != null || request?.let { it.played && it.channelKey.startsWith(VOD_KEY) } == true
 
     /** [keptPlaceMs]: the place read from the player this one replaces (see [placeToKeep]). */
     private fun startCurrent(keepPlace: Boolean = false, keptPlaceMs: Long? = null) {
@@ -813,7 +816,7 @@ class Media3Engine(
         if (duration == C.TIME_UNSET || duration <= 0) return null
         val live = p.isCurrentMediaItemLive
         // A live list's last few segments aren't worth a bar; Tiviate's own buffer (Rewind live TV) has one from the start.
-        val ownBuffer = bufferedLocal != null && bufferedLink == request?.url
+        val ownBuffer = bufferedLocal != null && bufferedLink == request?.url || request?.channelKey?.startsWith(VOD_KEY) == true // Sedate TV: a recording in progress
         if (live && duration < MIN_REWIND_MS && !ownBuffer) return null
         return SeekInfo(p.currentPosition.coerceIn(0, duration), duration, live, rewound = live && rewound)
     }

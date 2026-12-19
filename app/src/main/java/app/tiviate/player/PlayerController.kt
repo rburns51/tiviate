@@ -179,6 +179,9 @@ class PlayerController(
         if (needsPin(channel) { tune(channel, playlistUserAgent) }) return
         val already = _current.value?.stableKey == channel.stableKey && _current.value?.playlistId == channel.playlistId
         if (already && engine.state.value.error == null && (engine.state.value.channelKey == channel.stableKey || _playingFrom.value != null)) return
+        // Sedate TV (dvr-connection): a recording holds the account's last free connection. Opening this channel would
+        // knock it off (or fail), so the viewer is told in one sentence and the channel playing now stays.
+        if (!already && oneConnectionTaken(channel)) return
         _current.value?.takeIf { !it.sameAs(channel) }?.let { _previous.value = it }
         _current.value = channel
         _catchup.value = null
@@ -193,6 +196,15 @@ class PlayerController(
         scope.launch { settingsStore.update { it.copy(lastChannelKey = channel.stableKey, lastChannelPlaylistId = channel.playlistId) } }
         trackHistory(channel)
         followRow(channel)
+    }
+
+    /** Sedate TV (dvr-connection): see [app.tiviate.data.record.RecordingConnections]. */
+    private fun oneConnectionTaken(channel: ChannelEntity): Boolean {
+        val rec = app.tiviate.data.record.RecordingConnections
+        val joinable = settings.liveRewind && StreamShare.shared.isOpen(channel.streamUrl)
+        if (!rec.blocks(channel.playlistId, channel.streamUrl, joinable)) return false
+        notices.tryEmit(rec.message(rec.limit(channel.playlistId)))
+        return true
     }
 
     private fun playOwn(channel: ChannelEntity, playlistUserAgent: String?) {
