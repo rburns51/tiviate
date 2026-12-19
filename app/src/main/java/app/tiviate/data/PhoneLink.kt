@@ -45,6 +45,8 @@ class PhoneLink(
     private val largeBodies = Semaphore(1)
     /** How long the request line and headers may take to arrive in all; tests shorten it. */
     internal var headerTimeoutMs = HEADER_TIMEOUT_MS
+    /** The least time a body may take to arrive in all (more for a large one, see [readBody]); tests shorten it. */
+    internal var minBodyTimeoutMs = MIN_BODY_TIMEOUT_MS
 
     /** Starts listening (first free port of 8765–8775); false when none is free. */
     fun start(): Boolean = start(8765..8775)
@@ -125,10 +127,9 @@ class PhoneLink(
             method == "GET" && path == "/" -> respond(out, 200, "text/html; charset=utf-8", if (form == Form.ORGANISE) organiserPage() else page())
             method == "POST" && (path == "/send" || (path == "/api" && onAsk != null)) -> {
                 if (length !in 0..MAX_BODY) return respond(out, 413, JSON, """{"ok":false}""")
-                socket.soTimeout = 20_000
-                if (length <= LARGE_BODY) return receive(out, path, parseForm(readBody(input, length)))
+                if (length <= LARGE_BODY) return receive(out, path, parseForm(readBody(input, socket, length)))
                 if (!largeBodies.tryAcquire()) return busy(socket, input, out, length)
-                try { receive(out, path, parseForm(readBody(input, length))) } finally { largeBodies.release() }
+                try { receive(out, path, parseForm(readBody(input, socket, length))) } finally { largeBodies.release() }
             }
             else -> respond(out, 404, "text/plain; charset=utf-8", "Not found")
         }
@@ -169,11 +170,17 @@ class PhoneLink(
     /**
      * The body as text. The buffer grows only as bytes arrive (doubling, up to [length]), so a request that
      * claims 40 MB and sends nothing costs nothing, while a real upload ends in one array of its own size.
+     * The whole body must arrive in time (at least [MIN_BODY_RATE] bytes a second, and never less than
+     * [minBodyTimeoutMs]): a byte every few seconds would otherwise keep a place forever, as with slow headers.
      */
-    private fun readBody(input: InputStream, length: Int): String {
+    private fun readBody(input: InputStream, socket: Socket, length: Int): String {
+        val deadline = System.nanoTime() + maxOf(minBodyTimeoutMs, length * 1_000L / MIN_BODY_RATE) * 1_000_000
         var body = ByteArray(minOf(length, FIRST_BUFFER))
         var read = 0
         while (read < length) {
+            val left = (deadline - System.nanoTime()) / 1_000_000
+            if (left <= 0) throw java.io.IOException("The body didn't arrive in time")
+            socket.soTimeout = left.coerceIn(1, 20_000).toInt()
             if (read == body.size) body = body.copyOf(minOf(length, body.size * 2))
             val n = input.read(body, read, body.size - read)
             if (n < 0) break
@@ -366,6 +373,9 @@ if (code) open();
         internal const val MAX_CLIENTS = 8
         private const val FIRST_BUFFER = 64 * 1024
         private const val HEADER_TIMEOUT_MS = 10_000L
+        private const val MIN_BODY_TIMEOUT_MS = 30_000L
+        /** Bytes a second a body must at least arrive at: a 40 MB playlist may take about 13 minutes. */
+        private const val MIN_BODY_RATE = 50_000L
         private const val MAX_HEADER_LINES = 64
         /** Bodies above this are read one at a time (see [largeBodies]); a code or a page's question is far smaller. */
         private const val LARGE_BODY = 1024 * 1024

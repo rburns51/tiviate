@@ -197,6 +197,42 @@ class PhoneLinkTest {
         }
     }
 
+    /**
+     * The same for the body: a connection that sends one byte of it every so often can't keep its place forever,
+     * as the whole body must arrive within a time limit, so 8 of them can't shut out the real phone.
+     */
+    @Test
+    fun slowBodiesCantHoldEveryPlace() {
+        local.minBodyTimeoutMs = 600
+        assertTrue(local.start(0..0))
+        val code = local.code.value
+        val drippers = List(PhoneLink.MAX_CLIENTS) { claim(1_000).apply { soTimeout = 4_000 } }
+        val drip = thread(isDaemon = true) {
+            repeat(40) {
+                drippers.forEach { s -> runCatching { s.getOutputStream().apply { write("x".toByteArray()); flush() } } }
+                Thread.sleep(100)
+            }
+        }
+        try {
+            drippers.forEach { s ->
+                val r = runCatching { s.getInputStream().read() }
+                assertTrue("the TV gave up on the slow body", r.exceptionOrNull() !is java.net.SocketTimeoutException && (r.isFailure || r.getOrNull() == -1))
+            }
+            var status = 0
+            val until = System.nanoTime() + 2_000_000_000
+            while (status != 200 && System.nanoTime() < until) {
+                status = runCatching { http.newCall(Request.Builder().url(localUrl("/")).build()).execute().use { it.code } }.getOrDefault(0)
+                if (status != 200) Thread.sleep(50)
+            }
+            assertEquals("the real phone gets in while the slow ones still drip", 200, status)
+            assertTrue(drip.isAlive)
+            assertEquals("slow bodies are not counted as wrong codes", code, local.code.value)
+        } finally {
+            drippers.forEach { it.close() }
+            local.stop()
+        }
+    }
+
     /** Endless header lines sent quickly are cut off after a fixed number, not read until the time limit. */
     @Test
     fun endlessHeaderLinesAreCutOff() {
