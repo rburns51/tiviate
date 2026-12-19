@@ -7,6 +7,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -117,6 +118,51 @@ class LiveBufferTest {
         assertTrue(buffer.start(server.url("/hls/index.m3u8").toString(), "Tiviate-test", emptyMap()) != null)
         waitFor("three segments") { playlist().split("#EXTINF").size - 1 == 3 }
         assertEquals(listOf("4.000", "4.000", "3.500"), Regex("""#EXTINF:([\d.]+),""").findAll(playlist()).map { it.groupValues[1] }.toList())
+        buffer.stop()
+    }
+
+    private fun hlsList(vararg sequences: Long): String =
+        "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:${sequences.first()}\n" + sequences.joinToString("") { "#EXTINF:2.000,\ns$it.ts\n" }
+
+    private fun segmentsIn(text: String) = text.split("#EXTINF").size - 1
+
+    /** The source's encoder restarts (or fails over) and its list starts again from 0: Rewind keeps going, marked as a jump. */
+    @Test
+    fun anHlsListThatStartsAgainFromZeroKeepsFilling() = runBlocking {
+        val list = AtomicReference(hlsList(500, 501, 502))
+        routes["/hls/restart.m3u8"] = { MockResponse().setBody(list.get()) }
+        (listOf(500L, 501, 502) + (0L..2)).forEach { n -> routes["/hls/s$n.ts"] = { MockResponse().setBody(Buffer().write(video[(n % 3).toInt()])) } }
+        val buffer = LiveBuffer(dir, OkHttpClient(), windowMs = 60_000)
+        assertTrue(buffer.start(server.url("/hls/restart.m3u8").toString(), "Tiviate-test", emptyMap()) != null)
+        waitFor("the first three segments") { segmentsIn(playlist()) == 3 }
+        list.set(hlsList(0, 1, 2))
+        waitFor("the three after the restart") { segmentsIn(playlist()) == 6 }
+        val text = playlist()
+        assertEquals("one jump, before the first new segment", 1, text.split("#EXT-X-DISCONTINUITY\n").size - 1)
+        assertTrue(text.indexOf("#EXT-X-DISCONTINUITY\n") < text.indexOf("seg_3."))
+        Thread.sleep(2_500) // the same new list read again: nothing twice
+        assertEquals(6, segmentsIn(playlist()))
+        buffer.stop()
+    }
+
+    /** A lagging server answers a list a little older than the last one: nothing is copied twice and no jump is marked. */
+    @Test
+    fun aSlightlyOlderHlsListIsNotARestart() = runBlocking {
+        val list = AtomicReference(hlsList(500, 501, 502))
+        routes["/hls/stale.m3u8"] = { MockResponse().setBody(list.get()) }
+        (497L..503).forEach { n -> routes["/hls/s$n.ts"] = { MockResponse().setBody(Buffer().write(video[(n % 3).toInt()])) } }
+        val buffer = LiveBuffer(dir, OkHttpClient(), windowMs = 60_000)
+        assertTrue(buffer.start(server.url("/hls/stale.m3u8").toString(), "Tiviate-test", emptyMap()) != null)
+        waitFor("the first three segments") { segmentsIn(playlist()) == 3 }
+        list.set(hlsList(497, 498, 499))
+        Thread.sleep(2_500)
+        assertEquals("an older list adds nothing", 3, segmentsIn(playlist()))
+        list.set(hlsList(501, 502, 503))
+        waitFor("the next new segment") { segmentsIn(playlist()) == 4 }
+        Thread.sleep(1_500)
+        val text = playlist()
+        assertEquals(4, segmentsIn(text))
+        assertTrue("no jump marked", "#EXT-X-DISCONTINUITY\n" !in text)
         buffer.stop()
     }
 
