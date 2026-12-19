@@ -6,8 +6,12 @@ import java.io.ByteArrayOutputStream
  * Cuts a live MPEG-TS stream into HLS segments (Rewind live TV, 0.7.4): at a keyframe of the video (the first stream
  * when there is no video) once [targetUs] have passed, with the time its PTS say. Each segment starts with the
  * stream's PAT and PMT, so it plays on its own after a seek. Packets before the first keyframe are dropped.
+ * A segment that starts after the stream's clock jumped is reported with `discontinuity` true.
  */
-class TsSegmenter(private val targetUs: Long = 2_000_000, private val onSegment: (bytes: ByteArray, durationUs: Long) -> Unit) {
+class TsSegmenter(
+    private val targetUs: Long = 2_000_000,
+    private val onSegment: (bytes: ByteArray, durationUs: Long, discontinuity: Boolean) -> Unit,
+) {
     private val packet = ByteArray(PACKET)
     private var filled = 0
     private var pat: ByteArray? = null
@@ -16,6 +20,11 @@ class TsSegmenter(private val targetUs: Long = 2_000_000, private val onSegment:
     private var mainPid = -1
     private var current: ByteArrayOutputStream? = null
     private var startPts = -1L
+    /** The latest PTS of the main stream, and how far the current segment has reached past [startPts] (90 kHz ticks). */
+    private var lastPts = -1L
+    private var reachedTicks = 0L
+    /** The current segment starts after a clock jump. */
+    private var jumped = false
     /** Seen at least once: then only keyframes start a segment. */
     private var keyframes = false
 
@@ -51,10 +60,32 @@ class TsSegmenter(private val targetUs: Long = 2_000_000, private val onSegment:
             pid == mainPid && start && payload + 14 <= PACKET -> pts(p, payload)?.let { pts ->
                 val keyframe = adaptation and 2 != 0 && (p[4].toInt() and 0xFF) > 0 && p[5].toInt() and 0x40 != 0
                 if (keyframe) keyframes = true
+                track(pts)
                 if (keyframe || !keyframes) cutAt(pts)
             }
         }
         current?.write(p, 0, PACKET)
+    }
+
+    /**
+     * Follows the clock. A restreamer that switches source, an encoder restart or a looping slate makes it start over
+     * or leap inside one connection; measured across that, one segment claimed up to 2^33 ticks (about 26.5 h), which
+     * emptied the rewind history and the list's target duration. Frames are a fraction of a second apart, and B-frames
+     * put a frame at most a few frames back, so a step back of over 1 s or forward of over 10 s is a jump: the segment
+     * ends at the last good time, and the next starts at the next keyframe, on the new clock. A small step across the
+     * 33-bit wrap is an ordinary step.
+     */
+    private fun track(pts: Long) {
+        val step = if (lastPts < 0) 0 else signed(pts - lastPts)
+        lastPts = pts
+        val segment = current ?: return
+        if (step < -MAX_BACK_TICKS || step > MAX_GAP_TICKS) {
+            if (reachedTicks > 0) onSegment(segment.toByteArray(), reachedTicks * 100 / 9, jumped)
+            current = null
+            jumped = true
+        } else {
+            reachedTicks = maxOf(reachedTicks, signed(pts - startPts))
+        }
     }
 
     /** A segment may start here: the one being filled ends when it is long enough. */
@@ -63,13 +94,18 @@ class TsSegmenter(private val targetUs: Long = 2_000_000, private val onSegment:
         if (tables.size < 2) return
         val segment = current
         if (segment != null) {
-            val elapsedUs = ((pts - startPts) and PTS_MASK) * 100 / 9
+            val elapsedUs = signed(pts - startPts) * 100 / 9
             if (elapsedUs < targetUs) return
-            onSegment(segment.toByteArray(), elapsedUs)
+            onSegment(segment.toByteArray(), elapsedUs, jumped)
+            jumped = false
         }
         current = ByteArrayOutputStream().also { out -> tables.forEach { out.write(it, 0, PACKET) } }
         startPts = pts
+        reachedTicks = 0
     }
+
+    /** [ticks] read round the 33-bit clock: from -2^32 to 2^32 - 1. */
+    private fun signed(ticks: Long): Long = ((ticks and PTS_MASK) xor HALF) - HALF
 
     /** Finds the PMT's pid; false when the table doesn't fit its packet. */
     private fun readPat(p: ByteArray, payload: Int): Boolean {
@@ -114,6 +150,9 @@ class TsSegmenter(private val targetUs: Long = 2_000_000, private val onSegment:
         const val PACKET = 188
         const val SYNC = 0x47.toByte()
         const val PTS_MASK = (1L shl 33) - 1
+        const val HALF = 1L shl 32
+        const val MAX_BACK_TICKS = 90_000L
+        const val MAX_GAP_TICKS = 900_000L
         /** MPEG-1/2, MPEG-4 part 2, H.264, H.265, AVS2/3. */
         val VIDEO_TYPES = setOf(0x01, 0x02, 0x10, 0x1B, 0x24, 0x42, 0xD2)
     }

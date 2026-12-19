@@ -61,6 +61,26 @@ class LiveBufferTest {
         buffer.stop()
     }
 
+    /**
+     * The stream's clock starts over inside one connection (a restreamer switching source, a looping slate). The
+     * segment across the jump claimed about 26.5 h: the window then dropped all but two segments, and the list's
+     * target duration became 95444 s (an HLS player waits about that long between reloads of a live list).
+     */
+    @Test
+    fun aClockThatStartsOverMidConnectionKeepsTheHistoryAndASaneList() = runBlocking {
+        val twice = video.reduce(ByteArray::plus).let { it + it }
+        routes["/live/twice.ts"] = { MockResponse().setBody(Buffer().write(twice)).setHeader("Content-Type", "video/mp2t") }
+        val buffer = LiveBuffer(dir, OkHttpClient(), windowMs = 60_000)
+        buffer.start(server.url("/live/twice.ts").toString(), "Tiviate-test", emptyMap())
+        waitFor("eleven segments cut") { "seg_10.ts" in playlist() }
+        buffer.stop()
+        val text = playlist()
+        assertEquals("the target duration stays about 2 s", "2", Regex("""#EXT-X-TARGETDURATION:(\d+)""").find(text)!!.groupValues[1])
+        assertTrue("the earlier segments are kept", "#EXT-X-MEDIA-SEQUENCE:0\n" in text && "seg_0.ts" in text)
+        assertEquals("the player is told the clock starts over", 1, Regex("#EXT-X-DISCONTINUITY\n").findAll(text).count())
+        assertTrue("…at the segment after the jump", "#EXT-X-DISCONTINUITY\n#EXTINF:2.000,\nseg_6.ts" in text)
+    }
+
     @Test
     fun onlyTheChosenWindowIsKeptOnTheDevice() = runBlocking {
         routes["/live/2.ts"] = { MockResponse().setBody(Buffer().write(video.reduce(ByteArray::plus))).setHeader("Content-Type", "video/mp2t") }
