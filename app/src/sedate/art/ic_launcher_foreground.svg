@@ -1,0 +1,10 @@
+<!-- Sedate TV builds: source of src/sedate/res/mipmap-*/ic_launcher_foreground.png, the logo the app shows in
+     About, on the welcome screen, in the side menu and on Android TV home rows. Render with rsvg-convert at 108, 162, 216, 324
+     and 432 px (mdpi to xxxhdpi), the same sizes as Tiviate's. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
+  <rect x="56" y="56" width="320" height="320" rx="64" ry="64" fill="#10131F"/>
+  <g transform="translate(101,88) scale(0.5)">
+    <path fill="#F5B841" d="M354.583,152.513 A150,150 0 1,0 354.583,359.487 A117,117 0 1,1 354.583,152.513 Z"/>
+    <path fill="#F5B841" stroke="#F5B841" stroke-width="17.85" stroke-linejoin="round" d="M351,256 L274.5,211.83 L274.5,300.17 Z"/>
+  </g>
+</svg>
