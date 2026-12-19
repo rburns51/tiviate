@@ -105,6 +105,12 @@ data class ChannelEntity(
     /** What every request for this channel's stream sends, besides its User-Agent. */
     fun requestHeaders(): Map<String, String> =
         app.tiviate.core.m3u.StoredHeaders.decode(headers) + listOfNotNull(referrer?.let { "Referer" to it })
+
+    /**
+     * The same channel as [other]: same key in the same playlist. Two playlists from one provider (or one M3U added
+     * twice) share keys, and Global favorites or Recent list both copies; each is its own channel to tune.
+     */
+    fun sameAs(other: ChannelEntity?): Boolean = other != null && stableKey == other.stableKey && playlistId == other.playlistId
 }
 
 /** unicode61: Cyrillic, Greek and accented names match whatever the case typed (GitHub #32). */

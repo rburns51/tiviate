@@ -231,7 +231,7 @@ private fun PhoneGuideBody(modifier: Modifier, embedded: Boolean) {
                                     windowMs = windowMs,
                                     nowMs = now,
                                     stripWidth = stripWidth,
-                                    isPlaying = channel != null && channel.stableKey == playing?.stableKey,
+                                    isPlaying = channel != null && channel.sameAs(playing),
                                     showNumber = false,
                                     focused = null,
                                     highlight = settings.guideHighlight,

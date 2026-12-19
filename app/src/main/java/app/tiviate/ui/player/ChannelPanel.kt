@@ -211,8 +211,9 @@ fun ChannelPanel(
     LaunchedEffect(refocus) { if (refocus > 0) focusSoon(focused?.let { rowHandles[it.id] } ?: rowFocus) }
     val now = rememberNow()
     val focusManager = LocalFocusManager.current
-    // Autoplay: the channel you rest on starts playing after a short pause.
-    LaunchedEffect(focused?.stableKey, autoplayDelaySec) {
+    // Autoplay: the channel you rest on starts playing after a short pause (the playlist too: Global favorites list
+    // the same key from two playlists, and moving between those copies must start the pause again).
+    LaunchedEffect(focused?.stableKey, focused?.playlistId, autoplayDelaySec) {
         val f = focused ?: return@LaunchedEffect
         if (autoplayDelaySec <= 0 || categoriesFocused) return@LaunchedEffect
         delay(autoplayDelaySec * 1_000L)
@@ -376,7 +377,7 @@ fun ChannelPanel(
                     val isTarget = index == initialIndex
                     ChannelRow(
                         channel = channel,
-                        isPlaying = channel != null && channel.stableKey == current?.stableKey,
+                        isPlaying = channel != null && channel.sameAs(current),
                         isFavorite = channel != null && channel.stableKey in favorites,
                         info = if (showProgramme) channel?.epgRef?.let(nowNext::get) else null,
                         now = now,

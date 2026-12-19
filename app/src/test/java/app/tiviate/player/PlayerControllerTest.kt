@@ -235,6 +235,21 @@ class PlayerControllerTest {
         assertFalse("films don't fail over", controller.engine.onGiveUp!!(PlaybackIssue.CHANNEL_UNAVAILABLE, null))
     }
 
+    /**
+     * Two playlists from one provider give a channel the same stable key. Picking the other playlist's copy is a
+     * real switch: it plays that copy, and "last channel" goes back to the first one.
+     */
+    @Test
+    fun theSameKeyFromAnotherPlaylistIsAnotherChannel() {
+        val (mine, _, backup) = lineup()
+        controller.tune(mine, null)
+        controller.tune(backup, null)
+
+        assertEquals("the other playlist's copy is playing", backup.id, controller.current.value?.id)
+        assertEquals("$base/copy", controller.engine.currentUrl)
+        assertEquals("last channel goes back to the first playlist's copy", mine.id, controller.previous.value?.id)
+    }
+
     @Test
     fun aTimedUnlockOutlivesLeavingTheScreen() {
         controller.unlock()
