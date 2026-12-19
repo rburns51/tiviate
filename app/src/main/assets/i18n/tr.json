@@ -1067,5 +1067,13 @@
 "Show video and sound details": "Görüntü ve ses ayrıntılarını göster",
 "The resolution, frame rate and sound format beside the channel's name.": "Kanal adının yanında çözünürlük, kare hızı ve ses biçimi.",
 "Episode %d": "%d. bölüm",
-"Solid black info bar": "Tamamen siyah bilgi çubuğu"
+"Solid black info bar": "Tamamen siyah bilgi çubuğu",
+"Record at a time": "Belirli bir saatte kaydet",
+"Day": "Gün",
+"Hour": "Saat",
+"Minute": "Dakika",
+"Length": "Süre",
+"Record %s – %s": "Kaydet %s – %s",
+"Record now until %s": "Şimdi kaydet, bitiş: %s",
+"Record for": "Kayıt süresi"
 }

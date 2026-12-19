@@ -1066,5 +1066,13 @@
 "Show video and sound details": "Prikaži podatke o slici i zvuku",
 "The resolution, frame rate and sound format beside the channel's name.": "Razlučivost, broj sličica u sekundi i format zvuka uz naziv kanala.",
 "Episode %d": "Epizoda %d",
-"Solid black info bar": "Potpuno crna informacijska traka"
+"Solid black info bar": "Potpuno crna informacijska traka",
+"Record at a time": "Snimi u određeno vrijeme",
+"Day": "Dan",
+"Hour": "Sat",
+"Minute": "Minuta",
+"Length": "Trajanje",
+"Record %s – %s": "Snimi %s – %s",
+"Record now until %s": "Snimi odmah do %s",
+"Record for": "Snimaj"
 }

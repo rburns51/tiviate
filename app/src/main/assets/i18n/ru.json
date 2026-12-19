@@ -1067,5 +1067,13 @@
 "Show video and sound details": "Показывать данные изображения и звука",
 "The resolution, frame rate and sound format beside the channel's name.": "Разрешение, частота кадров и формат звука рядом с названием канала.",
 "Episode %d": "Серия %d",
-"Solid black info bar": "Сплошная чёрная инфопанель"
+"Solid black info bar": "Сплошная чёрная инфопанель",
+"Record at a time": "Запись по времени",
+"Day": "День",
+"Hour": "Час",
+"Minute": "Минута",
+"Length": "Длительность",
+"Record %s – %s": "Записать %s – %s",
+"Record now until %s": "Записать сейчас до %s",
+"Record for": "Записывать"
 }

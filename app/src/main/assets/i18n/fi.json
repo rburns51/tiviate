@@ -1066,5 +1066,13 @@
 "Show video and sound details": "Näytä kuvan ja äänen tiedot",
 "The resolution, frame rate and sound format beside the channel's name.": "Tarkkuus, kuvataajuus ja äänimuoto kanavan nimen vieressä.",
 "Episode %d": "Jakso %d",
-"Solid black info bar": "Täysin musta tietopalkki"
+"Solid black info bar": "Täysin musta tietopalkki",
+"Record at a time": "Tallenna tiettyyn aikaan",
+"Day": "Päivä",
+"Hour": "Tunti",
+"Minute": "Minuutti",
+"Length": "Kesto",
+"Record %s – %s": "Tallenna %s – %s",
+"Record now until %s": "Tallenna nyt %s asti",
+"Record for": "Tallennuksen kesto"
 }

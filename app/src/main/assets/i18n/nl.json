@@ -1060,5 +1060,13 @@
 "Show video and sound details": "Beeld- en geluidsgegevens tonen",
 "The resolution, frame rate and sound format beside the channel's name.": "De resolutie, beeldsnelheid en het geluidsformaat naast de naam van de zender.",
 "Episode %d": "Aflevering %d",
-"Solid black info bar": "Volledig zwarte infobalk"
+"Solid black info bar": "Volledig zwarte infobalk",
+"Record at a time": "Opnemen op een tijdstip",
+"Day": "Dag",
+"Hour": "Uur",
+"Minute": "Minuut",
+"Length": "Duur",
+"Record %s – %s": "Opnemen %s – %s",
+"Record now until %s": "Nu opnemen tot %s",
+"Record for": "Opnemen gedurende"
 }

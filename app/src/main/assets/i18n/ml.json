@@ -1067,5 +1067,13 @@
 "Show video and sound details": "വീഡിയോയുടെയും ശബ്ദത്തിന്റെയും വിവരങ്ങൾ കാണിക്കുക",
 "The resolution, frame rate and sound format beside the channel's name.": "ചാനലിന്റെ പേരിനടുത്ത് റെസല്യൂഷൻ, ഫ്രെയിം റേറ്റ്, ശബ്ദ ഫോർമാറ്റ്.",
 "Episode %d": "എപ്പിസോഡ് %d",
-"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ"
+"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ",
+"Record at a time": "നിശ്ചിത സമയത്ത് റെക്കോർഡ്",
+"Day": "ദിവസം",
+"Hour": "മണിക്കൂർ",
+"Minute": "മിനിറ്റ്",
+"Length": "ദൈർഘ്യം",
+"Record %s – %s": "റെക്കോർഡ് %s – %s",
+"Record now until %s": "ഇപ്പോൾ മുതൽ %s വരെ റെക്കോർഡ്",
+"Record for": "എത്ര സമയം റെക്കോർഡ് ചെയ്യണം"
 }

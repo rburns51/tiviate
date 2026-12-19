@@ -50,8 +50,11 @@ object Recordings {
     fun folder(context: Context, chosen: String?): File =
         (folders(context).firstOrNull { it.path == chosen } ?: folders(context).first()).also { it.mkdirs() }
 
-    /** Records [channel] from [startMs] (now, or later) to [stopMs]. */
-    suspend fun schedule(context: Context, channel: ChannelEntity, title: String, startMs: Long, stopMs: Long): Long {
+    /**
+     * Records [channel] from [startMs] (now, or later) to [stopMs]. [early]: start the early minutes (Settings →
+     * Recording) before [startMs], for a guide's programme; a time the viewer typed is kept exactly ([CustomRecording]).
+     */
+    suspend fun schedule(context: Context, channel: ChannelEntity, title: String, startMs: Long, stopMs: Long, early: Boolean = true): Long {
         val graph = (context.applicationContext as TiviateApp).graph
         val id = graph.db.recordings().insert(
             RecordingEntity(
@@ -59,7 +62,7 @@ object Recordings {
                 startMs = startMs, stopMs = stopMs, status = RecordingStatus.SCHEDULED,
             ),
         )
-        val delay = (startMs - earlyMs(graph.settings.settings.first()) - System.currentTimeMillis()).coerceAtLeast(0)
+        val delay = startDelayMs(startMs, System.currentTimeMillis(), if (early) earlyMs(graph.settings.settings.first()) else 0)
         WorkManager.getInstance(context).enqueueUniqueWork(
             workName(id), ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<RecordingWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS)
@@ -67,6 +70,9 @@ object Recordings {
         )
         return id
     }
+
+    /** How long a booking waits: until [earlyMs] before [startMs], or not at all when that is already here. */
+    internal fun startDelayMs(startMs: Long, nowMs: Long, earlyMs: Long): Long = (startMs - earlyMs - nowMs).coerceAtLeast(0)
 
     /** Downloads a film or an episode now (Settings → Recording → Downloads); it lists and plays with the recordings. */
     suspend fun download(context: Context, play: app.tiviate.data.VodPlay): Long {

@@ -1061,5 +1061,13 @@
 "Show video and sound details": "Mostra dettagli di video e audio",
 "The resolution, frame rate and sound format beside the channel's name.": "Risoluzione, fotogrammi al secondo e formato audio accanto al nome del canale.",
 "Episode %d": "Episodio %d",
-"Solid black info bar": "Barra informazioni nera opaca"
+"Solid black info bar": "Barra informazioni nera opaca",
+"Record at a time": "Registra a un orario",
+"Day": "Giorno",
+"Hour": "Ora",
+"Minute": "Minuto",
+"Length": "Durata",
+"Record %s – %s": "Registra %s – %s",
+"Record now until %s": "Registra ora fino alle %s",
+"Record for": "Registra per"
 }

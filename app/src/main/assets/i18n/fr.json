@@ -1062,5 +1062,13 @@
 "Show video and sound details": "Afficher les détails image et son",
 "The resolution, frame rate and sound format beside the channel's name.": "La résolution, la fréquence d'images et le format du son à côté du nom de la chaîne.",
 "Episode %d": "Épisode %d",
-"Solid black info bar": "Bandeau d'infos noir opaque"
+"Solid black info bar": "Bandeau d'infos noir opaque",
+"Record at a time": "Enregistrer à une heure précise",
+"Day": "Jour",
+"Hour": "Heure",
+"Minute": "Minute",
+"Length": "Durée",
+"Record %s – %s": "Enregistrer %s – %s",
+"Record now until %s": "Enregistrer maintenant jusqu'à %s",
+"Record for": "Enregistrer pendant"
 }

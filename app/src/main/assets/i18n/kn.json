@@ -1067,5 +1067,13 @@
 "Show video and sound details": "ವೀಡಿಯೊ ಮತ್ತು ಧ್ವನಿಯ ವಿವರಗಳನ್ನು ತೋರಿಸಿ",
 "The resolution, frame rate and sound format beside the channel's name.": "ಚಾನಲ್ ಹೆಸರಿನ ಪಕ್ಕ ರೆಸಲ್ಯೂಶನ್, ಫ್ರೇಮ್ ದರ ಮತ್ತು ಧ್ವನಿ ಫಾರ್ಮ್ಯಾಟ್.",
 "Episode %d": "ಸಂಚಿಕೆ %d",
-"Solid black info bar": "ಸಂಪೂರ್ಣ ಕಪ್ಪು ಮಾಹಿತಿ ಪಟ್ಟಿ"
+"Solid black info bar": "ಸಂಪೂರ್ಣ ಕಪ್ಪು ಮಾಹಿತಿ ಪಟ್ಟಿ",
+"Record at a time": "ನಿಗದಿತ ಸಮಯಕ್ಕೆ ರೆಕಾರ್ಡ್",
+"Day": "ದಿನ",
+"Hour": "ಗಂಟೆ",
+"Minute": "ನಿಮಿಷ",
+"Length": "ಅವಧಿ",
+"Record %s – %s": "ರೆಕಾರ್ಡ್ %s – %s",
+"Record now until %s": "ಈಗಿನಿಂದ %s ರವರೆಗೆ ರೆಕಾರ್ಡ್",
+"Record for": "ಎಷ್ಟು ಸಮಯ ರೆಕಾರ್ಡ್ ಮಾಡಬೇಕು"
 }

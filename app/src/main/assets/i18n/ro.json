@@ -1061,5 +1061,13 @@
 "Show video and sound details": "Arată detaliile de imagine și sunet",
 "The resolution, frame rate and sound format beside the channel's name.": "Rezoluția, cadrele pe secundă și formatul sunetului lângă numele canalului.",
 "Episode %d": "Episodul %d",
-"Solid black info bar": "Bară de informații complet neagră"
+"Solid black info bar": "Bară de informații complet neagră",
+"Record at a time": "Înregistrează la o oră anume",
+"Day": "Ziua",
+"Hour": "Ora",
+"Minute": "Minutul",
+"Length": "Durata",
+"Record %s – %s": "Înregistrează %s – %s",
+"Record now until %s": "Înregistrează acum până la %s",
+"Record for": "Înregistrează timp de"
 }

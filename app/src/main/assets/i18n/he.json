@@ -1067,5 +1067,13 @@
 "Show video and sound details": "הצגת פרטי תמונה וקול",
 "The resolution, frame rate and sound format beside the channel's name.": "הרזולוציה, קצב הפריימים ותבנית הקול ליד שם הערוץ.",
 "Episode %d": "פרק %d",
-"Solid black info bar": "פס מידע שחור אטום"
+"Solid black info bar": "פס מידע שחור אטום",
+"Record at a time": "הקלטה בשעה מסוימת",
+"Day": "יום",
+"Hour": "שעה",
+"Minute": "דקה",
+"Length": "משך",
+"Record %s – %s": "הקלטה %s – %s",
+"Record now until %s": "הקלטה עכשיו עד %s",
+"Record for": "משך ההקלטה"
 }

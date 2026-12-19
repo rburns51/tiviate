@@ -1067,5 +1067,13 @@
 "Show video and sound details": "Показувати дані зображення і звуку",
 "The resolution, frame rate and sound format beside the channel's name.": "Роздільність, частота кадрів і формат звуку поруч із назвою каналу.",
 "Episode %d": "Серія %d",
-"Solid black info bar": "Суцільна чорна інфопанель"
+"Solid black info bar": "Суцільна чорна інфопанель",
+"Record at a time": "Запис за часом",
+"Day": "День",
+"Hour": "Година",
+"Minute": "Хвилина",
+"Length": "Тривалість",
+"Record %s – %s": "Записати %s – %s",
+"Record now until %s": "Записати зараз до %s",
+"Record for": "Записувати"
 }

@@ -1067,5 +1067,13 @@
 "Show video and sound details": "Hiện thông tin hình và âm thanh",
 "The resolution, frame rate and sound format beside the channel's name.": "Độ phân giải, số khung hình và định dạng âm thanh cạnh tên kênh.",
 "Episode %d": "Tập %d",
-"Solid black info bar": "Thanh thông tin đen hoàn toàn"
+"Solid black info bar": "Thanh thông tin đen hoàn toàn",
+"Record at a time": "Ghi vào một giờ",
+"Day": "Ngày",
+"Hour": "Giờ",
+"Minute": "Phút",
+"Length": "Thời lượng",
+"Record %s – %s": "Ghi %s – %s",
+"Record now until %s": "Ghi ngay đến %s",
+"Record for": "Ghi trong"
 }

@@ -1066,5 +1066,13 @@
 "Show video and sound details": "Rodyti vaizdo ir garso duomenis",
 "The resolution, frame rate and sound format beside the channel's name.": "Raiška, kadrų dažnis ir garso formatas šalia kanalo pavadinimo.",
 "Episode %d": "%d serija",
-"Solid black info bar": "Visiškai juoda informacijos juosta"
+"Solid black info bar": "Visiškai juoda informacijos juosta",
+"Record at a time": "Įrašyti nurodytu laiku",
+"Day": "Diena",
+"Hour": "Valanda",
+"Minute": "Minutė",
+"Length": "Trukmė",
+"Record %s – %s": "Įrašyti %s – %s",
+"Record now until %s": "Įrašyti dabar iki %s",
+"Record for": "Įrašyti"
 }

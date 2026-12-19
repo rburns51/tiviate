@@ -1061,5 +1061,13 @@
 "Show video and sound details": "Vis oplysninger om billede og lyd",
 "The resolution, frame rate and sound format beside the channel's name.": "Opløsning, billedfrekvens og lydformat ved siden af kanalens navn.",
 "Episode %d": "Afsnit %d",
-"Solid black info bar": "Helt sort infolinje"
+"Solid black info bar": "Helt sort infolinje",
+"Record at a time": "Optag på et bestemt tidspunkt",
+"Day": "Dag",
+"Hour": "Time",
+"Minute": "Minut",
+"Length": "Længde",
+"Record %s – %s": "Optag %s – %s",
+"Record now until %s": "Optag nu til %s",
+"Record for": "Optag i"
 }

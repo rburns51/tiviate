@@ -1067,5 +1067,13 @@
 "Show video and sound details": "Zobraziť údaje o obraze a zvuku",
 "The resolution, frame rate and sound format beside the channel's name.": "Rozlíšenie, snímková frekvencia a formát zvuku vedľa názvu kanála.",
 "Episode %d": "Diel %d",
-"Solid black info bar": "Plná čierna informačná lišta"
+"Solid black info bar": "Plná čierna informačná lišta",
+"Record at a time": "Nahrať v určený čas",
+"Day": "Deň",
+"Hour": "Hodina",
+"Minute": "Minúta",
+"Length": "Dĺžka",
+"Record %s – %s": "Nahrať %s – %s",
+"Record now until %s": "Nahrať hneď do %s",
+"Record for": "Nahrávať počas"
 }

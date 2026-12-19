@@ -272,8 +272,11 @@ fun PlayerScreen() {
                     if (running != null) {
                         graph.appScope.launch { app.tiviate.data.record.Recordings.stop(context, running.id) }
                         vm.showToast(t("Recording stopped"))
+                    } else if (c.epgRef?.let(vm.nowNext::get)?.now == null) {
+                        // Nothing on air in the guide: the viewer picks how long (it was always an hour).
+                        pick("option_record", PickerKind.RECORD_LENGTH)
                     } else {
-                        // The programme on air (to its end), or an hour when the guide doesn't say.
+                        // The programme on air (to its end), or an hour when it ends within minutes.
                         val now = System.currentTimeMillis()
                         val programme = c.epgRef?.let(vm.nowNext::get)?.now
                         val until = programme?.stopMs?.takeIf { it > now + 5 * 60_000 }?.plus(app.tiviate.data.record.Recordings.lateMs(settings)) ?: (now + 60 * 60_000)
@@ -846,6 +849,21 @@ fun PlayerScreen() {
                         title = t("Speed"),
                         choices = app.tiviate.ui.library.SPEEDS.map { v -> Choice(app.tiviate.ui.library.speedLabel(v), v == engine.speed) { engine.setSpeed(v); done() } },
                         tag = "speed_dialog", onDismiss = { done() },
+                    )
+                    PickerKind.RECORD_LENGTH -> ChoiceDialog(
+                        title = t("Record for"),
+                        choices = app.tiviate.data.record.CustomRecording.LENGTHS.map { m ->
+                            Choice(app.tiviate.ui.components.hoursMinutes(m), m == app.tiviate.data.record.CustomRecording.DEFAULT_LENGTH) {
+                                current?.let { c ->
+                                    val now = System.currentTimeMillis()
+                                    val until = now + m * 60_000L
+                                    graph.appScope.launch { app.tiviate.data.record.Recordings.schedule(context, served ?: c, c.name, now, until) }
+                                    vm.showToast(tf("Recording until %s", android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(until))))
+                                }
+                                done()
+                            }
+                        },
+                        tag = "record_length_dialog", onDismiss = { done() },
                     )
                     PickerKind.SLEEP -> ChoiceDialog(
                         title = t("Sleep timer"),

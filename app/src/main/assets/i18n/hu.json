@@ -1067,5 +1067,13 @@
 "Show video and sound details": "Kép- és hangadatok megjelenítése",
 "The resolution, frame rate and sound format beside the channel's name.": "A felbontás, a képkockasebesség és a hangformátum a csatorna neve mellett.",
 "Episode %d": "%d. epizód",
-"Solid black info bar": "Teljesen fekete információs sáv"
+"Solid black info bar": "Teljesen fekete információs sáv",
+"Record at a time": "Felvétel adott időpontban",
+"Day": "Nap",
+"Hour": "Óra",
+"Minute": "Perc",
+"Length": "Hossz",
+"Record %s – %s": "Felvétel %s – %s",
+"Record now until %s": "Felvétel most, eddig: %s",
+"Record for": "Felvétel hossza"
 }

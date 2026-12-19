@@ -1062,5 +1062,13 @@
 "Show video and sound details": "Vis detaljer om bilde og lyd",
 "The resolution, frame rate and sound format beside the channel's name.": "Oppløsning, bildefrekvens og lydformat ved siden av kanalnavnet.",
 "Episode %d": "Episode %d",
-"Solid black info bar": "Helt svart infolinje"
+"Solid black info bar": "Helt svart infolinje",
+"Record at a time": "Ta opp på et bestemt tidspunkt",
+"Day": "Dag",
+"Hour": "Time",
+"Minute": "Minutt",
+"Length": "Lengde",
+"Record %s – %s": "Ta opp %s – %s",
+"Record now until %s": "Ta opp nå til %s",
+"Record for": "Ta opp i"
 }

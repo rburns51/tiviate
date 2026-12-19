@@ -1067,5 +1067,13 @@
 "Show video and sound details": "إظهار تفاصيل الصورة والصوت",
 "The resolution, frame rate and sound format beside the channel's name.": "الدقة ومعدل الإطارات وصيغة الصوت بجانب اسم القناة.",
 "Episode %d": "الحلقة %d",
-"Solid black info bar": "شريط معلومات أسود بالكامل"
+"Solid black info bar": "شريط معلومات أسود بالكامل",
+"Record at a time": "تسجيل في وقت محدد",
+"Day": "اليوم",
+"Hour": "الساعة",
+"Minute": "الدقيقة",
+"Length": "المدة",
+"Record %s – %s": "تسجيل %s – %s",
+"Record now until %s": "تسجيل الآن حتى %s",
+"Record for": "التسجيل لمدة"
 }

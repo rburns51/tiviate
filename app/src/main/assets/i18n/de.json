@@ -1064,5 +1064,13 @@
 "Show video and sound details": "Bild- und Tondetails anzeigen",
 "The resolution, frame rate and sound format beside the channel's name.": "Auflösung, Bildrate und Tonformat neben dem Sendernamen.",
 "Episode %d": "Folge %d",
-"Solid black info bar": "Infoleiste ganz schwarz"
+"Solid black info bar": "Infoleiste ganz schwarz",
+"Record at a time": "Zu einer Uhrzeit aufnehmen",
+"Day": "Tag",
+"Hour": "Stunde",
+"Minute": "Minute",
+"Length": "Dauer",
+"Record %s – %s": "Aufnehmen %s – %s",
+"Record now until %s": "Jetzt aufnehmen bis %s",
+"Record for": "Aufnahmedauer"
 }

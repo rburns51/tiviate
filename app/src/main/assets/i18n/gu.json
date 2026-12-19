@@ -1067,5 +1067,13 @@
 "Show video and sound details": "વિડિયો અને અવાજની વિગતો બતાવો",
 "The resolution, frame rate and sound format beside the channel's name.": "ચેનલના નામ પાસે રિઝોલ્યુશન, ફ્રેમ રેટ અને અવાજનો ફોર્મેટ.",
 "Episode %d": "એપિસોડ %d",
-"Solid black info bar": "સંપૂર્ણ કાળી માહિતી પટ્ટી"
+"Solid black info bar": "સંપૂર્ણ કાળી માહિતી પટ્ટી",
+"Record at a time": "નક્કી સમયે રેકોર્ડ",
+"Day": "દિવસ",
+"Hour": "કલાક",
+"Minute": "મિનિટ",
+"Length": "સમયગાળો",
+"Record %s – %s": "રેકોર્ડ %s – %s",
+"Record now until %s": "હમણાંથી %s સુધી રેકોર્ડ",
+"Record for": "કેટલો સમય રેકોર્ડ કરવું"
 }

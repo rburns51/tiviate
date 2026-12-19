@@ -1063,5 +1063,13 @@
 "Show video and sound details": "Visa bild- och ljuddetaljer",
 "The resolution, frame rate and sound format beside the channel's name.": "Upplösning, bildfrekvens och ljudformat bredvid kanalens namn.",
 "Episode %d": "Avsnitt %d",
-"Solid black info bar": "Helt svart informationsfält"
+"Solid black info bar": "Helt svart informationsfält",
+"Record at a time": "Spela in vid en viss tid",
+"Day": "Dag",
+"Hour": "Timme",
+"Minute": "Minut",
+"Length": "Längd",
+"Record %s – %s": "Spela in %s – %s",
+"Record now until %s": "Spela in nu till %s",
+"Record for": "Spela in i"
 }
