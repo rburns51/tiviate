@@ -1085,5 +1085,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Na zo lang zonder toetsdruk vraagt live-tv het, en stopt na een minuut zonder antwoord. Zo komt de verbinding met de aanbieder vrij.",
 "Keep watching": "Blijven kijken",
 "The channel stops in %d s": "Het kanaal stopt over %d s",
-"Nobody pressed a key for a while. Press any key to watch again.": "Er is een tijdje geen toets ingedrukt. Druk op een willekeurige toets om weer te kijken."
+"Nobody pressed a key for a while. Press any key to watch again.": "Er is een tijdje geen toets ingedrukt. Druk op een willekeurige toets om weer te kijken.",
+"Favorites only": "Alleen Favorieten",
+"You have no favorite channels yet.": "Je hebt nog geen favoriete zenders.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Er begint nu niets op je favoriete zenders. Zet \"Alleen Favorieten\" uit om alle zenders te zien."
 }

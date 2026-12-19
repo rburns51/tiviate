@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "ഇത്രയും സമയം ഒരു ബട്ടണും അമർത്തിയില്ലെങ്കിൽ ലൈവ് ടിവി ചോദിക്കും, ഒരു മിനിറ്റിനുള്ളിൽ മറുപടി ഇല്ലെങ്കിൽ നിൽക്കും. ഇത് ദാതാവിന്റെ കണക്ഷൻ ഒഴിവാക്കുന്നു.",
 "Keep watching": "കാണുന്നത് തുടരുക",
 "The channel stops in %d s": "ചാനൽ %d സെക്കൻഡിൽ നിൽക്കും",
-"Nobody pressed a key for a while. Press any key to watch again.": "കുറച്ചു നേരമായി ആരും ഒരു ബട്ടണും അമർത്തിയിട്ടില്ല. വീണ്ടും കാണാൻ ഏതെങ്കിലും ബട്ടൺ അമർത്തുക."
+"Nobody pressed a key for a while. Press any key to watch again.": "കുറച്ചു നേരമായി ആരും ഒരു ബട്ടണും അമർത്തിയിട്ടില്ല. വീണ്ടും കാണാൻ ഏതെങ്കിലും ബട്ടൺ അമർത്തുക.",
+"Favorites only": "പ്രിയപ്പെട്ടവ മാത്രം",
+"You have no favorite channels yet.": "നിങ്ങൾക്ക് ഇതുവരെ പ്രിയപ്പെട്ട ചാനലുകളൊന്നുമില്ല.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "നിങ്ങളുടെ പ്രിയപ്പെട്ട ചാനലുകളിൽ ഇപ്പോൾ ഒന്നും തുടങ്ങുന്നില്ല. എല്ലാ ചാനലുകളും കാണാൻ \"പ്രിയപ്പെട്ടവ മാത്രം\" ഓഫ് ചെയ്യുക."
 }

@@ -1091,5 +1091,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Nakon toliko vremena bez pritiska tipke TV uživo pita i zaustavlja se ako u minuti nema odgovora. Tako se oslobađa veza s pružateljem usluge.",
 "Keep watching": "Nastavi gledati",
 "The channel stops in %d s": "Kanal se zaustavlja za %d s",
-"Nobody pressed a key for a while. Press any key to watch again.": "Nitko neko vrijeme nije pritisnuo tipku. Pritisnite bilo koju tipku za ponovno gledanje."
+"Nobody pressed a key for a while. Press any key to watch again.": "Nitko neko vrijeme nije pritisnuo tipku. Pritisnite bilo koju tipku za ponovno gledanje.",
+"Favorites only": "Samo Favoriti",
+"You have no favorite channels yet.": "Još nemate omiljenih kanala.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Na vašim omiljenim kanalima sada ništa ne počinje. Isključite \"Samo Favoriti\" da biste vidjeli sve kanale."
 }

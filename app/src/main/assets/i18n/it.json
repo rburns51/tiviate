@@ -1086,5 +1086,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Dopo questo tempo senza premere un tasto, la TV in diretta lo chiede e si ferma se non c'è risposta entro un minuto. Così si libera la connessione del provider.",
 "Keep watching": "Continua a guardare",
 "The channel stops in %d s": "Il canale si ferma tra %d s",
-"Nobody pressed a key for a while. Press any key to watch again.": "Nessuno ha premuto un tasto da un po'. Premi un tasto qualsiasi per guardare di nuovo."
+"Nobody pressed a key for a while. Press any key to watch again.": "Nessuno ha premuto un tasto da un po'. Premi un tasto qualsiasi per guardare di nuovo.",
+"Favorites only": "Solo Preferiti",
+"You have no favorite channels yet.": "Non hai ancora canali preferiti.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Sui tuoi canali preferiti non inizia niente adesso. Disattiva \"Solo Preferiti\" per vedere tutti i canali."
 }

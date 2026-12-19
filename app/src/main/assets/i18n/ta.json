@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "இவ்வளவு நேரம் எந்த பட்டனும் அழுத்தப்படாவிட்டால் நேரலை டிவி கேட்கும், ஒரு நிமிடத்தில் பதில் இல்லையெனில் நின்றுவிடும். இதனால் வழங்குநரின் இணைப்பு விடுவிக்கப்படும்.",
 "Keep watching": "தொடர்ந்து பார்",
 "The channel stops in %d s": "சேனல் %d வினாடிகளில் நிற்கும்",
-"Nobody pressed a key for a while. Press any key to watch again.": "சிறிது நேரமாக யாரும் பட்டனை அழுத்தவில்லை. மீண்டும் பார்க்க ஏதேனும் பட்டனை அழுத்தவும்."
+"Nobody pressed a key for a while. Press any key to watch again.": "சிறிது நேரமாக யாரும் பட்டனை அழுத்தவில்லை. மீண்டும் பார்க்க ஏதேனும் பட்டனை அழுத்தவும்.",
+"Favorites only": "பிடித்தவை மட்டும்",
+"You have no favorite channels yet.": "உங்களுக்கு இன்னும் பிடித்த சேனல்கள் இல்லை.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "உங்கள் பிடித்த சேனல்களில் இப்போது எதுவும் தொடங்கவில்லை. எல்லா சேனல்களையும் பார்க்க \"பிடித்தவை மட்டும்\" என்பதை அணைக்கவும்."
 }

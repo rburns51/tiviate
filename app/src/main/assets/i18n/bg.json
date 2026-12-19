@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "След толкова време без натиснат бутон телевизията на живо пита и спира след минута без отговор. Така връзката с доставчика се освобождава.",
 "Keep watching": "Продължете да гледате",
 "The channel stops in %d s": "Каналът спира след %d с",
-"Nobody pressed a key for a while. Press any key to watch again.": "Никой не е натискал бутон от известно време. Натиснете който и да е бутон, за да гледате отново."
+"Nobody pressed a key for a while. Press any key to watch again.": "Никой не е натискал бутон от известно време. Натиснете който и да е бутон, за да гледате отново.",
+"Favorites only": "Само Любими",
+"You have no favorite channels yet.": "Все още нямате любими канали.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Нищо по любимите ви канали не започва сега. Изключете „Само Любими“, за да видите всички канали."
 }

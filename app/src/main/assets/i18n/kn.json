@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "ಇಷ್ಟು ಸಮಯ ಯಾವುದೇ ಬಟನ್ ಒತ್ತದಿದ್ದರೆ ಲೈವ್ ಟಿವಿ ಕೇಳುತ್ತದೆ, ಒಂದು ನಿಮಿಷದಲ್ಲಿ ಉತ್ತರ ಬಾರದಿದ್ದರೆ ನಿಲ್ಲುತ್ತದೆ. ಇದರಿಂದ ಪೂರೈಕೆದಾರರ ಸಂಪರ್ಕ ಮುಕ್ತವಾಗುತ್ತದೆ.",
 "Keep watching": "ವೀಕ್ಷಣೆ ಮುಂದುವರಿಸಿ",
 "The channel stops in %d s": "ಚಾನಲ್ %d ಸೆಕೆಂಡ್‌ನಲ್ಲಿ ನಿಲ್ಲುತ್ತದೆ",
-"Nobody pressed a key for a while. Press any key to watch again.": "ಸ್ವಲ್ಪ ಸಮಯದಿಂದ ಯಾರೂ ಬಟನ್ ಒತ್ತಿಲ್ಲ. ಮತ್ತೆ ವೀಕ್ಷಿಸಲು ಯಾವುದೇ ಬಟನ್ ಒತ್ತಿ."
+"Nobody pressed a key for a while. Press any key to watch again.": "ಸ್ವಲ್ಪ ಸಮಯದಿಂದ ಯಾರೂ ಬಟನ್ ಒತ್ತಿಲ್ಲ. ಮತ್ತೆ ವೀಕ್ಷಿಸಲು ಯಾವುದೇ ಬಟನ್ ಒತ್ತಿ.",
+"Favorites only": "ಮೆಚ್ಚಿನವು ಮಾತ್ರ",
+"You have no favorite channels yet.": "ನಿಮಗೆ ಇನ್ನೂ ಯಾವುದೇ ಮೆಚ್ಚಿನ ಚಾನಲ್‌ಗಳಿಲ್ಲ.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "ನಿಮ್ಮ ಮೆಚ್ಚಿನ ಚಾನಲ್‌ಗಳಲ್ಲಿ ಈಗ ಏನೂ ಶುರುವಾಗುತ್ತಿಲ್ಲ. ಎಲ್ಲಾ ಚಾನಲ್‌ಗಳನ್ನು ನೋಡಲು \"ಮೆಚ್ಚಿನವು ಮಾತ್ರ\" ಆಫ್ ಮಾಡಿ."
 }

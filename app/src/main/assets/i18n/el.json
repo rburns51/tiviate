@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Μετά από τόσο χρόνο χωρίς πάτημα πλήκτρου, η ζωντανή τηλεόραση ρωτά και σταματά μετά από ένα λεπτό χωρίς απάντηση. Έτσι ελευθερώνεται η σύνδεση του παρόχου.",
 "Keep watching": "Συνέχεια παρακολούθησης",
 "The channel stops in %d s": "Το κανάλι σταματά σε %d δ",
-"Nobody pressed a key for a while. Press any key to watch again.": "Κανείς δεν πάτησε πλήκτρο για αρκετή ώρα. Πατήστε οποιοδήποτε πλήκτρο για να δείτε ξανά."
+"Nobody pressed a key for a while. Press any key to watch again.": "Κανείς δεν πάτησε πλήκτρο για αρκετή ώρα. Πατήστε οποιοδήποτε πλήκτρο για να δείτε ξανά.",
+"Favorites only": "Μόνο Αγαπημένα",
+"You have no favorite channels yet.": "Δεν έχετε ακόμη αγαπημένα κανάλια.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Τίποτα στα αγαπημένα σας κανάλια δεν ξεκινά τώρα. Απενεργοποιήστε το «Μόνο Αγαπημένα» για να δείτε όλα τα κανάλια."
 }

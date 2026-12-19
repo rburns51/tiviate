@@ -1091,5 +1091,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Kun näppäintä ei ole painettu näin pitkään aikaan, suora lähetys kysyy ja pysähtyy, jos vastausta ei tule minuutissa. Näin palveluntarjoajan yhteys vapautuu.",
 "Keep watching": "Jatka katsomista",
 "The channel stops in %d s": "Kanava pysähtyy %d s kuluttua",
-"Nobody pressed a key for a while. Press any key to watch again.": "Kukaan ei ole painanut näppäintä vähään aikaan. Paina mitä tahansa näppäintä katsoaksesi taas."
+"Nobody pressed a key for a while. Press any key to watch again.": "Kukaan ei ole painanut näppäintä vähään aikaan. Paina mitä tahansa näppäintä katsoaksesi taas.",
+"Favorites only": "Vain Suosikit",
+"You have no favorite channels yet.": "Sinulla ei ole vielä suosikkikanavia.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Suosikkikanavillasi ei ala nyt mitään. Poista \"Vain Suosikit\" käytöstä nähdäksesi kaikki kanavat."
 }

@@ -386,6 +386,8 @@ data class AppSettings(
     val sportsPreview: Boolean = false,
     /** Sports → "Live events only" (Reddit, flchamp89): what is on now and the provider's event channels, not what starts later. */
     val sportsLiveOnly: Boolean = false,
+    /** Radar → "Favorites only" (Discussion 151): only the shows on the playlist's favourite channels. */
+    val radarFavoritesOnly: Boolean = false,
     /** A goal of a followed team (football, hockey) pops up over any screen while Tiviate is open. */
     val goalAlerts: Boolean = true,
     // --- B2: appearance
@@ -648,6 +650,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p[SPORTS_HIDE_SCORES] = next.sportsHideScores.name
             p[SPORTS_PREVIEW] = next.sportsPreview
             p[SPORTS_LIVE_ONLY] = next.sportsLiveOnly
+            p[RADAR_FAVORITES_ONLY] = next.radarFavoritesOnly
             p[GOAL_ALERTS] = next.goalAlerts
             p[ACCENT] = next.accent.name
             p[BACKGROUND] = next.backgroundTheme.name
@@ -839,6 +842,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         sportsHideScores = enumOr(p[SPORTS_HIDE_SCORES], ScoreSpoilers.OFF),
         sportsPreview = p[SPORTS_PREVIEW] ?: false,
         sportsLiveOnly = p[SPORTS_LIVE_ONLY] ?: false,
+        radarFavoritesOnly = p[RADAR_FAVORITES_ONLY] ?: false,
         goalAlerts = p[GOAL_ALERTS] ?: true,
         accent = enumOr(p[ACCENT], AccentColor.CYAN),
         backgroundTheme = enumOr(p[BACKGROUND], BackgroundTheme.DARK),
@@ -1040,6 +1044,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val SPORTS_HIDE_SCORES = stringPreferencesKey("sports_hide_scores")
         private val SPORTS_PREVIEW = booleanPreferencesKey("sports_preview")
         private val SPORTS_LIVE_ONLY = booleanPreferencesKey("sports_live_only")
+        private val RADAR_FAVORITES_ONLY = booleanPreferencesKey("radar_favorites_only")
         private val GOAL_ALERTS = booleanPreferencesKey("goal_alerts")
         private val ACCENT = stringPreferencesKey("accent")
         private val BACKGROUND = stringPreferencesKey("background_theme")

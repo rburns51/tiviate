@@ -72,7 +72,10 @@ class Release091Test {
         shot("radar_all")
         val before = rule.onNodeWithTag("radar_started_0").getUnclippedBoundsInRoot().left
         Remote.left()
-        // Up only until "All": past it, Up goes on into the timeline above.
+        // Left can land on "Favorites only", the switch above "All" (with the largest text it is level with the first
+        // row): Down from it is "All". Otherwise Up only until "All": past it, Up goes on to the switch.
+        rule.waitForIdle()
+        if (focused("radar_favorites_only")) { Remote.down(); rule.waitForIdle() }
         repeat(7) { if (!focused("radar_kind_0")) { Remote.up(); rule.waitForIdle() } }
         rule.waitUntil(3_000) { focused("radar_kind_0") }
         for (kind in 1..6) {

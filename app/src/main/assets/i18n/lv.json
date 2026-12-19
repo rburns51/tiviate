@@ -1090,5 +1090,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Pēc tik ilga laika bez taustiņa nospiešanas tiešraide pajautā un apstājas, ja minūtes laikā nav atbildes. Tā tiek atbrīvots pakalpojumu sniedzēja savienojums.",
 "Keep watching": "Turpināt skatīties",
 "The channel stops in %d s": "Kanāls apstāsies pēc %d s",
-"Nobody pressed a key for a while. Press any key to watch again.": "Kādu laiku neviens nav nospiedis taustiņu. Nospiediet jebkuru taustiņu, lai skatītos atkal."
+"Nobody pressed a key for a while. Press any key to watch again.": "Kādu laiku neviens nav nospiedis taustiņu. Nospiediet jebkuru taustiņu, lai skatītos atkal.",
+"Favorites only": "Tikai Izlase",
+"You have no favorite channels yet.": "Jums vēl nav izlases kanālu.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Jūsu izlases kanālos tagad nekas nesākas. Izslēdziet \"Tikai Izlase\", lai redzētu visus kanālus."
 }

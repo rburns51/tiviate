@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "এত সময় কোনো বোতাম না চাপলে লাইভ টিভি জিজ্ঞাসা করে, আর এক মিনিটে উত্তর না পেলে বন্ধ হয়ে যায়। এতে প্রদানকারীর সংযোগ মুক্ত হয়।",
 "Keep watching": "দেখতে থাকুন",
 "The channel stops in %d s": "চ্যানেলটি %d সেকেন্ডে বন্ধ হবে",
-"Nobody pressed a key for a while. Press any key to watch again.": "কিছুক্ষণ কেউ কোনো বোতাম চাপেনি। আবার দেখতে যেকোনো বোতাম চাপুন।"
+"Nobody pressed a key for a while. Press any key to watch again.": "কিছুক্ষণ কেউ কোনো বোতাম চাপেনি। আবার দেখতে যেকোনো বোতাম চাপুন।",
+"Favorites only": "শুধু পছন্দের",
+"You have no favorite channels yet.": "আপনার এখনও কোনো পছন্দের চ্যানেল নেই।",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "আপনার পছন্দের চ্যানেলগুলোতে এখন কিছু শুরু হচ্ছে না। সব চ্যানেল দেখতে \"শুধু পছন্দের\" বন্ধ করুন।"
 }

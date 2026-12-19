@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "इतका वेळ कोणतेही बटण न दाबल्यास लाइव्ह टीव्ही विचारतो, आणि एका मिनिटात उत्तर न मिळाल्यास थांबतो. यामुळे प्रदात्याचे कनेक्शन मोकळे होते.",
 "Keep watching": "पाहणे सुरू ठेवा",
 "The channel stops in %d s": "चॅनेल %d सेकंदांत थांबेल",
-"Nobody pressed a key for a while. Press any key to watch again.": "काही वेळापासून कोणीही बटण दाबलेले नाही. पुन्हा पाहण्यासाठी कोणतेही बटण दाबा."
+"Nobody pressed a key for a while. Press any key to watch again.": "काही वेळापासून कोणीही बटण दाबलेले नाही. पुन्हा पाहण्यासाठी कोणतेही बटण दाबा.",
+"Favorites only": "फक्त आवडते",
+"You have no favorite channels yet.": "तुमचे अजून कोणतेही आवडते चॅनेल नाहीत.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "तुमच्या आवडत्या चॅनेलवर आत्ता काहीही सुरू होत नाही. सर्व चॅनेल पाहण्यासाठी \"फक्त आवडते\" बंद करा."
 }

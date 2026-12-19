@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "بعد هذه المدة دون ضغط أي زر، يسأل البث المباشر، ويتوقف بعد دقيقة دون إجابة. هذا يحرّر اتصال المزوّد.",
 "Keep watching": "متابعة المشاهدة",
 "The channel stops in %d s": "تتوقف القناة خلال %d ث",
-"Nobody pressed a key for a while. Press any key to watch again.": "لم يضغط أحد أي زر منذ مدة. اضغط أي زر للمشاهدة مجددًا."
+"Nobody pressed a key for a while. Press any key to watch again.": "لم يضغط أحد أي زر منذ مدة. اضغط أي زر للمشاهدة مجددًا.",
+"Favorites only": "المفضلة فقط",
+"You have no favorite channels yet.": "ليس لديك قنوات مفضلة بعد.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "لا شيء على قنواتك المفضلة يبدأ الآن. أوقف «المفضلة فقط» لرؤية كل القنوات."
 }

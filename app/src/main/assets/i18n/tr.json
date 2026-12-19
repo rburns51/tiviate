@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Bu kadar süre hiçbir tuşa basılmazsa canlı TV sorar ve bir dakika içinde yanıt gelmezse durur. Böylece sağlayıcının bağlantısı boşa çıkar.",
 "Keep watching": "İzlemeye devam et",
 "The channel stops in %d s": "Kanal %d sn içinde duracak",
-"Nobody pressed a key for a while. Press any key to watch again.": "Bir süredir kimse bir tuşa basmadı. Yeniden izlemek için herhangi bir tuşa basın."
+"Nobody pressed a key for a while. Press any key to watch again.": "Bir süredir kimse bir tuşa basmadı. Yeniden izlemek için herhangi bir tuşa basın.",
+"Favorites only": "Yalnızca Favoriler",
+"You have no favorite channels yet.": "Henüz favori kanalınız yok.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Favori kanallarınızda şu an başlayan bir şey yok. Tüm kanalları görmek için \"Yalnızca Favoriler\"i kapatın."
 }

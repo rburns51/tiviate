@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Якщо за цей час не натиснуто жодної кнопки, прямий ефір запитає і зупиниться, якщо відповіді не буде протягом хвилини. Так звільняється підключення у провайдера.",
 "Keep watching": "Дивитися далі",
 "The channel stops in %d s": "Канал зупиниться через %d с",
-"Nobody pressed a key for a while. Press any key to watch again.": "Деякий час ніхто не натискав кнопки. Натисніть будь-яку кнопку, щоб дивитися знову."
+"Nobody pressed a key for a while. Press any key to watch again.": "Деякий час ніхто не натискав кнопки. Натисніть будь-яку кнопку, щоб дивитися знову.",
+"Favorites only": "Лише Вибране",
+"You have no favorite channels yet.": "У вас поки немає вибраних каналів.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "На ваших вибраних каналах зараз нічого не починається. Вимкніть «Лише Вибране», щоб бачити всі канали."
 }

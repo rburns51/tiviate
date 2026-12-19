@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "ამდენი ხნის განმავლობაში ღილაკზე დაუჭერლობის შემდეგ პირდაპირი ეთერი გეკითხებათ და ჩერდება, თუ წუთში პასუხი არ იქნება. ასე პროვაიდერის კავშირი თავისუფლდება.",
 "Keep watching": "ყურების გაგრძელება",
 "The channel stops in %d s": "არხი შეჩერდება %d წმ-ში",
-"Nobody pressed a key for a while. Press any key to watch again.": "დიდი ხანია არავის დაუჭერია ღილაკზე. ხელახლა საყურებლად დააჭირეთ ნებისმიერ ღილაკს."
+"Nobody pressed a key for a while. Press any key to watch again.": "დიდი ხანია არავის დაუჭერია ღილაკზე. ხელახლა საყურებლად დააჭირეთ ნებისმიერ ღილაკს.",
+"Favorites only": "მხოლოდ რჩეულები",
+"You have no favorite channels yet.": "ჯერ რჩეული არხები არ გაქვთ.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "თქვენს რჩეულ არხებზე ახლა არაფერი იწყება. ყველა არხის სანახავად გამორთეთ „მხოლოდ რჩეულები“."
 }

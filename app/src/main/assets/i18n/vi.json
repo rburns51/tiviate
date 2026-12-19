@@ -1092,5 +1092,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Sau khoảng thời gian này mà không có phím nào được bấm, TV trực tiếp sẽ hỏi và dừng nếu không có trả lời trong một phút. Việc này giải phóng kết nối của nhà cung cấp.",
 "Keep watching": "Tiếp tục xem",
 "The channel stops in %d s": "Kênh sẽ dừng sau %d giây",
-"Nobody pressed a key for a while. Press any key to watch again.": "Đã lâu không ai bấm phím. Bấm phím bất kỳ để xem tiếp."
+"Nobody pressed a key for a while. Press any key to watch again.": "Đã lâu không ai bấm phím. Bấm phím bất kỳ để xem tiếp.",
+"Favorites only": "Chỉ Yêu thích",
+"You have no favorite channels yet.": "Bạn chưa có kênh yêu thích nào.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Hiện không có gì bắt đầu trên các kênh yêu thích của bạn. Tắt \"Chỉ Yêu thích\" để xem mọi kênh."
 }

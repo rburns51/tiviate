@@ -1087,5 +1087,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Etter så lang tid uten tastetrykk spør direkte-TV, og stopper etter ett minutt uten svar. Det frigjør forbindelsen til leverandøren.",
 "Keep watching": "Fortsett å se",
 "The channel stops in %d s": "Kanalen stopper om %d s",
-"Nobody pressed a key for a while. Press any key to watch again.": "Ingen har trykket på en tast på en stund. Trykk på en hvilken som helst tast for å se igjen."
+"Nobody pressed a key for a while. Press any key to watch again.": "Ingen har trykket på en tast på en stund. Trykk på en hvilken som helst tast for å se igjen.",
+"Favorites only": "Bare Favoritter",
+"You have no favorite channels yet.": "Du har ingen favorittkanaler ennå.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Ingenting på favorittkanalene dine starter nå. Slå av «Bare Favoritter» for å se alle kanaler."
 }

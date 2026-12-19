@@ -1091,5 +1091,8 @@
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Po tiek laiko be mygtuko paspaudimo tiesioginė TV paklausia ir sustoja, jei per minutę negauna atsakymo. Taip atlaisvinamas tiekėjo ryšys.",
 "Keep watching": "Žiūrėti toliau",
 "The channel stops in %d s": "Kanalas sustos po %d s",
-"Nobody pressed a key for a while. Press any key to watch again.": "Kurį laiką niekas nespaudė mygtukų. Paspauskite bet kurį mygtuką, kad vėl žiūrėtumėte."
+"Nobody pressed a key for a while. Press any key to watch again.": "Kurį laiką niekas nespaudė mygtukų. Paspauskite bet kurį mygtuką, kad vėl žiūrėtumėte.",
+"Favorites only": "Tik Mėgstami",
+"You have no favorite channels yet.": "Dar neturite mėgstamų kanalų.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Jūsų mėgstamuose kanaluose dabar niekas neprasideda. Išjunkite „Tik Mėgstami“, kad matytumėte visus kanalus."
 }
