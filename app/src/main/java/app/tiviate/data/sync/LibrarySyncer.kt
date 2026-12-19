@@ -69,11 +69,13 @@ class LibrarySyncer(
     private fun syncMovies(p: PlaylistEntity, creds: XtreamCredentials, stamp: Long): Int {
         val http = slow
         val movieCats = rank(http.getOrThrow(XtreamUrls.api(creds, "get_vod_categories"), p.userAgent, "Movie groups").use { XtreamJson.categories(it.body.source()) })
+        val kept = if (movieCats.isEmpty()) KeptGroups(db.vod().movieGroupsBlocking(p.id)) else null
+        kept?.let { app.tiviate.data.EventLog.problem("Library", "${p.name}: the provider sent no film groups; the films keep the groups they had") }
         val movies = ArrayList<MovieEntity>(BATCH)
         var position = 0
         val movieCount = http.getOrThrow(XtreamUrls.api(creds, "get_vod_streams"), p.userAgent, "Movies").use { response ->
             XtreamVodJson.movies(response.body.source()) { m ->
-                val (category, rank) = movieCats[m.categoryId] ?: (null to movieCats.size)
+                val (category, rank) = movieCats[m.categoryId] ?: kept?.of(m.streamId, m.categoryId) ?: (null to movieCats.size)
                 movies += MovieEntity(p.id, m.streamId, m.name, category, m.poster, m.rating, m.extension, m.addedAt, sortIndex(rank, ++position), stamp)
                 if (movies.size >= BATCH) { db.vod().upsertMoviesBlocking(ArrayList(movies)); movies.clear() }
             }
@@ -87,11 +89,13 @@ class LibrarySyncer(
     private fun syncSeries(p: PlaylistEntity, creds: XtreamCredentials, stamp: Long): Int {
         val http = slow
         val seriesCats = rank(http.getOrThrow(XtreamUrls.api(creds, "get_series_categories"), p.userAgent, "Series groups").use { XtreamJson.categories(it.body.source()) })
+        val kept = if (seriesCats.isEmpty()) KeptGroups(db.vod().seriesGroupsBlocking(p.id)) else null
+        kept?.let { app.tiviate.data.EventLog.problem("Library", "${p.name}: the provider sent no series groups; the series keep the groups they had") }
         val series = ArrayList<SeriesEntity>(BATCH)
         var position = 0
         val seriesCount = http.getOrThrow(XtreamUrls.api(creds, "get_series"), p.userAgent, "Series").use { response ->
             XtreamVodJson.series(response.body.source()) { s ->
-                val (category, rank) = seriesCats[s.categoryId] ?: (null to seriesCats.size)
+                val (category, rank) = seriesCats[s.categoryId] ?: kept?.of(s.seriesId, s.categoryId) ?: (null to seriesCats.size)
                 series += SeriesEntity(
                     p.id, s.seriesId, s.name, category, s.cover, s.plot, s.rating, s.genre, s.year, sortIndex(rank, ++position), stamp,
                     backdrop = s.backdrop, trailer = s.trailer, lastModified = s.lastModified, castNames = s.cast, director = s.director,
@@ -175,6 +179,24 @@ class LibrarySyncer(
             p.id, id, v.name, category, picture(v.poster), v.plot, v.rating, v.genre, v.year, sort, stamp,
             castNames = v.cast, director = v.director, lastModified = v.addedAt,
         )
+
+    /**
+     * The groups titles had, for a load whose group list came back empty (an error page, a busy panel): without it every
+     * title would lose its group, and the films of groups the viewer hid would show again. A title keeps its own group;
+     * a new title joins the group of a known title with the same category id. The groups keep their place.
+     */
+    private class KeptGroups(stored: List<app.tiviate.data.db.StoredGroup>) {
+        private val byTitle = stored.associateBy { it.id }
+        private val byCategory = HashMap<String, Pair<String, Int>>()
+
+        fun of(titleId: Long, categoryId: String?): Pair<String, Int>? {
+            if (categoryId.isNullOrBlank()) return null
+            val own = byTitle[titleId]?.let { it.category to it.sortIndex / BAND }
+            // The first known title of a category id names it for the titles after it.
+            if (own != null) byCategory.putIfAbsent(categoryId, own)
+            return own ?: byCategory[categoryId]
+        }
+    }
 
     /** Category id → (name, position in the provider's order). */
     private fun rank(list: List<XtreamCategory>): Map<String, Pair<String, Int>> =
