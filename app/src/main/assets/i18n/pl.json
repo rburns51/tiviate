@@ -1067,5 +1067,6 @@
 "Show video and sound details": "Pokazuj dane obrazu i dźwięku",
 "The resolution, frame rate and sound format beside the channel's name.": "Rozdzielczość, liczba klatek i format dźwięku obok nazwy kanału.",
 "Episode %d": "Odcinek %d",
-"Solid black info bar": "Pełny czarny pasek informacji"
+"Solid black info bar": "Pełny czarny pasek informacji",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Nie udało się uruchomić strony dla telefonu na tym urządzeniu. Zamknij to okno i otwórz je ponownie. Jeśli nic się nie zmieni, uruchom ponownie aplikację."
 }

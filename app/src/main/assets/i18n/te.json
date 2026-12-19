@@ -1067,5 +1067,6 @@
 "Show video and sound details": "వీడియో, ధ్వని వివరాలు చూపించు",
 "The resolution, frame rate and sound format beside the channel's name.": "ఛానెల్ పేరు పక్కన రిజల్యూషన్, ఫ్రేమ్ రేట్, ధ్వని ఫార్మాట్.",
 "Episode %d": "ఎపిసోడ్ %d",
-"Solid black info bar": "పూర్తి నలుపు సమాచార పట్టీ"
+"Solid black info bar": "పూర్తి నలుపు సమాచార పట్టీ",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ఫోన్ కోసం పేజీని ఈ పరికరంలో ప్రారంభించలేకపోయాము. దీన్ని మూసివేసి మళ్లీ తెరవండి. ఇలాగే ఉంటే, యాప్‌ను రీస్టార్ట్ చేయండి."
 }

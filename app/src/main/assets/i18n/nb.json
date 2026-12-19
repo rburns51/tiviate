@@ -1062,5 +1062,6 @@
 "Show video and sound details": "Vis detaljer om bilde og lyd",
 "The resolution, frame rate and sound format beside the channel's name.": "Oppløsning, bildefrekvens og lydformat ved siden av kanalnavnet.",
 "Episode %d": "Episode %d",
-"Solid black info bar": "Helt svart infolinje"
+"Solid black info bar": "Helt svart infolinje",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Siden for telefonen kunne ikke starte på denne enheten. Lukk dette og åpne det igjen. Hvis det fortsatt er slik, start appen på nytt."
 }

@@ -1066,5 +1066,6 @@
 "Show video and sound details": "Zobrazit údaje o obrazu a zvuku",
 "The resolution, frame rate and sound format beside the channel's name.": "Rozlišení, snímková frekvence a formát zvuku vedle názvu kanálu.",
 "Episode %d": "Díl %d",
-"Solid black info bar": "Plná černá informační lišta"
+"Solid black info bar": "Plná černá informační lišta",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Stránku pro telefon se na tomto zařízení nepodařilo spustit. Zavřete toto okno a otevřete ho znovu. Pokud to tak zůstane, restartujte aplikaci."
 }

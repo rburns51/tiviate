@@ -1067,5 +1067,6 @@
 "Show video and sound details": "ভিডিও ও সাউন্ডের তথ্য দেখান",
 "The resolution, frame rate and sound format beside the channel's name.": "চ্যানেলের নামের পাশে রেজোলিউশন, ফ্রেম রেট আর সাউন্ডের ফরম্যাট।",
 "Episode %d": "পর্ব %d",
-"Solid black info bar": "নিরেট কালো তথ্য বার"
+"Solid black info bar": "নিরেট কালো তথ্য বার",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "এই ডিভাইসে ফোনের পেজটি চালু করা যায়নি। এটি বন্ধ করে আবার খুলুন। এমনই থাকলে, অ্যাপটি রিস্টার্ট করুন।"
 }

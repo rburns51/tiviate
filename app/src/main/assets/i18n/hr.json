@@ -1066,5 +1066,6 @@
 "Show video and sound details": "Prikaži podatke o slici i zvuku",
 "The resolution, frame rate and sound format beside the channel's name.": "Razlučivost, broj sličica u sekundi i format zvuka uz naziv kanala.",
 "Episode %d": "Epizoda %d",
-"Solid black info bar": "Potpuno crna informacijska traka"
+"Solid black info bar": "Potpuno crna informacijska traka",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Stranica za telefon nije se mogla pokrenuti na ovom uređaju. Zatvorite ovo i ponovno otvorite. Ako tako ostane, ponovno pokrenite aplikaciju."
 }

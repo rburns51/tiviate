@@ -1067,5 +1067,6 @@
 "Show video and sound details": "הצגת פרטי תמונה וקול",
 "The resolution, frame rate and sound format beside the channel's name.": "הרזולוציה, קצב הפריימים ותבנית הקול ליד שם הערוץ.",
 "Episode %d": "פרק %d",
-"Solid black info bar": "פס מידע שחור אטום"
+"Solid black info bar": "פס מידע שחור אטום",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "לא ניתן היה להפעיל במכשיר הזה את הדף לטלפון. יש לסגור את החלון ולפתוח אותו שוב. אם המצב לא משתנה, יש להפעיל מחדש את האפליקציה."
 }

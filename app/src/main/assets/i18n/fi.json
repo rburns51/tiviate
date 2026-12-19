@@ -1066,5 +1066,6 @@
 "Show video and sound details": "Näytä kuvan ja äänen tiedot",
 "The resolution, frame rate and sound format beside the channel's name.": "Tarkkuus, kuvataajuus ja äänimuoto kanavan nimen vieressä.",
 "Episode %d": "Jakso %d",
-"Solid black info bar": "Täysin musta tietopalkki"
+"Solid black info bar": "Täysin musta tietopalkki",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Puhelimen sivua ei voitu käynnistää tällä laitteella. Sulje tämä ja avaa se uudelleen. Jos tilanne jatkuu, käynnistä sovellus uudelleen."
 }

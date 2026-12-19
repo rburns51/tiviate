@@ -1067,5 +1067,6 @@
 "Show video and sound details": "إظهار تفاصيل الصورة والصوت",
 "The resolution, frame rate and sound format beside the channel's name.": "الدقة ومعدل الإطارات وصيغة الصوت بجانب اسم القناة.",
 "Episode %d": "الحلقة %d",
-"Solid black info bar": "شريط معلومات أسود بالكامل"
+"Solid black info bar": "شريط معلومات أسود بالكامل",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "تعذّر تشغيل صفحة الهاتف على هذا الجهاز. أغلق هذه النافذة وافتحها مرة أخرى. إذا بقي الأمر كذلك، فأعد تشغيل التطبيق."
 }

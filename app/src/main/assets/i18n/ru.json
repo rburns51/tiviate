@@ -1067,5 +1067,6 @@
 "Show video and sound details": "Показывать данные изображения и звука",
 "The resolution, frame rate and sound format beside the channel's name.": "Разрешение, частота кадров и формат звука рядом с названием канала.",
 "Episode %d": "Серия %d",
-"Solid black info bar": "Сплошная чёрная инфопанель"
+"Solid black info bar": "Сплошная чёрная инфопанель",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Не удалось запустить страницу для телефона на этом устройстве. Закройте это окно и откройте его снова. Если ничего не изменится, перезапустите приложение."
 }

@@ -1061,5 +1061,6 @@
 "Show video and sound details": "Mostra dettagli di video e audio",
 "The resolution, frame rate and sound format beside the channel's name.": "Risoluzione, fotogrammi al secondo e formato audio accanto al nome del canale.",
 "Episode %d": "Episodio %d",
-"Solid black info bar": "Barra informazioni nera opaca"
+"Solid black info bar": "Barra informazioni nera opaca",
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Non è stato possibile avviare la pagina per il telefono su questo dispositivo. Chiudi questa schermata e riaprila. Se resta così, riavvia l'app."
 }

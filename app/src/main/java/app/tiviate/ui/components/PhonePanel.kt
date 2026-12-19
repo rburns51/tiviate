@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,7 +42,9 @@ import app.tiviate.data.PhoneLink
 import app.tiviate.ui.t
 import app.tiviate.ui.theme.Tokens
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * "Easier with your phone": the address, a QR code that opens it with the code filled in, and the code. What the
@@ -65,12 +69,31 @@ fun PhonePanel(
         }
     }
     var running by remember { mutableStateOf(false) }
+    // The port is state: a restart may land on another one, and the address and QR code must follow it.
+    var port by remember { mutableIntStateOf(0) }
     DisposableEffect(link) {
         running = link.start()
+        port = link.port
         onDispose { link.stop() }
     }
+    // While the panel shows, the page must stay up: every few seconds it is asked whether it still answers, and
+    // started again when it doesn't, off the main thread (the check waits).
+    LaunchedEffect(link) {
+        while (true) {
+            delay(ALIVE_CHECK_MS)
+            try {
+                // Asked twice, so one slow moment on a busy box doesn't restart a page that is fine.
+                running = withContext(Dispatchers.IO) { link.answers() || link.answers() || run { link.stop(); link.start() } }
+                port = link.port
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // The panel left while a restart was under way: whatever it started is stopped again.
+                link.stop()
+                throw e
+            }
+        }
+    }
     val code by link.code.collectAsState()
-    val address = remember(running) { if (running) link.address() else null }
+    val address = remember(running, port) { if (running) link.address() else null }
     // A rounded panel as in Settings: a phone badge and title, the steps, the code beside the QR in a pill.
     Column(
         modifier.background(Tokens.Surface, androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).padding(18.dp).testTag("phone_panel"),
@@ -79,6 +102,13 @@ fun PhonePanel(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             RowIcon(androidx.compose.material.icons.Icons.Rounded.Smartphone)
             Text(t("Easier with your phone"), style = TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
+        }
+        if (!running) {
+            Text(
+                t("The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app."),
+                modifier = Modifier.testTag("phone_not_started"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize),
+            )
+            return@Column
         }
         if (address == null) {
             Text(t("Connect this TV to your Wi-Fi or network to send the details from a phone."), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
@@ -107,6 +137,9 @@ fun PhonePanel(
         status?.let { Text(it, modifier = Modifier.testTag("phone_status"), style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)) }
     }
 }
+
+/** How often the panel checks that its page still answers. */
+private const val ALIVE_CHECK_MS = 5_000L
 
 @Composable
 private fun Step(n: Int, text: String) {
