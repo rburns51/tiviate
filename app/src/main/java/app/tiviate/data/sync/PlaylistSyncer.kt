@@ -160,10 +160,14 @@ class PlaylistSyncer(
         if (categoryList.isEmpty() && db.channels().hasGroupsBlocking(p.id)) {
             throw SyncException("The provider didn't send its groups. Your channels were kept; try again later.")
         }
-        val categories = categoryList.associate { categoryKey(it.id) to it.name }
+        val categories = categoryList.associate { it.id to it.name }
+        // A stream's id written another way finds its category by the one spelling, but only when no category has
+        // the id exactly as written: "07" and "7" can be two different categories, and then each keeps its own.
+        val byForm = HashMap<String, String>().apply { categoryList.forEach { putIfAbsent(categoryKey(it.id), it.id) } }
+        fun categoryOf(id: String) = if (id in categories) id else byForm[categoryKey(id)]
         // Groups show in the provider's category order (not where their first channel happens to be):
         // each category gets a band of sort positions, and channels keep the provider's order inside it.
-        val rank = HashMap<String, Int>().apply { categoryList.forEach { putIfAbsent(categoryKey(it.id), size) } }
+        val rank = HashMap<String, Int>().apply { categoryList.forEach { putIfAbsent(it.id, size) } }
         val band = Int.MAX_VALUE.toLong() / (categoryList.size + 2)
 
         val keys = StableKeyAssigner()
@@ -202,7 +206,7 @@ class PlaylistSyncer(
                 // Newer panels put a stream in several groups (category_ids). Its first known group keeps the key it
                 // always had ("x:<id>"), so favourites and history stay attached; each other group gets a row of its own
                 // ("x:<id>@<category>", not a "#k" repeat, so "Play a channel's repeats as its sources" keeps it in that group).
-                val ids = (listOfNotNull(s.categoryId) + s.otherCategoryIds).map(::categoryKey)
+                val ids = (listOfNotNull(s.categoryId) + s.otherCategoryIds).map { categoryOf(it) ?: it }
                 val primary = ids.firstOrNull { it in categories } ?: s.categoryId
                 val group = primary?.let(categories::get)
                 // Some panels also list the stream once per group as separate items: a group category_ids already

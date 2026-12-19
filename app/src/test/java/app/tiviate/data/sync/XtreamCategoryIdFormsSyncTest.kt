@@ -52,4 +52,23 @@ class XtreamCategoryIdFormsSyncTest {
         assertEquals(listOf("One"), repo.list(id, Category.Group("News")).map { it.name })
         assertEquals(listOf("Two", "Three", "Four"), repo.list(id, Category.Group("Extra")).map { it.name })
     }
+
+    /** Two different categories whose ids only differ in how they are written ("07" and "7", "a" and " a") stay two groups. */
+    @Test
+    fun categoriesWhoseIdsOnlyLookAlikeStaySeparate() = runBlocking {
+        serve(
+            """[{"category_id":"07","category_name":"Zero Seven"},{"category_id":"7","category_name":"Seven"},{"category_id":"a","category_name":"Letter"},{"category_id":" a","category_name":"Spaced"}]""",
+            """[{"stream_id":1,"name":"One","category_id":"07"},{"stream_id":2,"name":"Two","category_id":"7"},
+               {"stream_id":3,"name":"Three","category_id":"a"},{"stream_id":4,"name":"Four","category_id":" a"}]""",
+        )
+        val id = h.db.playlists().insert(
+            PlaylistEntity(name = "X", type = PlaylistType.XTREAM, xtreamServer = h.url("/").trimEnd('/'), xtreamUser = "u", xtreamPass = "p"),
+        )
+        h.playlistSyncer().sync(id)
+        assertEquals(listOf("Zero Seven", "Seven", "Letter", "Spaced"), h.db.channels().categories(id).first().mapNotNull { it.name })
+        val repo = ChannelRepository(h.db, clock = { h.now })
+        assertEquals(listOf("One"), repo.list(id, Category.Group("Zero Seven")).map { it.name })
+        assertEquals(listOf("Two"), repo.list(id, Category.Group("Seven")).map { it.name })
+        assertEquals(listOf("Four"), repo.list(id, Category.Group("Spaced")).map { it.name })
+    }
 }
