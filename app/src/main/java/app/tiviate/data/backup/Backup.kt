@@ -99,7 +99,7 @@ class Backup(
             }
         }
         importSettings(root, app.tiviate.data.SettingsStore::syncLocal)
-        choices.apply(root)
+        choices.apply(root, replace = false)
     }
 
     private fun checkHeader(root: JSONObject) {

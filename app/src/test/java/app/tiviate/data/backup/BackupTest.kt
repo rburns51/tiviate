@@ -14,6 +14,8 @@ import app.tiviate.data.db.PlaylistEntity
 import app.tiviate.data.db.PlaylistType
 import app.tiviate.data.db.TiviateDatabase
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -297,6 +299,79 @@ class BackupTest {
         syncer(target).sync(pid)
         m3u.delete()
         assertTrue(!target.ch("A.tv")!!.hidden)
+    }
+
+    /** Channels "k0".."k(n-1)" of a playlist. */
+    private fun numbered(pid: Long, n: Int) = (0 until n).map { i ->
+        ChannelEntity(
+            playlistId = pid, stableKey = "k$i", number = i + 1, name = "Channel $i", groupName = "News", logoUrl = null,
+            streamUrl = "http://h/$i.ts", tvgId = null, tvgName = null, userAgent = null, referrer = null, epgRef = null,
+            logoFallback = null, catchupDays = null, sortIndex = i, syncStamp = 1, originalName = "Channel $i",
+        )
+    }
+
+    /** A setup synced before the playlist loaded carries no channel choices: the ones waiting for it must stay. */
+    @Test
+    fun waitingChannelChoicesSurviveASyncWithTheSamePlaylists() = runBlocking {
+        val pid = source.playlists().insert(PlaylistEntity(name = "P", type = PlaylistType.M3U_URL, url = "http://x/p.m3u"))
+        source.channels().insertAll(numbered(pid, 3))
+        source.channels().setHidden(pid, listOf("k0"), true)
+        val json = Backup(source, newSettings(), "0.1.0").toJson()
+        val choices = ChannelChoices(target, File(context.filesDir, "waiting-${System.nanoTime()}.json"))
+        val settings = newSettings()
+        Backup(target, settings, "0.1.0", choices).restore(json) { throw java.io.IOException("No network") }
+
+        // This device's own setup comes back through sync (same playlists, no channels in it).
+        Backup(target, settings, "0.1.0", choices).applySync(Backup(target, settings, "0.1.0", choices).snapshot()) {}
+        target.channels().insertAll(numbered(pid, 3))
+        choices.applyWaiting(pid)
+        assertTrue("still hidden once the playlist loads", target.channels().byKey(pid, "k0")!!.hidden)
+    }
+
+    /** Many hidden channels (whole countries): whether a playlist has channels is asked once, not per channel. */
+    @Test
+    fun manyChannelChoicesApplyInOnePass() = runBlocking {
+        val counts = java.util.concurrent.atomic.AtomicInteger()
+        val counted = Room.inMemoryDatabaseBuilder(context, TiviateDatabase::class.java).allowMainThreadQueries()
+            .setQueryCallback({ sql, _ -> if (sql.contains("COUNT(*) FROM channel")) counts.incrementAndGet() }, { it.run() })
+            .build()
+        try {
+            val n = 2_000
+            val pid = source.playlists().insert(PlaylistEntity(name = "P", type = PlaylistType.M3U_URL, url = "http://x/p.m3u"))
+            source.channels().insertAll(numbered(pid, n))
+            source.channels().setHidden(pid, (0 until n).map { "k$it" }, true)
+            val json = Backup(source, newSettings(), "0.1.0").toJson()
+            counted.playlists().insert(PlaylistEntity(id = pid, name = "P", type = PlaylistType.M3U_URL, url = "http://x/p.m3u"))
+            counted.channels().insertAll(numbered(pid, n))
+            counts.set(0)
+            ChannelChoices(counted, null).apply(JSONObject(json))
+            assertEquals("one look per playlist", 1, counts.get())
+            assertEquals(n, (0 until n).count { counted.channels().byKey(pid, "k$it")!!.hidden })
+        } finally {
+            counted.close()
+        }
+    }
+
+    /** A playlist load running when the restore applies its choices: they wait for the load, then go straight onto it. */
+    @Test
+    fun channelChoicesWaitForALoadThatIsRunning() = runBlocking {
+        val pid = source.playlists().insert(PlaylistEntity(name = "P", type = PlaylistType.M3U_URL, url = "http://x/p.m3u"))
+        source.channels().insertAll(numbered(pid, 3))
+        source.channels().setHidden(pid, listOf("k0"), true)
+        val root = JSONObject(Backup(source, newSettings(), "0.1.0").toJson())
+        target.playlists().insert(PlaylistEntity(id = pid, name = "P", type = PlaylistType.M3U_URL, url = "http://x/p.m3u"))
+        val loading = kotlinx.coroutines.sync.Mutex(locked = true) // a load has started, nothing written yet
+        val file = File(context.filesDir, "waiting-${System.nanoTime()}.json")
+        val choices = ChannelChoices(target, file, whileNoLoad = { block -> loading.withLock { block() } })
+
+        val applying = launch(kotlinx.coroutines.Dispatchers.IO) { choices.apply(root) }
+        kotlinx.coroutines.delay(200)
+        assertTrue("waits for the load", applying.isActive)
+        target.channels().insertAll(numbered(pid, 3)) // the load writes its channels and ends
+        loading.unlock()
+        applying.join()
+        assertTrue(target.channels().byKey(pid, "k0")!!.hidden)
+        assertTrue("nothing left waiting", !file.exists())
     }
 
     @Test

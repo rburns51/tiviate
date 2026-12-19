@@ -31,7 +31,7 @@ class AppGraph(context: Context) {
     val settings: SettingsStore by lazy { SettingsStore.create(appContext) }
     /** A restore's channel choices for playlists that couldn't load yet. */
     val channelChoices: app.tiviate.data.backup.ChannelChoices by lazy {
-        app.tiviate.data.backup.ChannelChoices(db, app.tiviate.data.backup.ChannelChoices.file(appContext.filesDir))
+        app.tiviate.data.backup.ChannelChoices(db, app.tiviate.data.backup.ChannelChoices.file(appContext.filesDir), whileNoLoad = { playlists.whileNoLoad(it) })
     }
     val appScope: CoroutineScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Main.immediate +
