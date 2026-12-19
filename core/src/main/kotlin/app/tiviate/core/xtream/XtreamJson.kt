@@ -107,6 +107,7 @@ object XtreamJson {
             var icon: String? = null
             var epg: String? = null
             var cat: String? = null
+            var cats = emptyList<String>()
             var archive = false
             var archiveDays: Int? = null
             r.beginObject()
@@ -118,6 +119,7 @@ object XtreamJson {
                     "stream_icon" -> icon = scalar(r)?.trim()?.ifEmpty { null }
                     "epg_channel_id" -> epg = scalar(r)?.trim()?.ifEmpty { null }
                     "category_id" -> cat = scalar(r)?.ifEmpty { null }
+                    "category_ids" -> cats = idList(r)
                     "tv_archive" -> archive = scalar(r).let { it == "1" || it.equals("true", ignoreCase = true) }
                     "tv_archive_duration" -> archiveDays = scalar(r)?.toLongValue()?.toInt()
                     else -> r.skipValue()
@@ -125,7 +127,10 @@ object XtreamJson {
             }
             r.endObject()
             val streamId = id ?: continue
-            onStream(XtreamLiveStream(streamId, num, name?.ifEmpty { null } ?: "Channel $streamId", icon, epg, cat, archive, archiveDays))
+            // Newer panels list every group of a stream in category_ids; some leave category_id empty then.
+            val primary = cat ?: cats.firstOrNull()
+            val others = cats.filter { it != primary }.distinct()
+            onStream(XtreamLiveStream(streamId, num, name?.ifEmpty { null } ?: "Channel $streamId", icon, epg, primary, archive, archiveDays, others))
             count++
         }
         r.endArray()
@@ -138,6 +143,12 @@ object XtreamJson {
         JsonReader.Token.BOOLEAN -> r.nextBoolean().toString()
         JsonReader.Token.NULL -> r.nextNull<Unit>().let { null }
         else -> { r.skipValue(); null }
+    }
+
+    /** A list of ids: a JSON array, or text such as "[1,7]" or "1,7" (panels send all three). */
+    private fun idList(r: JsonReader): List<String> {
+        val raw = if (r.peek() == JsonReader.Token.BEGIN_ARRAY) stringArray(r) else scalar(r)?.trim('[', ']', ' ')?.split(',').orEmpty()
+        return raw.map { it.trim().trim('"').trim() }.filter { it.isNotEmpty() }
     }
 
     private fun stringArray(r: JsonReader): List<String> {

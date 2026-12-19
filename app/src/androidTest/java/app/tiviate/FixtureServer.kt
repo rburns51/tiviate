@@ -29,6 +29,12 @@ class FixtureServer {
     /** When true the Xtream account's status (max_connections) takes 3 s to answer. */
     @Volatile var slowAccount = false
 
+    /**
+     * When true the Xtream panel has a third live group, "Late Additions", whose only channel (Cobalt Movies) is in
+     * Entertainment too: its category_ids lists both, the way newer panels put one stream in several groups.
+     */
+    @Volatile var extraLiveGroup = false
+
     /** Reports posted to the stand-in relay (/report), as sent. */
     val reports = java.util.concurrent.CopyOnWriteArrayList<String>()
 
@@ -44,7 +50,8 @@ class FixtureServer {
                     // The report relay (report-relay/): it files the report and answers with its number.
                     path == "/report" && request.method == "POST" -> { reports += request.body.readUtf8(); MockResponse().setBody("""{"number":7}""") }
                     path == "/player_api.php" && query == "get_live_categories" ->
-                        MockResponse().setBody("""[{"category_id":"1","category_name":"News & Sports"},{"category_id":"2","category_name":"Entertainment"}]""")
+                        MockResponse().setBody("""[{"category_id":"1","category_name":"News & Sports"},{"category_id":"2","category_name":"Entertainment"}""" +
+                            (if (extraLiveGroup) """,{"category_id":"3","category_name":"Late Additions"}]""" else "]"))
                     path == "/player_api.php" && query == "get_live_streams" -> MockResponse().setBody(xtreamStreams())
                     // Movies & Series, all on the bundled test stream: "Test Film" and "Test Show" first, then open films by the
                     // Blender Foundation (CC-BY) as a realistic library: backdrops, trailers, episode pictures, a very long series.
@@ -515,7 +522,8 @@ class FixtureServer {
     }
 
     private fun xtreamStreams() = channelNames.mapIndexed { i, name ->
-        """{"num":${i + 1},"name":"$name","stream_id":${i + 1},"stream_icon":"","epg_channel_id":"ch$i","category_id":"${if (i < 2) 1 else 2}","tv_archive":0}"""
+        val groups = if (extraLiveGroup && i == 2) ""","category_ids":[2,3]""" else ""
+        """{"num":${i + 1},"name":"$name","stream_id":${i + 1},"stream_icon":"","epg_channel_id":"ch$i","category_id":"${if (i < 2) 1 else 2}"$groups,"tv_archive":0}"""
     }.joinToString(",", "[", "]")
 
     private fun guide(channels: List<Pair<String, String>> = channelNames.mapIndexed { i, name -> "ch$i" to name }): String {

@@ -172,41 +172,78 @@ class PlaylistSyncer(
             throw SyncException("The provider didn't send its groups. Your channels were kept; try again later.")
         }
         val categories = categoryList.associate { it.id to it.name }
+        // A stream's id written another way finds its category by the one spelling, but only when no category has
+        // the id exactly as written: "07" and "7" can be two different categories, and then each keeps its own.
+        val byForm = HashMap<String, String>().apply { categoryList.forEach { putIfAbsent(categoryKey(it.id), it.id) } }
+        fun categoryOf(id: String) = if (id in categories) id else byForm[categoryKey(id)]
         // Groups show in the provider's category order (not where their first channel happens to be):
         // each category gets a band of sort positions, and channels keep the provider's order inside it.
         val rank = HashMap<String, Int>().apply { categoryList.forEach { putIfAbsent(it.id, size) } }
         val band = Int.MAX_VALUE.toLong() / (categoryList.size + 2)
 
         val keys = StableKeyAssigner()
+        // Where each stream already shows, as one number per stream and group (lists run to 100,000 streams).
+        val groupNumber = HashMap<String, Long>().apply { categories.values.forEach { putIfAbsent(it, size.toLong()) } }
+        fun place(streamId: Long, group: String) = streamId * 1_048_576 + groupNumber.getValue(group)
+        val placed = HashSet<Long>()
+        val placedByIds = HashSet<Long>()
+        var loaded = 0
         val count = slow.getOrThrow(XtreamUrls.api(creds, "get_live_streams"), p.userAgent, "Channels").use { response ->
             XtreamJson.liveStreams(response.body.source()) { s ->
-                val position = writer.count + 1
-                val group = s.categoryId?.let(categories::get)
-                writer.add(
-                    ChannelEntity(
-                        playlistId = writer.playlistId,
-                        stableKey = keys.keyFor(s.streamId, s.epgChannelId, s.name, group),
-                        number = position, // provider "num" values often repeat; list order keeps number entry unambiguous
-                        name = s.name,
-                        groupName = group,
-                        logoUrl = s.icon,
-                        streamUrl = XtreamUrls.live(creds, s.streamId, ext),
-                        tvgId = s.epgChannelId,
-                        tvgName = null,
-                        userAgent = null,
-                        referrer = null,
-                        epgRef = null,
-                        logoFallback = null,
-                        catchupDays = if (s.tvArchive) s.tvArchiveDays else null,
-                        catchupType = if (s.tvArchive) "xc" else null,
-                        sortIndex = ((s.categoryId?.let(rank::get) ?: categoryList.size) * band + position)
-                            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                        syncStamp = writer.stamp,
-                    ),
+                // provider "num" values often repeat; list order keeps number entry unambiguous. A channel listed in
+                // several groups has one number: its rows are one channel, and later channels keep their numbers.
+                val position = loaded + 1
+                val before = writer.count
+                fun row(key: String, categoryId: String?, group: String?) = ChannelEntity(
+                    playlistId = writer.playlistId,
+                    stableKey = key,
+                    number = position,
+                    name = s.name,
+                    groupName = group,
+                    logoUrl = s.icon,
+                    streamUrl = XtreamUrls.live(creds, s.streamId, ext),
+                    tvgId = s.epgChannelId,
+                    tvgName = null,
+                    userAgent = null,
+                    referrer = null,
+                    epgRef = null,
+                    logoFallback = null,
+                    catchupDays = if (s.tvArchive) s.tvArchiveDays else null,
+                    catchupType = if (s.tvArchive) "xc" else null,
+                    sortIndex = ((categoryId?.let(rank::get) ?: categoryList.size) * band + position)
+                        .coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    syncStamp = writer.stamp,
                 )
+                // Newer panels put a stream in several groups (category_ids). Its first known group keeps the key it
+                // always had ("x:<id>"), so favourites and history stay attached; each other group gets a row of its own
+                // ("x:<id>@<category>", not a "#k" repeat, so "Play a channel's repeats as its sources" keeps it in that group).
+                val ids = (listOfNotNull(s.categoryId) + s.otherCategoryIds).map { categoryOf(it) ?: it }
+                val primary = ids.firstOrNull { it in categories } ?: s.categoryId
+                val group = primary?.let(categories::get)
+                // Some panels also list the stream once per group as separate items: a group category_ids already
+                // gave it is not added again, but a plain repeat in the same group still is (it gets "#k" as before).
+                val primarySlot = group?.let { place(s.streamId, it) }
+                if (primarySlot == null || primarySlot !in placedByIds) {
+                    writer.add(row(keys.keyFor(s.streamId, s.epgChannelId, s.name, group), primary, group))
+                    primarySlot?.let(placed::add)
+                }
+                for (id in ids) {
+                    val other = categories[id] ?: continue
+                    val slot = place(s.streamId, other)
+                    if (!placed.add(slot)) continue
+                    placedByIds += slot
+                    writer.add(row("x:${s.streamId}@$id", id, other))
+                }
+                if (writer.count > before) loaded++
             }
         }
         return PlaylistSyncResult(count, 0, XtreamUrls.xmltv(creds), account.timezone)
+    }
+
+    /** Panels write one category id as 7, "7", 7.0, "07" or " 7 " in their two lists: one spelling so they match. */
+    private fun categoryKey(id: String): String {
+        val t = id.trim()
+        return t.toLongOrNull()?.toString() ?: t.toDoubleOrNull()?.takeIf { it % 1.0 == 0.0 && kotlin.math.abs(it) < 1e15 }?.toLong()?.toString() ?: t
     }
 
     /** A Stalker portal's channels, in its genres; each link is made when played (portal links expire). */
