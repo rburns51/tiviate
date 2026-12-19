@@ -14,6 +14,7 @@ local.properties
 # Secrets — never commit
 local.test.properties
 keystore.properties
+sedate.properties
 *.jks
 *.keystore
 # Agent scratch and planning notes (kept on the maintainer's machine only)

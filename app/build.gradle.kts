@@ -15,6 +15,9 @@ android {
     // Google Play builds (-Pplay) are TVphile: the same code under Play's own name, icon (src/play/res) and package
     // (com.amitdevstudio.couchwave, kept from its first name, Couchwave TV), targeting Android 16 as new Play apps must.
     val play = project.hasProperty("play")
+    // Sedate TV builds (-Psedate): Robert's fork under its own ID, name, icon and key. See the block after buildTypes.
+    val sedate = project.hasProperty("sedate")
+    require(!(sedate && play)) { "-Psedate and -Pplay are different apps; pick one" }
     defaultConfig {
         applicationId = if (play) "com.amitdevstudio.couchwave" else "app.tiviate"
         minSdk = 24
@@ -29,6 +32,7 @@ android {
         // Google Play builds leave them to Play, and also go without donation links and starting with the TV.
         buildConfigField("boolean", "SELF_UPDATE", (!project.hasProperty("fdroid") && !play).toString())
         buildConfigField("boolean", "PLAY", play.toString())
+        buildConfigField("boolean", "SEDATE", sedate.toString())
     }
     if (project.hasProperty("fdroid")) sourceSets["release"].manifest.srcFile("src/fdroid/AndroidManifest.xml")
     if (play) {
@@ -64,6 +68,41 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    // Sedate TV (-Psedate). Everything for it is here, so upstream merges stay easy:
+    // - application ID us.sedation.tv (permanent) and the name "Sedate TV"; the Kotlin package stays app.tiviate;
+    // - versions are upstream's x.y.z plus a fourth number, Sedate's own release (-PsedateRelease=N, 0 for test
+    //   builds), and the version code is upstream's times 100 plus N, so every Sedate release updates the last;
+    // - icon, banner and launcher colours from src/sedate/res (build types' resources win over main's);
+    // - debug and release both signed with the Sedate release key, so a box moves from a test build to a release
+    //   without reinstalling. The key's properties file lives outside the repository (default
+    //   ~/Developer/sedate-tv-keys/sedate.properties, or -PsedateKeystore=path), with keystore.properties' keys.
+    if (sedate) {
+        val sedateRelease = (findProperty("sedateRelease") as String?)?.toInt() ?: 0
+        require(sedateRelease in 0..99) { "-PsedateRelease must be 0 to 99" }
+        defaultConfig {
+            applicationId = "us.sedation.tv"
+            resValue("string", "app_name", "Sedate TV")
+            versionCode = versionCode!! * 100 + sedateRelease
+            versionName = "$versionName.$sedateRelease"
+        }
+        listOf("debug", "release").forEach { sourceSets[it].res.srcDir("src/sedate/res") }
+        val sedateProps = Properties().apply {
+            val path = findProperty("sedateKeystore") as String? ?: "${System.getProperty("user.home")}/Developer/sedate-tv-keys/sedate.properties"
+            val f = file(path)
+            if (f.exists()) f.inputStream().use { load(it) }
+        }
+        if (sedateProps.getProperty("storeFile") != null) {
+            val key = signingConfigs.create("sedate") {
+                storeFile = file(sedateProps.getProperty("storeFile"))
+                storePassword = sedateProps.getProperty("storePassword")
+                keyAlias = sedateProps.getProperty("keyAlias")
+                keyPassword = sedateProps.getProperty("keyPassword")
+            }
+            buildTypes.getByName("debug").signingConfig = key
+            buildTypes.getByName("release").signingConfig = key
         }
     }
 
