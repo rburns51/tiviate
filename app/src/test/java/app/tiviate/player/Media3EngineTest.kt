@@ -177,4 +177,33 @@ class Media3EngineTest {
         assertFalse("just started: can't tell yet", ignored("$live&utc=0", isLive = true, windowMs = 60_000, from = now - 5 * 60_000, to = now + 25 * 60_000))
         assertFalse("the live link itself", ignored(live, isLive = true, windowMs = 60_000))
     }
+
+    /**
+     * The same channel started again while its rewind buffer was still filling ("Try again", a reconnect). The first start,
+     * left for the second, came back empty and marked the channel as one that can't be buffered: it then played straight
+     * from the provider while the second start went on taking it in, two connections on an account that may allow one.
+     */
+    @Test
+    fun aSecondStartOfTheSameChannelWhileItsBufferFillsStillPlaysFromTheBuffer() {
+        val video = (0..2).map { java.io.File("src/androidTest/assets/fixture/hls/video/seg0$it.ts").readBytes() }.reduce(ByteArray::plus)
+        val server = okhttp3.mockwebserver.MockWebServer()
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) =
+                okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(video)).setHeader("Content-Type", "video/mp2t")
+                    // About half a second to be ready: the second start below comes first.
+                    .throttleBody(32_000, 100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        server.start()
+        val engine = Media3Engine(ApplicationProvider.getApplicationContext(), okhttp3.OkHttpClient(), AppSettings(liveRewind = true))
+        engine.play(server.url("/live/1.ts").toString(), emptyMap(), "ua", "live1")
+        engine.retryNow() // before the first start is ready
+        val until = System.currentTimeMillis() + 15_000
+        while (engine.player.currentMediaItem?.localConfiguration?.uri?.scheme != "file") {
+            assertTrue("plays from the buffer: ${engine.player.currentMediaItem?.localConfiguration?.uri}", System.currentTimeMillis() < until)
+            Thread.sleep(50)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        engine.release()
+        server.shutdown()
+    }
 }
