@@ -13,11 +13,13 @@ import kotlinx.coroutines.withContext
 
 /**
  * Radar: programmes that started in the last half hour (newest first) and those starting in the next two hours.
- * [favorites]: the playlist's favourite channel keys, for "Favorites only" (Discussion 151).
+ * [favorites]: the playlist's favourite channel keys, for "Favorites only" (Discussion 151). [favoritesExtra]: the shows
+ * only the favourites' own query found, past the row limit; with the switch off they stay out, so Radar is as before.
  */
 data class RadarNow(
     val started: List<ProgrammeHit>, val soon: List<ProgrammeHit>,
     private val kinds: Map<Long, Set<ProgrammeKind>> = emptyMap(), private val favorites: Set<String> = emptySet(),
+    private val favoritesExtra: Set<Long> = emptySet(),
 ) {
     /** Whether the playlist has favourites at all: with none, "Favorites only" says how to add some. */
     val hasFavorites: Boolean get() = favorites.isNotEmpty()
@@ -28,9 +30,10 @@ data class RadarNow(
      */
     fun of(kind: ProgrammeKind?, favoritesOnly: Boolean = false): RadarNow {
         fun keep(list: List<ProgrammeHit>) = list.filter {
-            (!favoritesOnly || it.channel.stableKey in favorites) && (kind == null || kind in kinds[it.programme.id].orEmpty())
+            (if (favoritesOnly) it.channel.stableKey in favorites else it.programme.id !in favoritesExtra) &&
+                (kind == null || kind in kinds[it.programme.id].orEmpty())
         }.take(SHOWN)
-        return RadarNow(keep(started), keep(soon), kinds, favorites)
+        return RadarNow(keep(started), keep(soon), kinds, favorites, favoritesExtra)
     }
 
     /** How many programmes [of] shows for [kind]. */
@@ -54,8 +57,9 @@ internal class RadarFinder(private val db: TiviateDatabase, private val clock: (
         val all = programmes(playlistId, now, favoritesOnly = false)
         // A long playlist fills the row limit before the end of the two hours: the favourites' shows are asked for on their
         // own then, so "Favorites only" still finds one starting late on a channel far down the list.
-        val rows = if (all.size < limit || favorites.isEmpty()) all
-        else (all + programmes(playlistId, now, favoritesOnly = true)).distinctBy { it.id }.sortedBy { it.startMs }
+        val extra = if (all.size < limit || favorites.isEmpty()) emptyList()
+        else all.mapTo(HashSet()) { it.id }.let { seen -> programmes(playlistId, now, favoritesOnly = true).filter { it.id !in seen } }
+        val rows = if (extra.isEmpty()) all else (all + extra).sortedBy { it.startMs }
         val kinds = rows.associate { it.id to ProgrammeKinds.of(it.category?.split(XmltvProgramme.CATEGORY_SEPARATOR).orEmpty(), it.episode != null) }
         val order = compareBy<ChannelEntity>({ it.stableKey !in favorites }, { it.sortIndex })
         val byRef = chunkedIn(rows.map { it.epgRef }.distinct()) { db.channels().byEpgRefs(playlistId, it) }.groupBy { it.epgRef }
@@ -66,6 +70,7 @@ internal class RadarFinder(private val db: TiviateDatabase, private val clock: (
             soon = hits.filter { it.programme.startMs > now },
             kinds = kinds,
             favorites = favorites,
+            favoritesExtra = extra.mapTo(HashSet()) { it.id },
         )
     }
 

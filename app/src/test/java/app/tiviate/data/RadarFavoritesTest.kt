@@ -143,14 +143,16 @@ class RadarFavoritesTest {
         )
         val finder = RadarFinder(db, clock = { at }, limit = 10)
         // Without favourites: the row limit stops before the favourite's show, as before.
-        assertFalse(finder.find(pid).of(null).soon.any { it.programme.title == "Fav show" })
+        val before = finder.find(pid)
+        assertFalse(before.of(null).soon.any { it.programme.title == "Fav show" })
         db.favorites().toggle(pid, "Fav", nowMs = 1)
         db.favorites().toggle(pid, "Hidden Fav", nowMs = 2)
         val found = finder.find(pid)
         assertEquals(listOf("Fav show"), found.of(null, favoritesOnly = true).soon.map { it.programme.title })
-        // Off, the list keeps its time order with the favourite's show at its place.
-        assertEquals("Fav show", found.of(null).soon.last().programme.title)
-        assertEquals(found.of(null).soon.sortedBy { it.programme.startMs }, found.of(null).soon)
+        // Off, Radar is exactly as it was without the switch: the second query's shows stay out of the list and the counts.
+        assertEquals(titles(before.of(null)), titles(found.of(null)))
+        assertEquals(before.count(null), found.count(null))
+        assertEquals(before.count(ProgrammeKind.MOVIES), found.count(ProgrammeKind.MOVIES))
     }
 
     @Test
