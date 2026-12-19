@@ -1066,5 +1066,10 @@
 "Show video and sound details": "Rodyti vaizdo ir garso duomenis",
 "The resolution, frame rate and sound format beside the channel's name.": "Raiška, kadrų dažnis ir garso formatas šalia kanalo pavadinimo.",
 "Episode %d": "%d serija",
-"Solid black info bar": "Visiškai juoda informacijos juosta"
+"Solid black info bar": "Visiškai juoda informacijos juosta",
+"Ask if you are still watching": "Klausti, ar vis dar žiūrite",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Po tiek laiko be mygtuko paspaudimo tiesioginė TV paklausia ir sustoja, jei per minutę negauna atsakymo. Taip atlaisvinamas tiekėjo ryšys.",
+"Keep watching": "Žiūrėti toliau",
+"The channel stops in %d s": "Kanalas sustos po %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Kurį laiką niekas nespaudė mygtukų. Paspauskite bet kurį mygtuką, kad vėl žiūrėtumėte."
 }

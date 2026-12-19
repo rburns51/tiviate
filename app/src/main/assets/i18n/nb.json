@@ -1062,5 +1062,10 @@
 "Show video and sound details": "Vis detaljer om bilde og lyd",
 "The resolution, frame rate and sound format beside the channel's name.": "Oppløsning, bildefrekvens og lydformat ved siden av kanalnavnet.",
 "Episode %d": "Episode %d",
-"Solid black info bar": "Helt svart infolinje"
+"Solid black info bar": "Helt svart infolinje",
+"Ask if you are still watching": "Spør om du fortsatt ser på",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Etter så lang tid uten tastetrykk spør direkte-TV, og stopper etter ett minutt uten svar. Det frigjør forbindelsen til leverandøren.",
+"Keep watching": "Fortsett å se",
+"The channel stops in %d s": "Kanalen stopper om %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Ingen har trykket på en tast på en stund. Trykk på en hvilken som helst tast for å se igjen."
 }

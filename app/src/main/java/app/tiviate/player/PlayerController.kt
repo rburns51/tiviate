@@ -171,6 +171,7 @@ class PlayerController(
     /** Tunes [channel]. Re-tuning the channel that is already playing is a no-op (no reconnect). */
     fun tune(channel: ChannelEntity, playlistUserAgent: String?) {
         if (!foreground) return
+        forgetIdleStop()
         lastUserAgent = playlistUserAgent
         if (needsPin(channel) { tune(channel, playlistUserAgent) }) return
         val already = _current.value?.stableKey == channel.stableKey && _current.value?.playlistId == channel.playlistId
@@ -441,6 +442,37 @@ class PlayerController(
         val (channel, userAgent) = stoppedForScreen ?: return
         stoppedForScreen = null
         if (_current.value == null) tune(channel, userAgent)
+    }
+
+    /** The channel "Still watching?" stopped, with its playlist's User-Agent: any key plays it again. */
+    private var stoppedIdle: Pair<ChannelEntity, String?>? = null
+    private val _idleStopped = MutableStateFlow(false)
+    /** True while live TV stays stopped because nobody answered "Still watching?" (see [StillWatchingLive]). */
+    val idleStopped: StateFlow<Boolean> = _idleStopped
+
+    /**
+     * Nobody answered "Still watching?": the stream stops as the sleep timer stops it, freeing the provider's
+     * connection, and the screen may sleep. Tiviate stays open (unlike the sleep timer) so a key brings the channel back.
+     * Recordings run in their own worker and go on.
+     */
+    fun stopForIdle() {
+        val channel = _current.value ?: return
+        stoppedIdle = channel to lastUserAgent
+        stop()
+        _idleStopped.value = true
+    }
+
+    /** A key after [stopForIdle]: the channel plays again, live. */
+    fun resumeAfterIdle() {
+        val (channel, userAgent) = stoppedIdle ?: return forgetIdleStop()
+        forgetIdleStop()
+        if (_current.value == null) tune(channel, userAgent)
+    }
+
+    /** Something else tuned meanwhile (a reminder, a channel link): the stopped channel is no longer waiting. */
+    private fun forgetIdleStop() {
+        stoppedIdle = null
+        _idleStopped.value = false
     }
 
     fun stop() {

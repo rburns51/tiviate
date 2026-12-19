@@ -1067,5 +1067,10 @@
 "Show video and sound details": "Hiện thông tin hình và âm thanh",
 "The resolution, frame rate and sound format beside the channel's name.": "Độ phân giải, số khung hình và định dạng âm thanh cạnh tên kênh.",
 "Episode %d": "Tập %d",
-"Solid black info bar": "Thanh thông tin đen hoàn toàn"
+"Solid black info bar": "Thanh thông tin đen hoàn toàn",
+"Ask if you are still watching": "Hỏi xem bạn còn đang xem không",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Sau khoảng thời gian này mà không có phím nào được bấm, TV trực tiếp sẽ hỏi và dừng nếu không có trả lời trong một phút. Việc này giải phóng kết nối của nhà cung cấp.",
+"Keep watching": "Tiếp tục xem",
+"The channel stops in %d s": "Kênh sẽ dừng sau %d giây",
+"Nobody pressed a key for a while. Press any key to watch again.": "Đã lâu không ai bấm phím. Bấm phím bất kỳ để xem tiếp."
 }

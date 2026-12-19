@@ -1067,5 +1067,10 @@
 "Show video and sound details": "वीडियो और आवाज़ की जानकारी दिखाएँ",
 "The resolution, frame rate and sound format beside the channel's name.": "चैनल के नाम के पास रिज़ॉल्यूशन, फ़्रेम रेट और आवाज़ का फ़ॉर्मैट।",
 "Episode %d": "एपिसोड %d",
-"Solid black info bar": "पूरी काली जानकारी पट्टी"
+"Solid black info bar": "पूरी काली जानकारी पट्टी",
+"Ask if you are still watching": "पूछें कि क्या आप अभी भी देख रहे हैं",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "इतनी देर तक कोई बटन न दबाने पर लाइव टीवी पूछता है, और एक मिनट में जवाब न मिलने पर रुक जाता है। इससे प्रदाता का कनेक्शन खाली हो जाता है।",
+"Keep watching": "देखते रहें",
+"The channel stops in %d s": "चैनल %d से में रुक जाएगा",
+"Nobody pressed a key for a while. Press any key to watch again.": "कुछ समय से किसी ने कोई बटन नहीं दबाया। फिर से देखने के लिए कोई भी बटन दबाएँ।"
 }

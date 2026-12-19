@@ -1061,5 +1061,10 @@
 "Show video and sound details": "Arată detaliile de imagine și sunet",
 "The resolution, frame rate and sound format beside the channel's name.": "Rezoluția, cadrele pe secundă și formatul sunetului lângă numele canalului.",
 "Episode %d": "Episodul %d",
-"Solid black info bar": "Bară de informații complet neagră"
+"Solid black info bar": "Bară de informații complet neagră",
+"Ask if you are still watching": "Întreabă dacă mai urmărești",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "După atât timp fără apăsarea unei taste, TV-ul live întreabă și se oprește dacă nu primește răspuns într-un minut. Astfel se eliberează conexiunea furnizorului.",
+"Keep watching": "Continuă vizionarea",
+"The channel stops in %d s": "Canalul se oprește în %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Nimeni nu a apăsat o tastă de ceva vreme. Apasă orice tastă pentru a viziona din nou."
 }

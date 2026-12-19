@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.currentStateAsState
 import app.tiviate.data.sync.SyncScheduler
 import app.tiviate.ui.guide.GuideScreen
 import app.tiviate.ui.player.PlayerScreen
@@ -37,6 +38,7 @@ import app.tiviate.ui.theme.Tokens
 import app.tiviate.ui.welcome.AddPlaylistScreen
 import app.tiviate.ui.welcome.SyncingScreen
 import app.tiviate.ui.welcome.WelcomeScreen
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -217,7 +219,21 @@ fun AppRoot() {
                     graph.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.tiviate.data.Reports.send(appContext, graph.http, "crash", "") } }
                 }
             }
-            val dialogOpen = app.tiviate.ui.components.UpdatePrompt.release != null || pinRequest != null || settingsLocked || reminderDue != null || askProfile || crashOffer || restoreUri != null
+            val otherDialog = app.tiviate.ui.components.UpdatePrompt.release != null || pinRequest != null || settingsLocked || reminderDue != null || askProfile || crashOffer || restoreUri != null
+            // "Ask if you are still watching" (Settings → Playback, off by default): only while a live channel is in view.
+            // A boolean, so a channel change doesn't redraw everything here.
+            val liveChannel by remember { graph.player.current.map { it != null }.distinctUntilChanged() }.collectAsState(false)
+            val idleStopped by graph.player.idleStopped.collectAsState()
+            val inPip by graph.player.inPip.collectAsState()
+            val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+            val stillWatching = app.tiviate.ui.player.rememberStillWatchingLive(
+                graph.player, appSettings.stillWatchingLiveHours,
+                app.tiviate.player.StillWatchingLive.counts(
+                    channelOn = liveChannel, multiView = nav.current == Screen.MultiView, inPip = inPip,
+                    onScreen = lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED), otherDialog = otherDialog,
+                ),
+            )
+            val dialogOpen = otherDialog || stillWatching.secondsLeft != null || idleStopped
             // The dialog kept the focus away from the screen; when it closes, hand the focus back
             // (otherwise nothing is focused and the first key press is lost).
             val screensFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -234,7 +250,7 @@ fun AppRoot() {
             Box(
                 Modifier.fillMaxSize().then(if (opaque) Modifier.background(Tokens.Background) else Modifier).graphicsLayer { alpha = fade.value }
                     // While the update dialog is open the screen behind it gets no focus and no keys.
-                    .onPreviewKeyEvent { dialogOpen }
+                    .onPreviewKeyEvent { dialogOpen || stillWatching.swallow(it.nativeKeyEvent) }
                     .focusProperties { onEnter = { if (dialogOpen) cancelFocusChange() } }
                     .focusRequester(screensFocus)
                     .focusGroup()
@@ -383,6 +399,8 @@ fun AppRoot() {
                         graph.openChannel.value = r.playlistId to r.stableKey // plays it fullscreen (locked channels ask for the PIN)
                     }, onDismiss = { graph.reminderDue.value = null }, autoSwitch = appSettings.reminderAutoSwitch)
                 }
+                stillWatching.secondsLeft != null || idleStopped ->
+                    app.tiviate.ui.player.StillWatchingLivePrompt(stillWatching, idleStopped) { graph.player.resumeAfterIdle() }
             }
         }
     }

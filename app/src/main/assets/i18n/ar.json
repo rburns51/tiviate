@@ -1067,5 +1067,10 @@
 "Show video and sound details": "إظهار تفاصيل الصورة والصوت",
 "The resolution, frame rate and sound format beside the channel's name.": "الدقة ومعدل الإطارات وصيغة الصوت بجانب اسم القناة.",
 "Episode %d": "الحلقة %d",
-"Solid black info bar": "شريط معلومات أسود بالكامل"
+"Solid black info bar": "شريط معلومات أسود بالكامل",
+"Ask if you are still watching": "السؤال عمّا إذا كنت لا تزال تشاهد",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "بعد هذه المدة دون ضغط أي زر، يسأل البث المباشر، ويتوقف بعد دقيقة دون إجابة. هذا يحرّر اتصال المزوّد.",
+"Keep watching": "متابعة المشاهدة",
+"The channel stops in %d s": "تتوقف القناة خلال %d ث",
+"Nobody pressed a key for a while. Press any key to watch again.": "لم يضغط أحد أي زر منذ مدة. اضغط أي زر للمشاهدة مجددًا."
 }

@@ -1066,5 +1066,10 @@
 "Show video and sound details": "Näytä kuvan ja äänen tiedot",
 "The resolution, frame rate and sound format beside the channel's name.": "Tarkkuus, kuvataajuus ja äänimuoto kanavan nimen vieressä.",
 "Episode %d": "Jakso %d",
-"Solid black info bar": "Täysin musta tietopalkki"
+"Solid black info bar": "Täysin musta tietopalkki",
+"Ask if you are still watching": "Kysy, katsotko vielä",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Kun näppäintä ei ole painettu näin pitkään aikaan, suora lähetys kysyy ja pysähtyy, jos vastausta ei tule minuutissa. Näin palveluntarjoajan yhteys vapautuu.",
+"Keep watching": "Jatka katsomista",
+"The channel stops in %d s": "Kanava pysähtyy %d s kuluttua",
+"Nobody pressed a key for a while. Press any key to watch again.": "Kukaan ei ole painanut näppäintä vähään aikaan. Paina mitä tahansa näppäintä katsoaksesi taas."
 }

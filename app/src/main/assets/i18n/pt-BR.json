@@ -1065,5 +1065,10 @@
 "Show video and sound details": "Mostrar detalhes de imagem e som",
 "The resolution, frame rate and sound format beside the channel's name.": "A resolução, a taxa de quadros e o formato do som ao lado do nome do canal.",
 "Episode %d": "Episódio %d",
-"Solid black info bar": "Barra de informações preta sólida"
+"Solid black info bar": "Barra de informações preta sólida",
+"Ask if you are still watching": "Perguntar se você ainda está assistindo",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Depois desse tempo sem apertar nenhuma tecla, a TV ao vivo pergunta e para se não houver resposta em um minuto. Isso libera a conexão do provedor.",
+"Keep watching": "Continuar assistindo",
+"The channel stops in %d s": "O canal para em %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Ninguém apertou uma tecla por um tempo. Aperte qualquer tecla para assistir de novo."
 }

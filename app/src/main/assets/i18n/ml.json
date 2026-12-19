@@ -1067,5 +1067,10 @@
 "Show video and sound details": "വീഡിയോയുടെയും ശബ്ദത്തിന്റെയും വിവരങ്ങൾ കാണിക്കുക",
 "The resolution, frame rate and sound format beside the channel's name.": "ചാനലിന്റെ പേരിനടുത്ത് റെസല്യൂഷൻ, ഫ്രെയിം റേറ്റ്, ശബ്ദ ഫോർമാറ്റ്.",
 "Episode %d": "എപ്പിസോഡ് %d",
-"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ"
+"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ",
+"Ask if you are still watching": "ഇപ്പോഴും കാണുന്നുണ്ടോ എന്ന് ചോദിക്കുക",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "ഇത്രയും സമയം ഒരു ബട്ടണും അമർത്തിയില്ലെങ്കിൽ ലൈവ് ടിവി ചോദിക്കും, ഒരു മിനിറ്റിനുള്ളിൽ മറുപടി ഇല്ലെങ്കിൽ നിൽക്കും. ഇത് ദാതാവിന്റെ കണക്ഷൻ ഒഴിവാക്കുന്നു.",
+"Keep watching": "കാണുന്നത് തുടരുക",
+"The channel stops in %d s": "ചാനൽ %d സെ-ൽ നിൽക്കും",
+"Nobody pressed a key for a while. Press any key to watch again.": "കുറച്ചു നേരമായി ആരും ഒരു ബട്ടണും അമർത്തിയിട്ടില്ല. വീണ്ടും കാണാൻ ഏതെങ്കിലും ബട്ടൺ അമർത്തുക."
 }

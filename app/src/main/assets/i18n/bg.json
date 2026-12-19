@@ -1067,5 +1067,10 @@
 "Show video and sound details": "Показване на данни за картина и звук",
 "The resolution, frame rate and sound format beside the channel's name.": "Резолюцията, кадрите в секунда и форматът на звука до името на канала.",
 "Episode %d": "Епизод %d",
-"Solid black info bar": "Плътна черна информационна лента"
+"Solid black info bar": "Плътна черна информационна лента",
+"Ask if you are still watching": "Питане дали още гледате",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "След толкова време без натиснат бутон телевизията на живо пита и спира след минута без отговор. Така връзката с доставчика се освобождава.",
+"Keep watching": "Продължете да гледате",
+"The channel stops in %d s": "Каналът спира след %d с",
+"Nobody pressed a key for a while. Press any key to watch again.": "Никой не е натискал бутон от известно време. Натиснете който и да е бутон, за да гледате отново."
 }

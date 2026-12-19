@@ -1067,5 +1067,10 @@
 "Show video and sound details": "Zobraziť údaje o obraze a zvuku",
 "The resolution, frame rate and sound format beside the channel's name.": "Rozlíšenie, snímková frekvencia a formát zvuku vedľa názvu kanála.",
 "Episode %d": "Diel %d",
-"Solid black info bar": "Plná čierna informačná lišta"
+"Solid black info bar": "Plná čierna informačná lišta",
+"Ask if you are still watching": "Pýtať sa, či ešte sledujete",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Po takom čase bez stlačenia tlačidla sa živé vysielanie opýta a bez odpovede sa po minúte zastaví. Tým sa uvoľní pripojenie k poskytovateľovi.",
+"Keep watching": "Sledovať ďalej",
+"The channel stops in %d s": "Kanál sa zastaví o %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Nikto chvíľu nestlačil tlačidlo. Stlačte ľubovoľné tlačidlo a sledujte znova."
 }

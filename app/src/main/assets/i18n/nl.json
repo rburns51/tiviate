@@ -1060,5 +1060,10 @@
 "Show video and sound details": "Beeld- en geluidsgegevens tonen",
 "The resolution, frame rate and sound format beside the channel's name.": "De resolutie, beeldsnelheid en het geluidsformaat naast de naam van de zender.",
 "Episode %d": "Aflevering %d",
-"Solid black info bar": "Volledig zwarte infobalk"
+"Solid black info bar": "Volledig zwarte infobalk",
+"Ask if you are still watching": "Vragen of je nog kijkt",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Na zo lang zonder toetsdruk vraagt live-tv het, en stopt na een minuut zonder antwoord. Zo komt de verbinding met de aanbieder vrij.",
+"Keep watching": "Blijven kijken",
+"The channel stops in %d s": "Het kanaal stopt over %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Er is een tijdje geen toets ingedrukt. Druk op een willekeurige toets om weer te kijken."
 }

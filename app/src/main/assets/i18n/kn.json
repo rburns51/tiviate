@@ -1067,5 +1067,10 @@
 "Show video and sound details": "ವೀಡಿಯೊ ಮತ್ತು ಧ್ವನಿಯ ವಿವರಗಳನ್ನು ತೋರಿಸಿ",
 "The resolution, frame rate and sound format beside the channel's name.": "ಚಾನಲ್ ಹೆಸರಿನ ಪಕ್ಕ ರೆಸಲ್ಯೂಶನ್, ಫ್ರೇಮ್ ದರ ಮತ್ತು ಧ್ವನಿ ಫಾರ್ಮ್ಯಾಟ್.",
 "Episode %d": "ಸಂಚಿಕೆ %d",
-"Solid black info bar": "ಸಂಪೂರ್ಣ ಕಪ್ಪು ಮಾಹಿತಿ ಪಟ್ಟಿ"
+"Solid black info bar": "ಸಂಪೂರ್ಣ ಕಪ್ಪು ಮಾಹಿತಿ ಪಟ್ಟಿ",
+"Ask if you are still watching": "ಇನ್ನೂ ವೀಕ್ಷಿಸುತ್ತಿದ್ದೀರಾ ಎಂದು ಕೇಳಿ",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "ಇಷ್ಟು ಸಮಯ ಯಾವುದೇ ಬಟನ್ ಒತ್ತದಿದ್ದರೆ ಲೈವ್ ಟಿವಿ ಕೇಳುತ್ತದೆ, ಒಂದು ನಿಮಿಷದಲ್ಲಿ ಉತ್ತರ ಬಾರದಿದ್ದರೆ ನಿಲ್ಲುತ್ತದೆ. ಇದರಿಂದ ಪೂರೈಕೆದಾರರ ಸಂಪರ್ಕ ಮುಕ್ತವಾಗುತ್ತದೆ.",
+"Keep watching": "ವೀಕ್ಷಣೆ ಮುಂದುವರಿಸಿ",
+"The channel stops in %d s": "ಚಾನಲ್ %d ಸೆ ನಲ್ಲಿ ನಿಲ್ಲುತ್ತದೆ",
+"Nobody pressed a key for a while. Press any key to watch again.": "ಸ್ವಲ್ಪ ಸಮಯದಿಂದ ಯಾರೂ ಬಟನ್ ಒತ್ತಿಲ್ಲ. ಮತ್ತೆ ವೀಕ್ಷಿಸಲು ಯಾವುದೇ ಬಟನ್ ಒತ್ತಿ."
 }

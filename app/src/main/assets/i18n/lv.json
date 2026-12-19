@@ -1065,5 +1065,10 @@
 "Show video and sound details": "Rādīt attēla un skaņas datus",
 "The resolution, frame rate and sound format beside the channel's name.": "Izšķirtspēja, kadru nomaiņas ātrums un skaņas formāts blakus kanāla nosaukumam.",
 "Episode %d": "%d. sērija",
-"Solid black info bar": "Pilnīgi melna informācijas josla"
+"Solid black info bar": "Pilnīgi melna informācijas josla",
+"Ask if you are still watching": "Jautāt, vai joprojām skatāties",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Pēc tik ilga laika bez taustiņa nospiešanas tiešraide pajautā un apstājas, ja minūtes laikā nav atbildes. Tā tiek atbrīvots pakalpojumu sniedzēja savienojums.",
+"Keep watching": "Turpināt skatīties",
+"The channel stops in %d s": "Kanāls apstāsies pēc %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Kādu laiku neviens nav nospiedis taustiņu. Nospiediet jebkuru taustiņu, lai skatītos atkal."
 }

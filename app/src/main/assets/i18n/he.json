@@ -1067,5 +1067,10 @@
 "Show video and sound details": "הצגת פרטי תמונה וקול",
 "The resolution, frame rate and sound format beside the channel's name.": "הרזולוציה, קצב הפריימים ותבנית הקול ליד שם הערוץ.",
 "Episode %d": "פרק %d",
-"Solid black info bar": "פס מידע שחור אטום"
+"Solid black info bar": "פס מידע שחור אטום",
+"Ask if you are still watching": "לשאול אם עדיין צופים",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "אחרי זמן כזה ללא לחיצה על מקש, השידור החי שואל ונעצר אם אין תשובה תוך דקה. כך מתפנה החיבור לספק.",
+"Keep watching": "להמשיך לצפות",
+"The channel stops in %d s": "הערוץ ייעצר בעוד %d שנ׳",
+"Nobody pressed a key for a while. Press any key to watch again.": "איש לא לחץ על מקש כבר זמן מה. לחצו על מקש כלשהו כדי לצפות שוב."
 }

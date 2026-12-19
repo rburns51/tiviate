@@ -1067,5 +1067,10 @@
 "Show video and sound details": "Görüntü ve ses ayrıntılarını göster",
 "The resolution, frame rate and sound format beside the channel's name.": "Kanal adının yanında çözünürlük, kare hızı ve ses biçimi.",
 "Episode %d": "%d. bölüm",
-"Solid black info bar": "Tamamen siyah bilgi çubuğu"
+"Solid black info bar": "Tamamen siyah bilgi çubuğu",
+"Ask if you are still watching": "Hâlâ izleyip izlemediğinizi sor",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Bu kadar süre hiçbir tuşa basılmazsa canlı TV sorar ve bir dakika içinde yanıt gelmezse durur. Böylece sağlayıcının bağlantısı boşa çıkar.",
+"Keep watching": "İzlemeye devam et",
+"The channel stops in %d s": "Kanal %d sn içinde duracak",
+"Nobody pressed a key for a while. Press any key to watch again.": "Bir süredir kimse bir tuşa basmadı. Yeniden izlemek için herhangi bir tuşa basın."
 }
