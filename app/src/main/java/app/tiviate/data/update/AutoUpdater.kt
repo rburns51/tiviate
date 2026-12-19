@@ -174,7 +174,9 @@ object AutoUpdater {
             quietRefused = store.quietRefused,
             appVisible = visible.get() > 0,
             backgroundPlaying = app.tiviate.player.BackgroundPlayback.running,
-            recordingRunning = active.any { it.status == RecordingStatus.RECORDING },
+            // A worker recording now, or a "recording" row still inside its time (one cut short is started again).
+            recordingRunning = app.tiviate.data.record.Recordings.running.isNotEmpty() ||
+                active.any { it.status == RecordingStatus.RECORDING && it.stopMs > now },
             nextRecordingAt = active.filter { it.status == RecordingStatus.SCHEDULED && it.stopMs > now }.minOfOrNull { it.startMs - early },
             unmetered = unmeteredNow(context),
             canReopen = canReopen(context),
@@ -189,8 +191,9 @@ object AutoUpdater {
             val s = state(context)
             if (AutoUpdatePolicy.shouldCheck(s)) {
                 try {
-                    checkAndDownload(context, store)
-                    store.succeeded()
+                    val downloaded = checkAndDownload(context, store)
+                    // An install that keeps failing keeps its backoff: only a fresh download or "nothing new" resets it.
+                    if (downloaded || store.readyVersion == null) store.succeeded()
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -204,19 +207,20 @@ object AutoUpdater {
             val apk = store.readyFile(context) ?: return
             if (!verified(context, apk, s.readyVersion ?: return)) { store.reject(context); return }
             EventLog.note("Update", "installing ${s.readyVersion} in the background")
-            commit(context, apk, InstallWay.QUIET)
-        } else if (s.readyVersion != null && s.enabled && !s.appVisible && Build.VERSION.SDK_INT >= AutoUpdatePolicy.QUIET_MIN_SDK) {
+            runCatching { commit(context, apk, InstallWay.QUIET) }.onFailure { failed(context, store, "install failed: ${it.message}") }
+        } else if (AutoUpdatePolicy.busy(s) && s.readyVersion != null && s.enabled && !s.appVisible && Build.VERSION.SDK_INT >= AutoUpdatePolicy.QUIET_MIN_SDK) {
             // Busy (a recording, sound in the background): look again later, without counting it as a failure.
             scheduleIdleInstall(context)
         }
     }
 
-    private suspend fun checkAndDownload(context: Context, store: Store) {
+    /** True when a new update was downloaded and kept. */
+    private suspend fun checkAndDownload(context: Context, store: Store): Boolean {
         val graph = (context.applicationContext as TiviateApp).graph
         val s = graph.settings.settings.first()
         store.lastCheckAt = System.currentTimeMillis()
         val release = UpdateChecker.latest(graph.http, s.testBuilds) ?: error("no answer from GitHub")
-        if (!AutoUpdatePolicy.shouldDownload(release.version, BuildConfig.VERSION_NAME, s.skippedUpdate, s.testBuilds, store.readyVersion, store.rejectedVersion)) return
+        if (!AutoUpdatePolicy.shouldDownload(release.version, BuildConfig.VERSION_NAME, s.skippedUpdate, s.testBuilds, store.readyVersion, store.rejectedVersion)) return false
         if (!unmeteredNow(context)) error("not on an unmetered network")
         val dir = File(context.filesDir, "auto-update").apply { mkdirs() }
         val needed = if (release.apkSize > 0) release.apkSize * 2 else 200L * 1024 * 1024
@@ -235,10 +239,11 @@ object AutoUpdater {
             apk.delete()
             store.rejectedVersion = release.version
             EventLog.note("Update", "${release.version} not kept: $verdict")
-            return
+            return false
         }
         store.ready(release.version, apk.path)
         EventLog.note("Update", "${release.version} downloaded and checked")
+        return true
     }
 
     private fun failed(context: Context, store: Store, why: String) {
@@ -417,7 +422,9 @@ object AutoUpdater {
 
         fun installed(context: Context) {
             dropIfStale(context)
-            p.edit().putInt("failures", 0).putLong("last_failure_at", 0).putLong("reopen_at", 0).putLong("declined_at", 0).commit()
+            // The next update tries the quiet way again (Android itself may have been updated meanwhile).
+            p.edit().putInt("failures", 0).putLong("last_failure_at", 0).putLong("reopen_at", 0).putLong("declined_at", 0)
+                .putBoolean("quiet_refused", false).commit()
         }
 
         private fun clearReady(context: Context) {

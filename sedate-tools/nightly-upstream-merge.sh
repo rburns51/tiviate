@@ -22,8 +22,11 @@ set -u
 REPO="${SEDATE_REPO:-$HOME/Developer/tiviate}"
 WORKTREES="${SEDATE_WORKTREES:-$HOME/Developer/tiviate-worktrees}"
 ARTIFACTS="${SEDATE_ARTIFACTS:-$HOME/Developer/tiviate-artifacts/nightly-merge}"
-BASE="sedate/main"
+BASE="${SEDATE_BASE:-sedate/main}"
 UPSTREAM_REMOTE="upstream"
+# For a rehearsal only: another ref to merge instead of upstream/main, and another name for the branch and worktree.
+UPREF="${SEDATE_UPSTREAM_REF:-$UPSTREAM_REMOTE/main}"
+NAME="${SEDATE_NAME:-nightly-merge}"
 UPSTREAM_URL="https://github.com/Amitk2108/tiviate.git"
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
@@ -46,8 +49,8 @@ done
 STAMP="$(date +%Y-%m-%d)"
 OUT="$ARTIFACTS/$STAMP"
 [ -e "$OUT" ] && STAMP="$(date +%Y-%m-%d-%H%M)" && OUT="$ARTIFACTS/$STAMP"
-BRANCH="sedate/nightly-merge-$STAMP"
-WT="$WORKTREES/nightly-merge-$STAMP"
+BRANCH="sedate/$NAME-$STAMP"
+WT="$WORKTREES/$NAME-$STAMP"
 mkdir -p "$OUT" || exit 3
 RESULT="$OUT/result.md"
 STARTED="$(date '+%Y-%m-%d %H:%M %Z')"
@@ -66,7 +69,7 @@ finish() { # status, exit code, details...
         echo "# Nightly upstream merge: $status"
         echo
         echo "- Started: $STARTED; finished: $(date '+%Y-%m-%d %H:%M %Z')"
-        echo "- Base: $BASE at ${BASE_SHA:-?}; upstream/main at ${UP_SHA:-?} (${UP_COUNT:-?} new upstream commits)"
+        echo "- Base: $BASE at ${BASE_SHA:-?}; $UPREF at ${UP_SHA:-?} (${UP_COUNT:-?} new upstream commits)"
         [ -n "${MADE_BRANCH:-}" ] && echo "- Branch: $BRANCH (local only, never pushed)"
         [ -n "${MADE_WT:-}" ] && { [ -d "$WT" ] && echo "- Worktree: $WT" || echo "- Worktree: removed (clean)"; }
         echo "- Logs: $OUT"
@@ -92,20 +95,20 @@ if ! g fetch --no-tags "$UPSTREAM_REMOTE" main > "$OUT/fetch.log" 2>&1; then
     finish "FETCH FAILED" 3 "git fetch from GitHub failed; see fetch.log. Nothing was changed."
 fi
 BASE_SHA="$(g rev-parse --short "$BASE")"
-UP_SHA="$(g rev-parse --short "$UPSTREAM_REMOTE/main")"
-UP_COUNT="$(g rev-list --count "$BASE..$UPSTREAM_REMOTE/main")"
+UP_SHA="$(g rev-parse --short "$UPREF")"
+UP_COUNT="$(g rev-list --count "$BASE..$UPREF")"
 
 # 2. Nothing new?
 if [ "$UP_COUNT" = "0" ]; then
     finish "NOTHING NEW" 0 "$BASE already contains upstream/main. No branch or worktree was made."
 fi
-g log --oneline "$BASE..$UPSTREAM_REMOTE/main" > "$OUT/upstream-commits.txt"
+g log --oneline "$BASE..$UPREF" > "$OUT/upstream-commits.txt"
 # Same pair as the last attempt: its branch already shows the answer, so no new branch every night.
 if [ -f "$ARTIFACTS/last-attempt.txt" ]; then
     read -r L_BASE L_UP L_STAMP L_STATUS < "$ARTIFACTS/last-attempt.txt"
     if [ "$L_BASE" = "$BASE_SHA" ] && [ "$L_UP" = "$UP_SHA" ]; then
         finish "NO CHANGE SINCE $L_STAMP" 0 "Neither $BASE nor upstream/main moved since the attempt of $L_STAMP ($L_STATUS)." \
-            "See $ARTIFACTS/$L_STAMP/result.md and branch sedate/nightly-merge-$L_STAMP."
+            "See $ARTIFACTS/$L_STAMP/result.md and branch sedate/$NAME-$L_STAMP."
     fi
 fi
 
@@ -121,7 +124,7 @@ MADE_WT=1
 [ -f "$REPO/local.properties" ] && cp "$REPO/local.properties" "$WT/"
 
 w() { git -C "$WT" -c user.name=rburns51 -c user.email=50805635+rburns51@users.noreply.github.com "$@"; }
-if ! w merge --no-ff --no-edit -m "Merge upstream/main ($UP_SHA) into $BASE (nightly trial)" "$UPSTREAM_REMOTE/main" > "$OUT/merge.log" 2>&1; then
+if ! w merge --no-ff --no-edit -m "Merge $UPREF ($UP_SHA) into $BASE (nightly trial)" "$UPREF" > "$OUT/merge.log" 2>&1; then
     CONFLICTS="$(w diff --name-only --diff-filter=U)"
     if [ -n "$CONFLICTS" ]; then
         finish "CONFLICT" 2 "The merge stopped on conflicts in these files (left unresolved in the worktree):" "" \

@@ -59,6 +59,8 @@ data class AutoUpdateState(
 object AutoUpdatePolicy {
     const val HOUR = 3_600_000L
     const val CHECK_EVERY_MS = 12 * HOUR
+    /** A check is due a little before [CHECK_EVERY_MS]: WorkManager may run a periodic job early. */
+    const val CHECK_DUE_MS = 11 * HOUR
     const val FIRST_RETRY_MS = HOUR / 2
     const val MAX_RETRY_MS = 24 * HOUR
     const val RECORDING_MARGIN_MS = 30 * 60_000L
@@ -83,8 +85,10 @@ object AutoUpdatePolicy {
 
     fun shouldCheck(s: AutoUpdateState): Boolean {
         if (!s.enabled || !s.unmetered || backedOff(s)) return false
+        // A retry after a failure goes ahead once the backoff ended, however recent the failed check was.
+        if (s.failures > 0) return true
         // A clock set back (a TV without network time) would otherwise wait until it catches up.
-        return s.lastCheckAt > s.nowMs || s.nowMs - s.lastCheckAt >= CHECK_EVERY_MS
+        return s.lastCheckAt > s.nowMs || s.nowMs - s.lastCheckAt >= CHECK_DUE_MS
     }
 
     /**

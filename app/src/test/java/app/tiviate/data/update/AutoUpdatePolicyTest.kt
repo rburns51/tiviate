@@ -44,6 +44,7 @@ class AutoUpdatePolicyTest {
     fun checksTwiceADayOnAnUnmeteredNetwork() {
         assertTrue(AutoUpdatePolicy.shouldCheck(state(lastCheckAt = now - 12 * HOUR)))
         assertFalse("checked an hour ago", AutoUpdatePolicy.shouldCheck(state(lastCheckAt = now - HOUR)))
+        assertTrue("WorkManager ran the 12-hour job a little early", AutoUpdatePolicy.shouldCheck(state(lastCheckAt = now - 11 * HOUR)))
         assertTrue("never checked", AutoUpdatePolicy.shouldCheck(state(lastCheckAt = 0)))
         assertFalse("mobile data or a metered hotspot", AutoUpdatePolicy.shouldCheck(state(unmetered = false)))
         assertFalse("setting off", AutoUpdatePolicy.shouldCheck(state(enabled = false)))
@@ -71,6 +72,8 @@ class AutoUpdatePolicyTest {
         assertFalse(AutoUpdatePolicy.shouldCheck(state(lastCheckAt = 0, failures = 3, lastFailureAt = now - HOUR)))
         assertTrue(AutoUpdatePolicy.shouldCheck(state(lastCheckAt = 0, failures = 3, lastFailureAt = now - 2 * HOUR)))
         assertEquals(now + HOUR, AutoUpdatePolicy.nextTryAt(failures = 3, lastFailureAt = now - HOUR))
+        // The retry 30 minutes after a failed check checks again, although the last check was only 30 minutes ago.
+        assertTrue(AutoUpdatePolicy.shouldCheck(state(lastCheckAt = now - 31 * 60_000L, failures = 1, lastFailureAt = now - 31 * 60_000L)))
         assertEquals(0L, AutoUpdatePolicy.nextTryAt(failures = 0, lastFailureAt = now))
     }
 
