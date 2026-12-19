@@ -160,6 +160,8 @@ class CustomRecordingTest {
         press({ Remote.left() }, "custom_record_length_previous")
         Remote.ok(); Remote.ok(); Remote.ok() // 1 h → 45 → 30 → 15 min
         rule.waitUntil(3_000) { rule.textOf("custom_record_length_value") == "15 min" }
+        // From ‹ the buttons are straight below: back to the row's › first, where toButton starts.
+        press({ Remote.right() }, "custom_record_length_next")
         toButton("custom_record_now")
         Remote.ok()
         rule.waitUntil(3_000) { buttonText("custom_record_book").startsWith("Record now until") }
