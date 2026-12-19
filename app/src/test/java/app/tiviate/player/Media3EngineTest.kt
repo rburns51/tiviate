@@ -177,4 +177,23 @@ class Media3EngineTest {
         assertFalse("just started: can't tell yet", ignored("$live&utc=0", isLive = true, windowMs = 60_000, from = now - 5 * 60_000, to = now + 25 * 60_000))
         assertFalse("the live link itself", ignored(live, isLive = true, windowMs = 60_000))
     }
+
+    /**
+     * Rewind live TV is for live channels. A film or an episode went into the rewind buffer first: 20 s of spinner while it
+     * downloaded for nothing, then a second connection to play it.
+     */
+    @Test
+    fun aFilmIsNotTakenThroughTheRewindBuffer() {
+        val engine = Media3Engine(ApplicationProvider.getApplicationContext(), HttpClients.create(), AppSettings(liveRewind = true))
+        for (film in listOf("http://127.0.0.1:9/movie/u/p/1.mp4", "http://127.0.0.1:9/series/u/p/2.ts", "http://127.0.0.1:9/movie/u/p/3")) {
+            engine.play(film, emptyMap(), "ua", VOD_KEY + film)
+            assertEquals("the film's own link plays at once", film, engine.player.currentMediaItem?.localConfiguration?.uri?.toString())
+        }
+        engine.release()
+        // A live channel still waits for its buffer: nothing is handed to the player yet.
+        val live = Media3Engine(ApplicationProvider.getApplicationContext(), HttpClients.create(), AppSettings(liveRewind = true))
+        live.play("http://127.0.0.1:9/live/u/p/1.ts", emptyMap(), "ua", "live1")
+        assertNull("a live channel goes through the buffer", live.player.currentMediaItem)
+        live.release()
+    }
 }

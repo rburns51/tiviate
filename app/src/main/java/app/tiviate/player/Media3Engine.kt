@@ -502,7 +502,8 @@ class Media3Engine(
     }
 
     /** Live (not a film or an archive), a web link with no DRM or DASH, and not already found unbufferable. */
-    private fun bufferable(r: Request): Boolean = settings.liveRewind && !isFilm() && r.drm == null && unbufferable != r.url &&
+    // A film is known by its key from the start: "it is a film" is otherwise only learnt once it plays, after this is asked.
+    private fun bufferable(r: Request): Boolean = settings.liveRewind && !isFilm() && !r.channelKey.startsWith(VOD_KEY) && r.drm == null && unbufferable != r.url &&
         r.manifestMime != androidx.media3.common.MimeTypes.APPLICATION_MPD && (r.url.startsWith("http://") || r.url.startsWith("https://")) &&
         !r.url.substringBefore('?').endsWith(".mpd") && UdpProxy.rewrite(r.url, settings.udpProxy) == r.url
 
