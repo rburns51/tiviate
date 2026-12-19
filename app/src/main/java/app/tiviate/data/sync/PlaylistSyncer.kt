@@ -42,6 +42,12 @@ class PlaylistSyncer(
     private val stalker: app.tiviate.data.stalker.StalkerPortal = app.tiviate.data.stalker.StalkerPortal(http),
 ) {
 
+    /**
+     * Big panels build the whole channel list before sending its first byte, and a group turned on at the provider makes
+     * it bigger: the shared client's 20 s without data failed every refresh there. Same patience as films and series.
+     */
+    private val slow by lazy { http.newBuilder().readTimeout(90, java.util.concurrent.TimeUnit.SECONDS).build() }
+
     suspend fun sync(playlistId: Long, onProgress: (Int) -> Unit = {}): PlaylistSyncResult = withContext(Dispatchers.IO) {
         val playlist = db.playlists().get(playlistId) ?: throw SyncException("Playlist not found")
         val stamp = clock()
@@ -167,7 +173,7 @@ class PlaylistSyncer(
         val band = Int.MAX_VALUE.toLong() / (categoryList.size + 2)
 
         val keys = StableKeyAssigner()
-        val count = http.getOrThrow(XtreamUrls.api(creds, "get_live_streams"), p.userAgent, "Channels").use { response ->
+        val count = slow.getOrThrow(XtreamUrls.api(creds, "get_live_streams"), p.userAgent, "Channels").use { response ->
             XtreamJson.liveStreams(response.body.source()) { s ->
                 val position = writer.count + 1
                 val group = s.categoryId?.let(categories::get)
