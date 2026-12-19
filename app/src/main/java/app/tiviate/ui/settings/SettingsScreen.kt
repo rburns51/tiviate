@@ -1831,10 +1831,10 @@ private fun PlayerSection() {
         ToggleRow(t("Speed button for films and episodes"), settings.filmSpeed, { update { it.copy(filmSpeed = !it.filmSpeed) } }, tag = "setting_film_speed", caption = t("Play films and episodes from 0.5× to 2×. Live channels always play at normal speed."))
         ToggleRow(t("Play the next episode automatically"), settings.autoNextEpisode, { update { it.copy(autoNextEpisode = !it.autoNextEpisode) } }, tag = "setting_auto_next")
         Heading(t("More"))
-        // Reddit (dberthia): more Multi-view layouts; four equal, one big and three small, or two side by side.
-        val multiLayout = when { settings.multiViewTwo -> t("Two pictures side by side"); settings.multiViewBig -> t("One big picture and three small"); else -> t("Four equal pictures") }
-        ValueRow(t("Multi-view"), multiLayout, "setting_multiview_layout") {
-            update { s -> when { s.multiViewTwo -> s.copy(multiViewTwo = false, multiViewBig = false); s.multiViewBig -> s.copy(multiViewBig = false, multiViewTwo = true); else -> s.copy(multiViewBig = true) } }
+        // Reddit (dberthia): more Multi-view layouts. Sedate TV: OK steps through all twelve (the drawn picker is in multi-view).
+        val multiLayout = app.tiviate.ui.player.MultiViewLayouts.of(settings)
+        ValueRow(t("Multi-view"), t(multiLayout.label), "setting_multiview_layout") {
+            update { s -> app.tiviate.ui.player.MultiViewLayouts.let { it.choose(s, it.after(it.of(s))) } }
         }
         // Sofiane: channels go straight to the player picked the first time; turning this off forgets it (the next pick asks again).
         val externalContext = androidx.compose.ui.platform.LocalContext.current

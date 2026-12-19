@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
@@ -86,12 +88,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-private const val TILES = 4
+private const val TILES = MAX_TILES
 
 enum class TileMove { LEFT, RIGHT, UP, DOWN }
 
-/** 2 × 2, one big and three small, or two side by side (Reddit, dberthia: more layouts). */
-internal enum class MultiLayout { GRID, BIG, TWO }
+/** 2 × 2, one big and three small, or two side by side (Reddit, dberthia: more layouts). Sedate TV: now data, see [MultiViewLayouts]. */
+internal enum class MultiLayout(val spec: MultiViewLayout) { GRID(MultiViewLayouts.GRID), BIG(MultiViewLayouts.BIG_THREE_RIGHT), TWO(MultiViewLayouts.TWO) }
 
 internal fun multiLayout(big: Boolean, two: Boolean): MultiLayout = when {
     two -> MultiLayout.TWO
@@ -101,41 +103,18 @@ internal fun multiLayout(big: Boolean, two: Boolean): MultiLayout = when {
 
 internal fun multiViewMove(selected: Int, move: TileMove, big: Boolean): Int = multiViewMove(selected, move, if (big) MultiLayout.BIG else MultiLayout.GRID)
 
-/** The tile the D-pad moves to: in 2 × 2, with one big tile (0) left and three small (1-3) down the right, or two side by side. */
-internal fun multiViewMove(selected: Int, move: TileMove, layout: MultiLayout): Int = when (layout) {
-    MultiLayout.BIG -> when (move) {
-        TileMove.LEFT -> 0
-        TileMove.RIGHT -> if (selected == 0) 1 else selected
-        TileMove.UP -> if (selected >= 2) selected - 1 else selected
-        TileMove.DOWN -> if (selected in 1..2) selected + 1 else selected
-    }
-    MultiLayout.TWO -> when (move) {
-        TileMove.LEFT -> 0
-        TileMove.RIGHT -> 1
-        TileMove.UP, TileMove.DOWN -> selected
-    }
-    MultiLayout.GRID -> when (move) {
-        TileMove.LEFT -> if (selected % 2 == 1) selected - 1 else selected
-        TileMove.RIGHT -> if (selected % 2 == 0) selected + 1 else selected
-        TileMove.UP -> if (selected >= 2) selected - 2 else selected
-        TileMove.DOWN -> if (selected < 2) selected + 2 else selected
-    }
-}
+/** The tile the D-pad moves to (Sedate TV: worked out from the layout's rectangles). */
+internal fun multiViewMove(selected: Int, move: TileMove, layout: MultiLayout): Int = layout.spec.move(selected, move)
 
 /** How many pictures a layout shows: two side by side leaves the last two positions closed. */
-internal fun multiViewShown(layout: MultiLayout): Int = if (layout == MultiLayout.TWO) 2 else TILES
+internal fun multiViewShown(layout: MultiLayout): Int = layout.spec.count
 
 /** Make main picture: the tile at [position] and the big one (position 0) change places. [order] holds a tile per position. */
 internal fun multiViewSwap(order: List<Int>, position: Int): List<Int> =
     order.toMutableList().also { it[0] = order[position]; it[position] = order[0] }
 
-/** Where the picture at [position] goes on a [width] × [height] screen: 2 × 2, one big (3/4 wide) and three small, or two halves. */
-internal fun multiViewPlace(layout: MultiLayout, position: Int, width: Int, height: Int): IntRect = when (layout) {
-    MultiLayout.GRID -> IntRect(width * (position % 2) / 2, height * (position / 2) / 2, width * (position % 2 + 1) / 2, height * (position / 2 + 1) / 2)
-    MultiLayout.BIG -> if (position == 0) IntRect(0, 0, width * 3 / 4, height)
-        else IntRect(width * 3 / 4, height * (position - 1) / 3, width, height * position / 3)
-    MultiLayout.TWO -> IntRect(width * position / 2, 0, width * (position + 1) / 2, height)
-}
+/** Where the picture at [position] goes on a [width] × [height] screen. */
+internal fun multiViewPlace(layout: MultiLayout, position: Int, width: Int, height: Int): IntRect = layout.spec.place(position, width, height)
 
 /**
  * Up to four channels at once (2 × 2, or one big and three small: Settings → Playback). The selected tile has the sound and a yellow frame. Remote: the
@@ -162,8 +141,12 @@ fun MultiViewScreen() {
     // Empty for a tile replaces one still waiting.
     val pickLock = remember { Mutex() }
     val picks = remember { arrayOfNulls<Job>(TILES) }
-    val layout by produceState(MultiLayout.GRID) { graph.settings.screenSettings.collect { value = multiLayout(it.multiViewBig, it.multiViewTwo) } }
-    val big = layout == MultiLayout.BIG
+    // Sedate TV: the layout is data (MultiViewLayouts), remembered in Settings; the first frame already has it.
+    val layout by produceState(MultiViewLayouts.of(graph.settings.latest)) { graph.settings.screenSettings.collect { value = MultiViewLayouts.of(it) } }
+    var choosingLayout by remember { mutableStateOf(false) }
+    // A tile that stopped trying (Sedate TV #41) takes OK as "try again"; each press is a new number for that tile.
+    val stopped = remember { mutableStateListOf(*Array(TILES) { false }) }
+    val retryAsks = remember { mutableStateListOf(*Array(TILES) { 0 }) }
     val playlistUa by produceState<String?>(null) {
         value = graph.settings.settings.first().activePlaylistId?.let { graph.playlists.get(it)?.userAgent }
     }
@@ -230,26 +213,39 @@ fun MultiViewScreen() {
         nav.back()
         channel?.let { graph.player.tune(it, playlistUa) }
     }
-    BackHandler(enabled = !picking) { leave() }
+    BackHandler(enabled = !picking && !choosingLayout) { leave() }
     // One big and three small: a small tile's channel swaps into the big one (an imd-tv idea). Also straight from the
     // tile: hold OK, or on a touch screen a double tap or a long press (discussion #122, AlexYangYH).
     fun makeMain(i: Int): Boolean {
-        if (!big || i == 0 || tiles[order[i]] == null) return false
+        if (!layout.hasMain || i == 0 || tiles[order[i]] == null) return false
         multiViewSwap(order, i).forEachIndexed { position, tile -> order[position] = tile }
         selected = 0
         return true
     }
     val okPress = remember { app.tiviate.ui.components.LongPressDetector() }
+    // OK on a tile: try a stopped one again, else its channel list.
+    fun okOn(position: Int) {
+        val n = order[position]
+        if (stopped[n]) retryAsks[n] = retryAsks[n] + 1 else picking = true
+    }
+    // Another layout: the tiles that stay on screen keep their players (and streams); the sound stays where it was
+    // when that picture is still there, else it goes to the layout's own sound tile.
+    fun chooseLayout(to: MultiViewLayout) {
+        choosingLayout = false
+        if (selected >= to.count) selected = to.audio
+        graph.appScope.launch { graph.settings.update { MultiViewLayouts.choose(it, to) } }
+        root.requestFocusSafely()
+    }
 
     Column(
         Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).testTag("multiview_screen")
             .focusRequester(root)
             .onKeyEvent { e ->
-                if (picking) return@onKeyEvent false
+                if (picking || choosingLayout) return@onKeyEvent false
                 val code = e.nativeKeyEvent.keyCode
                 if (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER) {
                     when (okPress.onKey(e.nativeKeyEvent)) {
-                        app.tiviate.ui.components.KeyAction.Short -> picking = true
+                        app.tiviate.ui.components.KeyAction.Short -> okOn(selected)
                         app.tiviate.ui.components.KeyAction.Long -> if (!makeMain(selected)) picking = true
                         app.tiviate.ui.components.KeyAction.None -> Unit
                     }
@@ -257,18 +253,20 @@ fun MultiViewScreen() {
                 }
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (code) {
-                    AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { selected = multiViewMove(selected, TileMove.LEFT, layout); true }
-                    AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> { selected = multiViewMove(selected, TileMove.RIGHT, layout); true }
-                    AndroidKeyEvent.KEYCODE_DPAD_UP -> { selected = multiViewMove(selected, TileMove.UP, layout); true }
-                    AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { selected = multiViewMove(selected, TileMove.DOWN, layout); true }
+                    AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { selected = layout.move(selected, TileMove.LEFT); true }
+                    AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> { selected = layout.move(selected, TileMove.RIGHT); true }
+                    AndroidKeyEvent.KEYCODE_DPAD_UP -> { selected = layout.move(selected, TileMove.UP); true }
+                    AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { selected = layout.move(selected, TileMove.DOWN); true }
                     else -> false
                 }
             }
             .focusable(),
     ) {
         // Every tile is a child of this one layout, in tile order whatever its position, so a swap or another layout
-        // only moves and resizes its picture. Two side by side: positions 2 and 3 stay closed (no players, no connections).
-        val shown = multiViewShown(layout)
+        // only moves and resizes its picture. Positions the layout doesn't have stay closed (no players, no connections).
+        val shown = layout.count
+        // Sedate TV: a short move from the old places to the new ones (off with Settings → Animations).
+        val motion = rememberTileMotion(layout, order.toList())
         Layout(
             content = {
                 for (n in 0 until TILES) {
@@ -276,26 +274,31 @@ fun MultiViewScreen() {
                     if (i < shown) key(n) {
                         Tile(
                             choice = tiles[n], index = i, selected = i == selected, http = graph.http, settings = prefs, locked = tileLocked(n), lockedNow = { tileLockedNow(n) },
+                            texture = layout.pip, retryAsk = retryAsks[n], onStopped = { stopped[n] = it },
                             modifier = Modifier.layoutId(i).pointerInput(i) {
-                                detectTapGestures(onDoubleTap = { makeMain(i) }, onLongPress = { makeMain(i) }) { if (selected == i) picking = true else selected = i }
+                                detectTapGestures(onDoubleTap = { makeMain(i) }, onLongPress = { makeMain(i) }) { if (selected == i) okOn(i) else selected = i }
                             },
                         )
                     }
                 }
             },
-            modifier = Modifier.fillMaxSize().then(
+            modifier = Modifier.fillMaxSize().testTag(
                 when (layout) {
-                    MultiLayout.TWO -> Modifier.testTag("multiview_two")
-                    MultiLayout.BIG -> Modifier.testTag("multiview_big")
-                    MultiLayout.GRID -> Modifier
+                    MultiViewLayouts.TWO -> "multiview_two"
+                    MultiViewLayouts.BIG_THREE_RIGHT -> "multiview_big"
+                    else -> "multiview_layout_${layout.id}"
                 },
             ),
         ) { children, constraints ->
-            val placed = children.map { child ->
-                val at = multiViewPlace(layout, child.layoutId as Int, constraints.maxWidth, constraints.maxHeight)
+            val w = constraints.maxWidth
+            val h = constraints.maxHeight
+            // Position 0 first: corner pictures are drawn over the full one.
+            val placed = children.sortedBy { it.layoutId as Int }.map { child ->
+                val position = child.layoutId as Int
+                val at = motion.place(order[position], position, w, h)
                 child.measure(Constraints.fixed(at.width, at.height)) to at
             }
-            this.layout(constraints.maxWidth, constraints.maxHeight) { placed.forEach { (p, at) -> p.place(at.left, at.top) } }
+            this.layout(w, h) { placed.forEach { (p, at) -> p.place(at.left, at.top) } }
         }
     }
     if (tiles.all { it == null } && !picking) {
@@ -339,18 +342,11 @@ fun MultiViewScreen() {
                 (at as? PickAt.Channels)?.let { it.group ?: t("All channels") },
             ).joinToString(" · "),
             buildList {
-                // The layout from here too, not only in Settings: on the list the picker opens with.
+                // The layout from here too, not only in Settings: on the list the picker opens with. Sedate TV: one entry
+                // that opens the layout picker (drawings of all twelve).
                 val opening = at.let { it == null || it is PickAt.Channels && it.group == null }
-                fun layoutChoice(to: MultiLayout, label: String) = add(Choice(label, false) {
-                    graph.appScope.launch { graph.settings.update { it.copy(multiViewBig = to == MultiLayout.BIG, multiViewTwo = to == MultiLayout.TWO) } }
-                    if (to == MultiLayout.TWO && selected > 1) selected = 0
-                    picking = false
-                    root.requestFocusSafely()
-                })
-                if (opening && layout != MultiLayout.GRID) layoutChoice(MultiLayout.GRID, t("Four equal pictures"))
-                if (opening && layout != MultiLayout.BIG) layoutChoice(MultiLayout.BIG, t("One big picture and three small"))
-                if (opening && layout != MultiLayout.TWO) layoutChoice(MultiLayout.TWO, t("Two pictures side by side"))
-                if (big && selected != 0 && tiles[order[selected]] != null) add(Choice(t("Make main picture"), false) {
+                if (opening) add(Choice(t("Layout"), false) { picking = false; choosingLayout = true })
+                if (layout.hasMain && selected != 0 && tiles[order[selected]] != null) add(Choice(t("Make main picture"), false) {
                     makeMain(selected)
                     picking = false
                     root.requestFocusSafely()
@@ -384,6 +380,9 @@ fun MultiViewScreen() {
             dividerBefore = actionCount,
         )
         BackHandler { up() }
+    }
+    if (choosingLayout) {
+        MultiViewLayoutPicker(layout, onPick = { chooseLayout(it) }, onDismiss = { choosingLayout = false; root.requestFocusSafely() })
     }
 }
 
@@ -426,7 +425,16 @@ private suspend fun withinLimit(graph: AppGraph, c: ChannelEntity, others: List<
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHttpClient, settings: AppSettings, locked: Boolean, lockedNow: () -> Boolean, modifier: Modifier) {
+private fun Tile(
+    choice: TileChoice?, index: Int, selected: Boolean, http: OkHttpClient, settings: AppSettings, locked: Boolean, lockedNow: () -> Boolean,
+    /** Sedate TV: draw through a TextureView, for layouts where pictures sit on top of each other. */
+    texture: Boolean = false,
+    /** Sedate TV (#41): goes up by one each time OK asks this tile to try again. */
+    retryAsk: Int = 0,
+    /** Sedate TV (#41): the tile stopped trying (true) or plays or tries again (false). */
+    onStopped: (Boolean) -> Unit = {},
+    modifier: Modifier,
+) {
     val context = LocalContext.current
     val stream = choice?.playing
     var playing by remember { mutableStateOf(false) }
@@ -435,6 +443,11 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
     var failed by remember(stream?.channel?.id) { mutableStateOf(false) }
     // The device ran out of video decoders (a TV box often has one or two): no use blaming the provider (Reddit, JoaoMelo71).
     var noDecoder by remember(stream?.channel?.id) { mutableStateOf(false) }
+    // Sedate TV (#41): three tries by itself (after 4, 8 and 16 s), then a refresh icon; OK tries again (TileRetry).
+    val retry = remember(stream?.channel?.id) { TileRetry() }
+    var gaveUp by remember(stream?.channel?.id) { mutableStateOf(false) }
+    var nextTry by remember(stream?.channel?.id) { mutableStateOf<Long?>(null) }
+    var tries by remember(stream?.channel?.id) { mutableIntStateOf(0) }
     val player = remember(stream?.channel?.id) {
         stream?.let { tilePlayer(context, http, TileSource.userAgent(it.channel, it.playlist, settings), it.channel, settings.udpProxy) }
     }
@@ -443,10 +456,17 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
     val isLocked by rememberUpdatedState(lockedNow)
     DisposableEffect(player) {
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; if (isPlaying) failed = false }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+                if (isPlaying) { failed = false; noDecoder = false; gaveUp = false; retry.playing(android.os.SystemClock.elapsedRealtime()) }
+            }
             override fun onPlayerError(error: PlaybackException) {
                 failed = true
                 noDecoder = error.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                val wait = retry.failed(error.errorCode, android.os.SystemClock.elapsedRealtime())
+                gaveUp = wait == null
+                nextTry = wait
+                tries++
                 app.tiviate.data.EventLog.note("Multi-view", "tile ${position + 1} (${choice?.picked?.name}): ${error.errorCodeName}")
             }
             // Live TV never "ends": the provider closed the connection, so open it again.
@@ -462,6 +482,8 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
     // just before Home waits here too.
     LifecycleStartEffect(player) {
         shown = true
+        // Back on screen: a fresh start, also for a tile that had stopped trying.
+        retry.reset(); gaveUp = false
         if (!isLocked()) player?.let { if (it.playbackState == Player.STATE_IDLE) { it.seekToDefaultPosition(); it.prepare() }; it.play() }
         onStopOrDispose { shown = false; player?.stop() }
     }
@@ -472,10 +494,25 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
         if (wasLocked && !locked && player != null && shown && player.playbackState == Player.STATE_IDLE) { player.seekToDefaultPosition(); player.prepare(); player.play() }
         wasLocked = locked
     }
-    // A tile that failed tries again every few seconds (providers drop extra connections now and then).
-    LaunchedEffect(player, failed, shown, locked) {
-        if (player != null && failed && shown && !locked) { delay(4_000); if (shown && !isLocked()) { player.prepare(); player.play() } }
+    // A tile that failed tries again a little later (providers drop extra connections now and then), three times; not
+    // while Tiviate is hidden, nor while the tile waits for the PIN.
+    LaunchedEffect(player, tries, shown, locked) {
+        val wait = nextTry
+        if (player != null && failed && !gaveUp && wait != null && shown && !locked) {
+            delay(wait)
+            if (shown && !isLocked() && player.playbackState == Player.STATE_IDLE) { player.prepare(); player.play() }
+        }
     }
+    // OK on a tile that stopped: one try now, two more after it if that fails.
+    LaunchedEffect(retryAsk) {
+        if (player != null && retry.retryNow()) {
+            gaveUp = false
+            nextTry = null
+            if (shown && !isLocked()) { player.seekToDefaultPosition(); player.prepare(); player.play() }
+        }
+    }
+    val showRetry = gaveUp && choice != null && player != null
+    LaunchedEffect(showRetry) { onStopped(showRetry) }
     LaunchedEffect(player, selected) { player?.volume = if (selected) 1f else 0f }
     Box(
         modifier.padding(2.dp)
@@ -486,15 +523,25 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
             .semantics { stateDescription = if (playing) "playing" else "" },
     ) {
         if (player != null) {
-            AndroidView(
-                factory = { PlayerView(it).apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setShutterBackgroundColor(android.graphics.Color.BLACK) } },
-                update = { it.player = player },
-                modifier = Modifier.fillMaxSize(),
-            )
+            // Pictures on top of each other (corner layouts) need a TextureView: SurfaceViews ignore the drawing order.
+            // Switching it rebuilds only the view; the player and its stream stay.
+            key(texture) {
+                AndroidView(
+                    factory = {
+                        (if (texture) android.view.LayoutInflater.from(it).inflate(app.tiviate.R.layout.player_view_texture, null) as PlayerView else PlayerView(it))
+                            .apply { useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; setShutterBackgroundColor(android.graphics.Color.BLACK) }
+                    },
+                    update = { it.player = player },
+                    onRelease = { it.player = null },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
+        if (showRetry) TileStopped(Modifier.align(Alignment.Center))
         Text(
             when {
                 choice == null -> t("Empty · OK to choose a channel")
+                showRetry -> choice.picked.name
                 failed && noDecoder -> tf("%s · this device can't play another picture at once", choice.picked.name)
                 failed -> tf("%s · can't play (connection limit?)", choice.picked.name)
                 else -> listOfNotNull(choice.picked.name, choice.note).joinToString(" · ")
@@ -503,6 +550,27 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
             modifier = Modifier.align(if (choice == null) Alignment.Center else Alignment.TopStart).padding(if (Tokens.minimal) 6.dp else 8.dp)
                 .background(Tokens.Scrim, Tokens.SmallShape).padding(horizontal = if (Tokens.minimal) 6.dp else 8.dp, vertical = if (Tokens.minimal) 3.dp else 4.dp),
             style = TextStyle(color = if (selected) Tokens.Selector else Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium),
+        )
+    }
+}
+
+/** Sedate TV (#41): a tile that stopped trying: a refresh icon and how to try again. */
+@Composable
+private fun TileStopped(modifier: Modifier) {
+    val phone = LocalFormFactor.current == FormFactor.PHONE
+    Column(
+        modifier.padding(8.dp).background(Tokens.Scrim, Tokens.SmallShape).padding(horizontal = 12.dp, vertical = 8.dp).testTag("multiview_tile_stopped"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        androidx.tv.material3.Icon(
+            androidx.compose.material.icons.Icons.Rounded.Refresh, contentDescription = null, tint = Tokens.Text,
+            modifier = Modifier.padding(top = 2.dp).then(Modifier.size(if (Tokens.minimal) 24.dp else 28.dp)),
+        )
+        Text(
+            if (phone) t("Not playing. Tap to try again.") else t("Not playing. Press OK to try again."),
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
         )
     }
 }
