@@ -8,11 +8,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
 
 class PhoneLinkTest {
     private val received = LinkedBlockingQueue<Map<String, String>>()
@@ -167,6 +170,216 @@ class PhoneLinkTest {
             assertFalse(received.poll(5, TimeUnit.SECONDS).isNullOrEmpty())
         } finally {
             guarded.stop()
+        }
+    }
+
+    /** A server on any free port, so another app on 8765 can't answer in its place. */
+    private val local = PhoneLink(PhoneLink.Form.PLAYLIST) { received.add(it) }
+
+    private fun localUrl(path: String) = "http://127.0.0.1:${local.port}$path"
+
+    /** A request that claims a body of [length] bytes and sends only its first few. */
+    private fun claim(length: Int) = Socket("127.0.0.1", local.port).apply {
+        soTimeout = 3_000
+        getOutputStream().apply {
+            write("POST /send HTTP/1.1\r\nHost: tv\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: $length\r\n\r\ncode=".toByteArray())
+            flush()
+        }
+    }
+
+    /** Request threads of this test's server: ones left over from other tests (still waiting out a socket) don't count. */
+    private val earlierThreads = Thread.getAllStackTraces().keys.filter { it.name == PhoneLink.CLIENT_THREAD }.map { it.id }.toSet()
+    private fun clientThreads() = Thread.getAllStackTraces().keys.filter { it.name == PhoneLink.CLIENT_THREAD && it.id !in earlierThreads }
+
+    /** The first line of the TV's answer, or null when it closed or reset without one. */
+    private fun statusLine(s: Socket): String? = runCatching { s.getInputStream().bufferedReader().readLine() }.getOrNull()
+
+    // The JVM counts what each thread allocates; reached by reflection, as java.lang.management isn't in android.jar.
+    private val threadMx = runCatching { Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null) }.getOrNull()
+    private val allocatedBy = runCatching {
+        Class.forName("com.sun.management.ThreadMXBean").getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
+    }.getOrNull()
+
+    /** Memory set aside so far by the threads still serving requests. */
+    private fun clientAllocatedBytes(): Long = clientThreads().sumOf { (allocatedBy!!.invoke(threadMx, it.id) as Long).coerceAtLeast(0) }
+
+    /**
+     * Requests that claim a 40 MB body and send nothing cost only what they send, and the TV still answers. Only one
+     * large body is read at a time, so of three such requests one waits for its body and two are refused.
+     */
+    @Test
+    fun aClaimedHugeBodyIsNotSetAsideBeforeItArrives() {
+        assumeTrue("the JVM counts allocations per thread", threadMx != null && allocatedBy != null && clientAllocatedBytes() >= 0)
+        assertTrue(local.start(0..0))
+        val sockets = List(3) { claim(40 * 1024 * 1024) }
+        try {
+            val started = System.nanoTime()
+            assertEquals(200, http.newCall(Request.Builder().url(localUrl("/")).build()).execute().use { it.code })
+            assertTrue("a normal request is answered at once", System.nanoTime() - started < 2_000_000_000)
+            val until = System.nanoTime() + 1_500_000_000
+            while (System.nanoTime() < until) {
+                assertTrue("nothing near the claimed 40 MB per request is set aside", clientAllocatedBytes() < 8 * 1024 * 1024)
+                Thread.sleep(50)
+            }
+            assertTrue("one request is still waiting for its body", clientThreads().isNotEmpty())
+        } finally {
+            sockets.forEach { it.close() }
+            local.stop()
+        }
+    }
+
+    /** Connections past the limit are closed at once instead of each holding a thread for 20 s. */
+    @Test
+    fun extraConnectionsAreClosedAtOnce() {
+        assertTrue(local.start(0..0))
+        // Small claimed bodies, so they all wait for their body instead of one being refused as a second large one.
+        val held = List(PhoneLink.MAX_CLIENTS) { claim(1_000) }
+        try {
+            Socket("127.0.0.1", local.port).use { extra ->
+                extra.soTimeout = 3_000
+                val answer = extra.getInputStream().bufferedReader()
+                assertEquals("told the TV is busy, not just cut off", "HTTP/1.1 503 Service Unavailable", answer.readLine())
+                val headers = generateSequence { answer.readLine()?.takeIf { it.isNotEmpty() } }.toList()
+                assertTrue("try again in a second", "Retry-After: 1" in headers)
+                assertEquals("""{"ok":false}""", answer.readLine())
+                assertEquals("then closed", null, answer.readLine())
+            }
+        } finally {
+            held.forEach { it.close() }
+        }
+        try {
+            // Once those go, their places are free again.
+            var code = 0
+            val until = System.nanoTime() + 3_000_000_000
+            while (code != 200 && System.nanoTime() < until) {
+                code = runCatching { http.newCall(Request.Builder().url(localUrl("/")).build()).execute().use { it.code } }.getOrDefault(0)
+                if (code != 200) Thread.sleep(50)
+            }
+            assertEquals(200, code)
+        } finally {
+            local.stop()
+        }
+    }
+
+    /**
+     * A connection that sends one header line every so often can't keep its place forever (the 20 s wait for each
+     * byte never runs out): the request line and headers must all arrive within a time limit, so 8 of them can't
+     * shut out the real phone.
+     */
+    @Test
+    fun slowHeadersCantHoldEveryPlace() {
+        local.headerTimeoutMs = 600
+        assertTrue(local.start(0..0))
+        val drippers = List(PhoneLink.MAX_CLIENTS) {
+            Socket("127.0.0.1", local.port).apply {
+                soTimeout = 4_000
+                getOutputStream().apply { write("GET / HTTP/1.1\r\n".toByteArray()); flush() }
+            }
+        }
+        val drip = thread(isDaemon = true) {
+            repeat(40) {
+                drippers.forEach { s -> runCatching { s.getOutputStream().apply { write("X-Wait: 1\r\n".toByteArray()); flush() } } }
+                Thread.sleep(100)
+            }
+        }
+        try {
+            drippers.forEach { s ->
+                val r = runCatching { s.getInputStream().read() }
+                assertTrue("the TV gave up on the slow request", r.exceptionOrNull() !is java.net.SocketTimeoutException && (r.isFailure || r.getOrNull() == -1))
+            }
+            var code = 0
+            val until = System.nanoTime() + 2_000_000_000
+            while (code != 200 && System.nanoTime() < until) {
+                code = runCatching { http.newCall(Request.Builder().url(localUrl("/")).build()).execute().use { it.code } }.getOrDefault(0)
+                if (code != 200) Thread.sleep(50)
+            }
+            assertEquals("the real phone gets in while the slow ones still drip", 200, code)
+            assertTrue(drip.isAlive)
+        } finally {
+            drippers.forEach { it.close() }
+            local.stop()
+        }
+    }
+
+    /**
+     * The same for the body: a connection that sends one byte of it every so often can't keep its place forever,
+     * as the whole body must arrive within a time limit, so 8 of them can't shut out the real phone.
+     */
+    @Test
+    fun slowBodiesCantHoldEveryPlace() {
+        local.minBodyTimeoutMs = 600
+        assertTrue(local.start(0..0))
+        val code = local.code.value
+        val drippers = List(PhoneLink.MAX_CLIENTS) { claim(1_000).apply { soTimeout = 4_000 } }
+        val drip = thread(isDaemon = true) {
+            repeat(40) {
+                drippers.forEach { s -> runCatching { s.getOutputStream().apply { write("x".toByteArray()); flush() } } }
+                Thread.sleep(100)
+            }
+        }
+        try {
+            drippers.forEach { s ->
+                val r = runCatching { s.getInputStream().read() }
+                assertTrue("the TV gave up on the slow body", r.exceptionOrNull() !is java.net.SocketTimeoutException && (r.isFailure || r.getOrNull() == -1))
+            }
+            var status = 0
+            val until = System.nanoTime() + 2_000_000_000
+            while (status != 200 && System.nanoTime() < until) {
+                status = runCatching { http.newCall(Request.Builder().url(localUrl("/")).build()).execute().use { it.code } }.getOrDefault(0)
+                if (status != 200) Thread.sleep(50)
+            }
+            assertEquals("the real phone gets in while the slow ones still drip", 200, status)
+            assertTrue(drip.isAlive)
+            assertEquals("slow bodies are not counted as wrong codes", code, local.code.value)
+        } finally {
+            drippers.forEach { it.close() }
+            local.stop()
+        }
+    }
+
+    /** Endless header lines sent quickly are cut off after a fixed number, not read until the time limit. */
+    @Test
+    fun endlessHeaderLinesAreCutOff() {
+        assertTrue(local.start(0..0))
+        try {
+            Socket("127.0.0.1", local.port).use { s ->
+                s.soTimeout = 3_000
+                s.getOutputStream().apply { write(("GET / HTTP/1.1\r\n" + "X-More: 1\r\n".repeat(200)).toByteArray()); flush() }
+                val r = runCatching { s.getInputStream().read() }
+                assertTrue("closed without waiting", r.exceptionOrNull() !is java.net.SocketTimeoutException && (r.isFailure || r.getOrNull() == -1))
+            }
+        } finally {
+            local.stop()
+        }
+    }
+
+    /** Only one body over 1 MB is read at a time: a second one is refused at once (each costs several times its size). */
+    @Test
+    fun onlyOneLargeBodyAtATime() {
+        assertTrue(local.start(0..0))
+        val both = List(2) { claim(2 * 1024 * 1024).apply { soTimeout = 2_000 } }
+        try {
+            val answers = both.map { statusLine(it) }
+            assertEquals("one is refused", listOf("HTTP/1.1 503 Service Unavailable"), answers.filterNotNull())
+            assertEquals("the other is still being read", 1, answers.count { it == null })
+        } finally {
+            both.forEach { it.close() }
+            local.stop()
+        }
+    }
+
+    /** A real M3U file of some MB still arrives whole. */
+    @Test
+    fun aLargePlaylistFileStillArrives() {
+        assertTrue(local.start(0..0))
+        try {
+            val m3u = "#EXTM3U\n" + (1..60_000).joinToString("\n") { "#EXTINF:-1,Channel $it\nhttp://tv.example/live/$it.ts" }
+            assertTrue(m3u.length > 3_000_000)
+            val body = FormBody.Builder().add("code", local.code.value).add("type", "file").add("m3u", m3u).build()
+            assertEquals(200, http.newCall(Request.Builder().url(localUrl("/send")).post(body).build()).execute().use { it.code })
+            assertEquals(m3u, received.poll(5, TimeUnit.SECONDS)!!["m3u"])
+        } finally {
+            local.stop()
         }
     }
 

@@ -5,6 +5,7 @@ import app.tiviate.ui.t
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.Inet4Address
@@ -14,6 +15,7 @@ import java.net.Socket
 import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
 /**
@@ -44,6 +46,13 @@ class PhoneLink(
     private var wrong = 0
     private var locks = 0
     private var lockedUntil: Long? = null
+    private val clients = Semaphore(MAX_CLIENTS)
+    /** Bodies over [LARGE_BODY] being read: one at a time, as each costs several times its size until it's checked. */
+    private val largeBodies = Semaphore(1)
+    /** How long the request line and headers may take to arrive in all; tests shorten it. */
+    internal var headerTimeoutMs = HEADER_TIMEOUT_MS
+    /** The least time a body may take to arrive in all (more for a large one, see [readBody]); tests shorten it. */
+    internal var minBodyTimeoutMs = MIN_BODY_TIMEOUT_MS
 
     /** Starts listening (first free port of 8765–8775); false when none is free. */
     fun start(): Boolean = start(8765..8775)
@@ -56,11 +65,37 @@ class PhoneLink(
         port = ss.localPort
         thread(name = "phone-link", isDaemon = true) {
             while (!ss.isClosed) {
-                val socket = runCatching { ss.accept() }.getOrNull() ?: break
-                thread(isDaemon = true) { runCatching { socket.use { handle(it) } } }
+                val socket = try {
+                    ss.accept()
+                } catch (e: IOException) {
+                    // Closed by stop(): done. Anything else (no file handles left for a moment) mustn't end the
+                    // server while the screen still shows its address: wait a little and go on.
+                    if (ss.isClosed) break
+                    Thread.sleep(ACCEPT_RETRY_MS)
+                    continue
+                }
+                serve(socket)
             }
         }
         return true
+    }
+
+    /**
+     * Each request on its own thread, at most [MAX_CLIENTS] at once; more get a short "busy, try again in a second"
+     * and are closed straight away, so idle connections can't pile up threads (each may wait 20 s for its next byte).
+     * The answer is a few bytes into an empty send buffer, so it doesn't hold up this accept thread.
+     */
+    private fun serve(socket: Socket) {
+        if (!clients.tryAcquire()) {
+            runCatching { socket.getOutputStream().write(BUSY); socket.shutdownOutput() }
+            runCatching { socket.close() }
+            return
+        }
+        runCatching {
+            thread(name = CLIENT_THREAD, isDaemon = true) {
+                try { runCatching { socket.use { handle(it) } } } finally { clients.release() }
+            }
+        }.onFailure { clients.release(); runCatching { socket.close() } }
     }
 
     fun stop() {
@@ -77,15 +112,19 @@ class PhoneLink(
     private fun newCode() = "%04d".format(random.nextInt(10_000))
 
     private fun handle(socket: Socket) {
-        socket.soTimeout = 20_000
         val input = BufferedInputStream(socket.getInputStream())
         val out = socket.getOutputStream()
-        val request = readLine(input)?.split(' ') ?: return
+        // The request line and headers must all arrive within [headerTimeoutMs], and at most [MAX_HEADER_LINES] of
+        // them: one header line every few seconds would otherwise keep a place forever (each wait is 20 s).
+        val deadline = System.nanoTime() + headerTimeoutMs * 1_000_000
+        val request = readLine(input, socket, deadline)?.split(' ') ?: return
         val method = request.getOrNull(0).orEmpty()
         val path = request.getOrNull(1).orEmpty().substringBefore('?')
         var length = 0
+        var lines = 0
         while (true) {
-            val line = readLine(input) ?: return
+            if (++lines > MAX_HEADER_LINES) return
+            val line = readLine(input, socket, deadline) ?: return
             if (line.isEmpty()) break
             val colon = line.indexOf(':')
             if (colon > 0 && line.substring(0, colon).trim().equals("Content-Length", ignoreCase = true)) length = line.substring(colon + 1).trim().toIntOrNull() ?: 0
@@ -96,26 +135,25 @@ class PhoneLink(
                 // Locked: every code is refused anyway, so answer before reading (up to 40 MB of) a body to compare one.
                 lockLeft().takeIf { it > 0 }?.let { return tooMany(socket, input, out, it, length) }
                 if (length !in 0..MAX_BODY) return respond(out, 413, JSON, """{"ok":false}""")
-                val body = ByteArray(length)
-                var read = 0
-                while (read < length) {
-                    val n = input.read(body, read, length - read)
-                    if (n < 0) break
-                    read += n
-                }
-                val fields = parseForm(String(body, 0, read, Charsets.UTF_8))
-                val waitMs = checkCode(fields["code"].orEmpty().trim())
-                if (waitMs > 0) return respond(out, 429, JSON, waitBody(waitMs))
-                if (waitMs < 0) return respond(out, 403, JSON, """{"ok":false}""")
-                if (path == "/api") {
-                    val answer = runCatching { onAsk!!.invoke(fields - "code") }.getOrElse { """{"error":"failed"}""" }
-                    return respond(out, 200, JSON, answer)
-                }
-                onReceive(fields - "code")
-                respond(out, 200, JSON, """{"ok":true}""")
+                if (length <= LARGE_BODY) return receive(out, path, parseForm(readBody(input, socket, length)))
+                if (!largeBodies.tryAcquire()) return busy(socket, input, out, length)
+                try { receive(out, path, parseForm(readBody(input, socket, length))) } finally { largeBodies.release() }
             }
             else -> respond(out, 404, "text/plain; charset=utf-8", "Not found")
         }
+    }
+
+    /** Checks the code (see [checkCode]), then hands the fields to the TV. */
+    private fun receive(out: OutputStream, path: String, fields: Map<String, String>) {
+        val waitMs = checkCode(fields["code"].orEmpty().trim())
+        if (waitMs > 0) return respond(out, 429, JSON, waitBody(waitMs))
+        if (waitMs < 0) return respond(out, 403, JSON, """{"ok":false}""")
+        if (path == "/api") {
+            val answer = runCatching { onAsk!!.invoke(fields - "code") }.getOrElse { """{"error":"failed"}""" }
+            return respond(out, 200, JSON, answer)
+        }
+        onReceive(fields - "code")
+        respond(out, 200, JSON, """{"ok":true}""")
     }
 
     /**
@@ -158,9 +196,52 @@ class PhoneLink(
         }
     }
 
-    private fun readLine(input: InputStream): String? {
+    /**
+     * Another large body is being read: [BUSY] at once, without reading this one. Then up to 64 KB of what the client
+     * already sent is read and dropped (1 s at most), because closing with unread data resets the connection and the
+     * client could lose the answer to that.
+     */
+    private fun busy(socket: Socket, input: InputStream, out: OutputStream, length: Int) {
+        out.write(BUSY)
+        out.flush()
+        runCatching {
+            socket.shutdownOutput()
+            socket.soTimeout = 1_000
+            val buf = ByteArray(8_192)
+            var left = length.coerceIn(0, 65_536)
+            while (left > 0) { val n = input.read(buf, 0, minOf(buf.size, left)); if (n < 0) break; left -= n }
+        }
+    }
+
+    /**
+     * The body as text. The buffer grows only as bytes arrive (doubling, up to [length]), so a request that
+     * claims 40 MB and sends nothing costs nothing, while a real upload ends in one array of its own size.
+     * The whole body must arrive in time (at least [MIN_BODY_RATE] bytes a second, and never less than
+     * [minBodyTimeoutMs]): a byte every few seconds would otherwise keep a place forever, as with slow headers.
+     */
+    private fun readBody(input: InputStream, socket: Socket, length: Int): String {
+        val deadline = System.nanoTime() + maxOf(minBodyTimeoutMs, length * 1_000L / MIN_BODY_RATE) * 1_000_000
+        var body = ByteArray(minOf(length, FIRST_BUFFER))
+        var read = 0
+        while (read < length) {
+            val left = (deadline - System.nanoTime()) / 1_000_000
+            if (left <= 0) throw java.io.IOException("The body didn't arrive in time")
+            socket.soTimeout = left.coerceIn(1, 20_000).toInt()
+            if (read == body.size) body = body.copyOf(minOf(length, body.size * 2))
+            val n = input.read(body, read, body.size - read)
+            if (n < 0) break
+            read += n
+        }
+        return String(body, 0, read, Charsets.UTF_8)
+    }
+
+    /** One line of the request, or null when it is too long or doesn't arrive by [deadline] (System.nanoTime). */
+    private fun readLine(input: InputStream, socket: Socket, deadline: Long): String? {
         val sb = StringBuilder()
         while (sb.length < 8_192) {
+            val left = (deadline - System.nanoTime()) / 1_000_000
+            if (left <= 0) return null
+            socket.soTimeout = left.coerceIn(1, 20_000).toInt()
             val c = input.read()
             if (c < 0) return if (sb.isEmpty()) null else sb.toString()
             if (c == '\n'.code) return sb.toString().trimEnd('\r')
@@ -336,6 +417,22 @@ if (code) open();
 
     companion object {
         private const val JSON = "application/json"
+        /** The name of each request's thread (tests find them by it). */
+        internal const val CLIENT_THREAD = "phone-link-client"
+        /** Requests served at once; more are closed straight away (a phone sends one or two at a time). */
+        internal const val MAX_CLIENTS = 8
+        private const val FIRST_BUFFER = 64 * 1024
+        private const val HEADER_TIMEOUT_MS = 10_000L
+        private const val MIN_BODY_TIMEOUT_MS = 30_000L
+        /** Bytes a second a body must at least arrive at: a 40 MB playlist may take about 13 minutes. */
+        private const val MIN_BODY_RATE = 50_000L
+        private const val MAX_HEADER_LINES = 64
+        /** Bodies above this are read one at a time (see [largeBodies]); a code or a page's question is far smaller. */
+        private const val LARGE_BODY = 1024 * 1024
+        /** "Busy, try again in a second", for requests past [MAX_CLIENTS] or a second large body. */
+        private val BUSY = ("HTTP/1.1 503 Service Unavailable\r\nContent-Type: $JSON\r\nContent-Length: 12\r\nRetry-After: 1\r\n" +
+            "Cache-Control: no-store\r\nConnection: close\r\n\r\n{\"ok\":false}").toByteArray()
+        private const val ACCEPT_RETRY_MS = 200L
         /** Big enough for an M3U with tens of thousands of channels. */
         private const val MAX_BODY = 40 * 1024 * 1024
         private const val MAX_WRONG = 5
