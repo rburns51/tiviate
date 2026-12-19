@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -399,6 +400,8 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
     val player = remember(stream?.channel?.id) {
         stream?.let { tilePlayer(context, http, it.channel.userAgent ?: it.playlist.userAgent ?: app.tiviate.data.stalker.StalkerLinks.userAgent(it.channel.streamUrl) ?: HttpClients.defaultUserAgent, it.channel) }
     }
+    // False while Tiviate is off screen (Home, the TV's sleep, another app): then nothing may open the tile's stream again.
+    var shown by remember { mutableStateOf(true) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; if (isPlaying) failed = false }
@@ -409,15 +412,23 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
             }
             // Live TV never "ends": the provider closed the connection, so open it again.
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) player?.let { it.seekToDefaultPosition(); it.prepare(); it.play() }
+                if (state == Player.STATE_ENDED && shown) player?.let { it.seekToDefaultPosition(); it.prepare(); it.play() }
             }
         }
         player?.addListener(listener)
         onDispose { player?.removeListener(listener); player?.release(); playing = false }
     }
+    // Off screen the tile lets go of its stream, its decoder and its sound, as the main player does (many provider
+    // accounts allow only one connection); on screen it plays, after a return at the live edge. A channel picked
+    // just before Home waits here too.
+    LifecycleStartEffect(player) {
+        shown = true
+        player?.let { if (it.playbackState == Player.STATE_IDLE) { it.seekToDefaultPosition(); it.prepare() }; it.play() }
+        onStopOrDispose { shown = false; player?.stop() }
+    }
     // A tile that failed tries again every few seconds (providers drop extra connections now and then).
-    LaunchedEffect(player, failed) {
-        if (player != null && failed) { delay(4_000); player.prepare(); player.play() }
+    LaunchedEffect(player, failed, shown) {
+        if (player != null && failed && shown) { delay(4_000); if (shown) { player.prepare(); player.play() } }
     }
     LaunchedEffect(player, selected) { player?.volume = if (selected) 1f else 0f }
     Box(
@@ -466,8 +477,7 @@ private fun tilePlayer(context: Context, http: OkHttpClient, userAgent: String, 
             val mime = app.tiviate.player.DrmSupport.mime(channel.manifestType) ?: StreamType.mimeFromUrl(channel.streamUrl)
             setMediaItem(MediaItem.Builder().setUri(channel.streamUrl).setMimeType(mime).build())
             volume = 0f
-            playWhenReady = true
-            prepare()
+            playWhenReady = true // prepared by its Tile once Tiviate is on screen
         }
 }
 
