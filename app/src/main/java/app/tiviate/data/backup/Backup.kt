@@ -78,6 +78,7 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
         val samePlaylists = listOf("playlist", "epg_source").all { SyncEngine.canonical(mine.optJSONArray(it)) == SyncEngine.canonical(t.optJSONArray(it)) }
         if (!samePlaylists) return restore(json, app.tiviate.data.SettingsStore::syncLocal, reloadPlaylist)
         checkHeader(root)
+        val restored = checkContent(root)
         withContext(Dispatchers.IO) {
             val sql = db.openHelper.writableDatabase
             sql.beginTransaction()
@@ -92,7 +93,7 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
                 sql.endTransaction()
             }
         }
-        importSettings(root, app.tiviate.data.SettingsStore::syncLocal)
+        importSettings(restored, app.tiviate.data.SettingsStore::syncLocal)
         applyChannelChoices(root)
     }
 
@@ -102,10 +103,36 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
         require(root.optInt("format") in 1..FORMAT) { "This backup was made by a newer ${app.tiviate.APP_NAME}" }
     }
 
-    /** The backup's settings, but this device keeps its own sync setup. */
-    private suspend fun importSettings(root: JSONObject, own: (String) -> Boolean = app.tiviate.data.SettingsStore::deviceOnly) {
+    /**
+     * Reads every part of [root] the way the restore will, before anything is replaced: a bad setting or a table that
+     * isn't a list found half-way would leave the playlists restored and the settings not. Returns the settings.
+     */
+    private fun checkContent(root: JSONObject): Map<String, Any> {
+        val t = root.getJSONObject("tables")
+        for (table in tables + "epg_source") objects(t, table)
+        objects(t, "playlist").forEach { it.getLong("id") }
+        objects(root, "autoSources").forEach { it.getLong("id"); it.getLong("playlistId") }
+        objects(root, "channels").forEach { c ->
+            c.getLong("playlistId"); c.getString("stableKey")
+            if (!c.isNull("customSort")) c.getInt("customSort")
+        }
+        val s = root.opt("settings").takeUnless { it == JSONObject.NULL }
+        require(s == null || s is JSONObject) { "The backup's settings can't be read" }
+        return decodeSettings(s as? JSONObject ?: JSONObject())
+    }
+
+    /** [key]'s rows: none when the backup has no such part (an older version) or it is null, an error when it isn't a list of rows. */
+    private fun objects(o: JSONObject, key: String): List<JSONObject> {
+        if (o.isNull(key)) return emptyList()
+        val v = o.opt(key)
+        require(v is JSONArray) { "\"$key\" in the backup is not a list" }
+        return (0 until v.length()).map { v.getJSONObject(it) }
+    }
+
+    /** The backup's [restored] settings, but this device keeps its own sync setup. */
+    private suspend fun importSettings(restored: Map<String, Any>, own: (String) -> Boolean = app.tiviate.data.SettingsStore::deviceOnly) {
         val keep = settings.exportRaw().filterKeys(own)
-        settings.importRaw(decodeSettings(root.optJSONObject("settings") ?: JSONObject()).filterKeys { !own(it) } + keep)
+        settings.importRaw(restored.filterKeys { !own(it) } + keep)
     }
 
     /**
@@ -115,6 +142,7 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
     suspend fun restore(json: String, own: (String) -> Boolean = app.tiviate.data.SettingsStore::deviceOnly, reloadPlaylist: suspend (Long) -> Unit) {
         val root = JSONObject(json)
         checkHeader(root)
+        val restored = checkContent(root)
         val t = root.getJSONObject("tables")
         withContext(Dispatchers.IO) {
             val sql = db.openHelper.writableDatabase
@@ -131,7 +159,7 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
                 sql.endTransaction()
             }
         }
-        importSettings(root, own)
+        importSettings(restored, own)
 
         val playlistIds = (0 until (t.optJSONArray("playlist")?.length() ?: 0)).map { t.getJSONArray("playlist").getJSONObject(it).getLong("id") }
         for (id in playlistIds) runCatching { reloadPlaylist(id) }

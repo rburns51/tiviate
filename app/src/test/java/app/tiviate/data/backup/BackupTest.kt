@@ -248,6 +248,42 @@ class BackupTest {
         assertEquals(setOf("A"), target.favorites().observeKeys(pid).first().toSet())
     }
 
+    /** A file that is wrong further on (a setting, a table that isn't a list) is refused before anything is replaced. */
+    @Test
+    fun aBackupWithABadPartLeavesEverythingAsItWas() = runBlocking {
+        val theirs = source.playlists().insert(PlaylistEntity(name = "Theirs", type = PlaylistType.M3U_URL, url = "http://x/theirs.m3u"))
+        source.favorites().toggle(theirs, "B", nowMs = 2)
+        val good = JSONObject(Backup(source, newSettings(), "0.2.3").toJson())
+        val pid = target.playlists().insert(PlaylistEntity(name = "Mine", type = PlaylistType.M3U_URL, url = "http://x/list.m3u"))
+        target.favorites().toggle(pid, "A", nowMs = 1)
+        val mine = newSettings().also { it.update { s -> s.copy(zoomPercent = 110) } }
+
+        val broken = listOf(
+            "a setting not in its typed form" to JSONObject(good.toString()).apply { getJSONObject("settings").put("zoom_percent", 5) },
+            "a setting of the wrong kind" to JSONObject(good.toString()).apply { getJSONObject("settings").put("zoom_percent", JSONObject().put("t", "i").put("v", "x")) },
+            "a table that isn't a list" to JSONObject(good.toString()).apply { getJSONObject("tables").put("favorite", "none") },
+        )
+        for ((what, json) in broken) {
+            var reloaded = false
+            assertTrue(what, runCatching { Backup(target, mine, "0.2.3").restore(json.toString()) { reloaded = true } }.isFailure)
+            assertEquals(what, listOf("Mine"), target.playlists().all().map { it.name })
+            assertEquals(what, setOf("A"), target.favorites().observeKeys(pid).first().toSet())
+            assertEquals(what, 110, mine.settings.first().zoomPercent)
+            assertTrue(what, !reloaded)
+        }
+        // A backup from an older version, without the parts added since, still restores.
+        val older = JSONObject(good.toString()).apply { remove("channels"); remove("autoSources"); getJSONObject("tables").apply { remove("watch_progress"); remove("vod_mark") } }
+        Backup(target, mine, "0.2.3").restore(older.toString()) {}
+        assertEquals(listOf("Theirs"), target.playlists().all().map { it.name })
+        assertEquals(setOf("B"), target.favorites().observeKeys(theirs).first().toSet())
+        // A part written as null is missing, as before: no favourites and default settings, not a refused backup.
+        val nulls = JSONObject(good.toString()).apply { put("settings", JSONObject.NULL); getJSONObject("tables").put("favorite", JSONObject.NULL) }
+        Backup(target, mine, "0.2.3").restore(nulls.toString()) {}
+        assertEquals(listOf("Theirs"), target.playlists().all().map { it.name })
+        assertEquals(emptySet<String>(), target.favorites().observeKeys(theirs).first().toSet())
+        assertEquals(100, mine.settings.first().zoomPercent)
+    }
+
     @Test
     fun aBackupFromANewerVersionWithExtraColumnsStillRestores() = runBlocking {
         val pid = source.playlists().insert(PlaylistEntity(name = "My IPTV", type = PlaylistType.M3U_URL, url = "http://x/list.m3u"))
