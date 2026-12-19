@@ -2,6 +2,11 @@ package app.tiviate.player
 
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -21,10 +26,16 @@ class LiveBufferTest {
     private val dir = Files.createTempDirectory("live").toFile()
     private val video = (0..2).map { File("src/androidTest/assets/fixture/hls/video/seg0$it.ts").readBytes() }
     private val routes = HashMap<String, () -> MockResponse>()
+    /** Every path asked for, in order. */
+    private val seen = CopyOnWriteArrayList<String>()
 
     init {
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest) = routes[request.requestUrl!!.encodedPath]?.invoke() ?: MockResponse().setResponseCode(404)
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.requestUrl!!.encodedPath
+                seen.add(path)
+                return routes[path]?.invoke() ?: MockResponse().setResponseCode(404)
+            }
         }
         server.start()
     }
@@ -105,5 +116,51 @@ class LiveBufferTest {
     fun aLinkThatDoesNotPlayGivesNoList() = runBlocking {
         val buffer = LiveBuffer(dir, OkHttpClient(), windowMs = 60_000)
         assertNull("the channel then plays as usual", buffer.start(server.url("/missing.ts").toString(), "Tiviate-test", emptyMap()))
+    }
+
+    /** A quick channel change: the first channel giving up late must not stop the next channel's buffer. */
+    @Test
+    fun aChannelThatGivesUpAfterAZapDoesNotStopTheNextOne() = runBlocking {
+        // Channel A trickles in far too slowly to ever have two segments; channel B streams as usual.
+        routes["/zap/a.ts"] = { MockResponse().setBody(Buffer().write(video[0])).throttleBody(1_024, 250, TimeUnit.MILLISECONDS) }
+        routes["/zap/b.ts"] = { MockResponse().setBody(Buffer().write(video.reduce(ByteArray::plus))).setHeader("Content-Type", "video/mp2t") }
+        val buffer = LiveBuffer(dir, OkHttpClient(), windowMs = 60_000, startTimeoutMs = 1_500)
+        val a = async(Dispatchers.IO) { buffer.start(server.url("/zap/a.ts").toString(), "Tiviate-test", emptyMap()) }
+        waitFor("channel A connected") { "/zap/a.ts" in seen }
+        val local = buffer.start(server.url("/zap/b.ts").toString(), "Tiviate-test", emptyMap())
+        assertNull("channel A never became ready", a.await())
+        assertTrue("channel B has its local list: $local", local != null && local.endsWith("live.m3u8"))
+        delay(500)
+        assertTrue("channel B is still being taken in after channel A gave up", buffer.alive)
+        assertTrue("channel B's segments are there", playlist().split("#EXTINF").size - 1 >= 2)
+        buffer.stop()
+    }
+
+    /** After a channel change the old HLS channel stops at once: nothing more fetched, nothing of it in the new list. */
+    @Test
+    fun afterAZapTheOldHlsChannelFetchesAndWritesNothingMore() = runBlocking {
+        val mark = "CHANNEL-A".toByteArray()
+        routes["/zapa/index.m3u8"] = {
+            MockResponse().setBody("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n" + (0..5).joinToString("") { "#EXTINF:2.000,\ns$it.ts\n" })
+        }
+        (0..5).forEach { n -> routes["/zapa/s$n.ts"] = { MockResponse().setBody(Buffer().write(mark + video[n % 3])).setBodyDelay(700, TimeUnit.MILLISECONDS) } }
+        routes["/zapb/b.ts"] = { MockResponse().setBody(Buffer().write(video.reduce(ByteArray::plus))).setHeader("Content-Type", "video/mp2t") }
+        fun channelASegments() = seen.count { it.startsWith("/zapa/s") }
+        val buffer = LiveBuffer(dir, OkHttpClient(), windowMs = 60_000)
+        val a = async(Dispatchers.IO) { buffer.start(server.url("/zapa/index.m3u8").toString(), "Tiviate-test", emptyMap()) }
+        waitFor("channel A's first segment asked for") { channelASegments() >= 1 }
+        val inFlight = channelASegments()
+        val local = buffer.start(server.url("/zapb/b.ts").toString(), "Tiviate-test", emptyMap())
+        assertTrue("channel B has its local list: $local", local != null)
+        // Longer than one of channel A's segments takes, so a late one would have landed by now.
+        delay(1_500)
+        assertEquals("no channel A segment asked for after the change", inFlight, channelASegments())
+        val fromA = dir.listFiles()!!.filter { it.isFile && it.readBytes().let { b -> b.size >= mark.size && b.copyOf(mark.size).contentEquals(mark) } }
+        assertEquals("no channel A segment in channel B's folder", emptyList<String>(), fromA.map { it.name })
+        val listed = Regex("^seg_\\S+$", RegexOption.MULTILINE).findAll(playlist()).map { it.value }.toList()
+        assertTrue("channel B's list has its own segments: $listed", listed.size >= 2 && listed.all { File(dir, it).exists() })
+        assertTrue("channel B is still being taken in", buffer.alive)
+        assertNull("channel A was left before it was ready", a.await())
+        buffer.stop()
     }
 }
