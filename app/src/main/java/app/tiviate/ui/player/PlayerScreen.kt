@@ -323,8 +323,12 @@ fun PlayerScreen() {
     }
 
     var archiveSkipAt by remember { mutableLongStateOf(0L) }
+    // The press (its down time) that skipped in the archive: held on past the programme's end, when the channel carries
+    // on live, its repeats must not open the guide; a fresh press does.
+    var archiveSkipPress by remember { mutableLongStateOf(-1L) }
     // A held Left/Right in the archive: a few steps a second whatever the remote's repeat rate, growing while held (GitHub #81).
     fun archiveSkip(native: AndroidKeyEvent, back: Boolean) {
+        archiveSkipPress = native.downTime
         if (native.repeatCount > 0 && native.eventTime - archiveSkipAt < 250) return
         archiveSkipAt = native.eventTime
         val step = archiveStepSec(native.eventTime - native.downTime, settings.archiveSkipSec) * 1_000L
@@ -391,6 +395,7 @@ fun PlayerScreen() {
                     right && settings.leftRightZap -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = true)
                     !down -> Unit
                     right && catchup != null && engine.seekInfo() != null -> archiveSkip(native, back = false)
+                    right && native.repeatCount > 0 && native.downTime == archiveSkipPress -> Unit
                     right && overlay == Overlay.Banner && vm.canPeek -> vm.peek(forward = true)
                     else -> openGuide()
                 }
