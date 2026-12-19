@@ -532,4 +532,45 @@ class PhoneLinkTest {
         assertTrue(body != link.code.value && body.matches(Regex("tiviate-[0-9a-f]+")))
         assertEquals(403, send("code" to body))
     }
+
+    /** Sedate: the phone's page opens on the kind of playlist the TV shows, and has a place for the guide address. */
+    @Test
+    fun thePhonePageOpensOnTheTvsKindAndTakesAGuideAddress() {
+        link.startType = "m3u"
+        assertTrue(link.start())
+        val page = http.newCall(Request.Builder().url(base() + "/?code=1234").build()).execute().use { it.body!!.string() }
+        assertTrue("M3U link is the one picked", page.contains("value=\"m3u\" checked") && !page.contains("value=\"xtream\" checked"))
+        assertTrue("its fields show, the others don't", page.contains("<div id=\"m3u\">") && page.contains("<div id=\"xtream\" class=\"hide\">"))
+        assertTrue("a guide address for a link and for a file", page.contains("name=\"epg\"") && page.contains("name=\"epg_file\""))
+    }
+
+    /** Sedate: picking another kind on the phone tells the TV, with the right code only, and nothing but a known kind. */
+    @Test
+    fun theKindPickedOnThePhoneReachesTheTv() {
+        val kinds = LinkedBlockingQueue<String>()
+        val following = PhoneLink(PhoneLink.Form.PLAYLIST, onType = { kinds.add(it) }) { received.add(it) }
+        try {
+            assertTrue(following.start())
+            fun pick(code: String, type: String): Int {
+                val body = FormBody.Builder().add("code", code).add("type", type).build()
+                return http.newCall(Request.Builder().url("http://127.0.0.1:${following.port}/type").post(body).build()).execute().use { it.code }
+            }
+            val right = following.code.value
+            assertEquals(403, pick(if (right == "0000") "1111" else "0000", "m3u"))
+            assertTrue("a wrong code changes nothing", kinds.isEmpty())
+            assertEquals(200, pick(right, "m3u"))
+            assertEquals("m3u", kinds.poll(5, TimeUnit.SECONDS))
+            assertEquals(200, pick(right, "<script>"))
+            assertTrue("an unknown kind is dropped", kinds.poll(300, TimeUnit.MILLISECONDS) == null)
+            assertTrue("and nothing was added as a playlist", received.isEmpty())
+        } finally { following.stop() }
+    }
+
+    /** A page nobody follows (API keys, or a caller that doesn't ask) has no /type at all. */
+    @Test
+    fun withoutAFollowerThereIsNoKindRequest() {
+        assertTrue(link.start())
+        val body = FormBody.Builder().add("code", link.code.value).add("type", "m3u").build()
+        assertEquals(404, http.newCall(Request.Builder().url(base() + "/type").post(body).build()).execute().use { it.code })
+    }
 }

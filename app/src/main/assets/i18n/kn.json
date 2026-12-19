@@ -1048,6 +1048,7 @@
 "Movies purple, series pink, sports orange, news blue, kids yellow, documentaries teal. Not every guide says the genre.": "ಚಲನಚಿತ್ರಗಳು ನೇರಳೆ, ಸರಣಿಗಳು ಗುಲಾಬಿ, ಕ್ರೀಡೆ ಕಿತ್ತಳೆ, ಸುದ್ದಿ ನೀಲಿ, ಮಕ್ಕಳ ಹಳದಿ, ಸಾಕ್ಷ್ಯಚಿತ್ರ ಟೀಲ್. ಎಲ್ಲಾ ಗೈಡ್‌ಗಳು ಪ್ರಕಾರ ತಿಳಿಸುವುದಿಲ್ಲ.",
 "Optional": "ಐಚ್ಛಿಕ",
 "TV guide address": "ಟಿವಿ ಗೈಡ್ ವಿಳಾಸ",
+"TV guide address/EPG (optional)": "ಟಿವಿ ಗೈಡ್ ವಿಳಾಸ/EPG",
 "User-Agent": "User-Agent",
 "Serial number": "ಸರಣಿ ಸಂಖ್ಯೆ",
 "Device ID": "ಸಾಧನ ID",

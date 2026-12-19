@@ -1048,6 +1048,7 @@
 "Movies purple, series pink, sports orange, news blue, kids yellow, documentaries teal. Not every guide says the genre.": "Фильмы — фиолетовый, сериалы — розовый, спорт — оранжевый, новости — синий, детское — жёлтый, документальное — бирюзовый. Не каждый гид указывает жанр.",
 "Optional": "Необязательно",
 "TV guide address": "Адрес телегида",
+"TV guide address/EPG (optional)": "Адрес телегида/EPG",
 "User-Agent": "User-Agent",
 "Serial number": "Серийный номер",
 "Device ID": "ID устройства",

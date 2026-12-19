@@ -1048,6 +1048,7 @@
 "Movies purple, series pink, sports orange, news blue, kids yellow, documentaries teal. Not every guide says the genre.": "الأفلام بنفسجي، المسلسلات وردي، الرياضة برتقالي، الأخبار أزرق، الأطفال أصفر، الوثائقيات أزرق مخضر. لا يذكر كل دليل النوع.",
 "Optional": "اختياري",
 "TV guide address": "عنوان دليل التلفزيون",
+"TV guide address/EPG (optional)": "عنوان دليل التلفزيون/EPG",
 "User-Agent": "User-Agent",
 "Serial number": "الرقم التسلسلي",
 "Device ID": "معرّف الجهاز",

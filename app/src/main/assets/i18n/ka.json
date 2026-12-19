@@ -1048,6 +1048,7 @@
 "Movies purple, series pink, sports orange, news blue, kids yellow, documentaries teal. Not every guide says the genre.": "ფილმები იასამნისფერი, სერიალები ვარდისფერი, სპორტი ნარინჯისფერი, ახალი ამბები ლურჯი, საბავშვო ყვითელი, დოკუმენტური ზურმუხტისფერი. ყველა გიდი არ უთითებს ჟანრს.",
 "Optional": "არასავალდებულო",
 "TV guide address": "ტელეგიდის მისამართი",
+"TV guide address/EPG (optional)": "ტელეგიდის მისამართი/EPG",
 "User-Agent": "User-Agent",
 "Serial number": "სერიული ნომერი",
 "Device ID": "მოწყობილობის ID",

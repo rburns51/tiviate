@@ -86,7 +86,10 @@ import kotlinx.coroutines.launch
 import app.tiviate.ui.t
 
 @Composable
-fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
+fun AddPlaylistScreen(initialType: PlaylistType, editId: Long? = null) {
+    // The kind of playlist can change while this screen shows: the phone's page picks another and the form follows.
+    var type by remember(initialType) { mutableStateOf(initialType) }
+    var typeFromPhone by remember { mutableStateOf(0) }
     val graph = LocalGraph.current
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
@@ -112,6 +115,8 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
     // Phones: the fields most people leave empty fold away under "Advanced" (open when editing one that uses them).
     var advancedOpen by remember { mutableStateOf(false) }
     val firstField = remember { FocusRequester() }
+    // The phone picked another kind: the focused field may be gone, so the new form's first field takes the focus.
+    LaunchedEffect(typeFromPhone) { if (typeFromPhone > 0) runCatching { firstField.requestFocus() } }
     val saveButton = remember { FocusRequester() }
     // Down from the last field always lands on "Add playlist" (never on Cancel).
     val toSave = Modifier.focusProperties { down = saveButton }
@@ -188,13 +193,17 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
             "m3u" -> {
                 val link = f["url"].orEmpty().trim()
                 if (!link.startsWith("http://") && !link.startsWith("https://")) { error = t("Enter an address starting with http:// or https://"); return }
-                repo.addM3uUrl(given.ifBlank { defaultName(link) }, link, null, null)
+                val guide = f["epg"].orEmpty().trim()
+                if (guide.isNotEmpty() && !guide.startsWith("http://") && !guide.startsWith("https://")) { error = t("Enter an address starting with http:// or https://"); return }
+                repo.addM3uUrl(given.ifBlank { defaultName(link) }, link, guide.ifEmpty { null }, null)
             }
             "file" -> {
                 val text = f["m3u"].orEmpty()
                 if (!text.contains("#EXTINF")) { error = t("That file isn't an M3U playlist."); return }
                 val file = File(context.filesDir, "playlists/phone-${System.currentTimeMillis()}.m3u").apply { parentFile?.mkdirs(); writeText(text) }
-                repo.addM3uFile(given.ifBlank { f["filename"]?.substringBeforeLast('.')?.ifBlank { null } ?: t("Local playlist") }, file.absolutePath, null)
+                val guide = f["epg_file"].orEmpty().trim()
+                if (guide.isNotEmpty() && !guide.startsWith("http://") && !guide.startsWith("https://")) { error = t("Enter an address starting with http:// or https://"); return }
+                repo.addM3uFile(given.ifBlank { f["filename"]?.substringBeforeLast('.')?.ifBlank { null } ?: t("Local playlist") }, file.absolutePath, guide.ifEmpty { null })
             }
             // Reddit (ImmediateArm7686): a Stalker portal from the phone, as Add playlist takes it here.
             "stalker" -> {
@@ -256,8 +265,8 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
                     TvTextField(t("Playlist address"), url, { url = it }, Modifier.focusRequester(firstField), tag = "field_url", hint = "http://…/playlist.m3u")
                     nameField(t("Name (optional)"))
                 }
-                AdvancedPanel(listOf(t("TV guide address"), t("User-Agent")), advancedOpen, { advancedOpen = !advancedOpen }) {
-                    TvTextField(t("TV guide address"), epgUrl, { epgUrl = it }, tag = "field_epg", hint = t("Detected from the playlist when empty"))
+                AdvancedPanel(listOf(t("TV guide address/EPG (optional)"), t("User-Agent")), advancedOpen, { advancedOpen = !advancedOpen }) {
+                    TvTextField(t("TV guide address/EPG (optional)"), epgUrl, { epgUrl = it }, tag = "field_epg", hint = t("Detected from the playlist when empty"))
                     TvTextField(t("User-Agent"), userAgent, { userAgent = it }, tag = "field_ua", keyboardType = KeyboardType.Text)
                 }
             }
@@ -291,8 +300,8 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
             PlaylistType.M3U_FILE -> {
                 FileTiles()
                 FormPanel { nameField(t("Name (optional)")) }
-                AdvancedPanel(listOf(t("TV guide address")), advancedOpen, { advancedOpen = !advancedOpen }) {
-                    TvTextField(t("TV guide address"), epgUrl, { epgUrl = it }, tag = "field_epg")
+                AdvancedPanel(listOf(t("TV guide address/EPG (optional)")), advancedOpen, { advancedOpen = !advancedOpen }) {
+                    TvTextField(t("TV guide address/EPG (optional)"), epgUrl, { epgUrl = it }, tag = "field_epg")
                 }
             }
         }
@@ -306,7 +315,7 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
                     }
                     FormPanel(t("Optional")) {
                         TvTextField(t("Name"), name, { name = it }, tag = "field_name", keyboardType = KeyboardType.Text)
-                        TvTextField(t("TV guide address"), epgUrl, { epgUrl = it }, tag = "field_epg", hint = t("Detected from the playlist when empty"))
+                        TvTextField(t("TV guide address/EPG (optional)"), epgUrl, { epgUrl = it }, tag = "field_epg", hint = t("Detected from the playlist when empty"))
                         TvTextField(t("User-Agent"), userAgent, { userAgent = it }, toSave, tag = "field_ua", keyboardType = KeyboardType.Text)
                     }
                 }
@@ -343,7 +352,7 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
                     FileTiles()
                     FormPanel(t("Optional")) {
                         TvTextField(t("Name"), name, { name = it }, tag = "field_name", keyboardType = KeyboardType.Text)
-                        TvTextField(t("TV guide address"), epgUrl, { epgUrl = it }, toSave, tag = "field_epg")
+                        TvTextField(t("TV guide address/EPG (optional)"), epgUrl, { epgUrl = it }, toSave, tag = "field_epg")
                     }
                 }
             }
@@ -394,7 +403,11 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
                     verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 12.dp else 18.dp),
                 ) {
                     header(false)
-                    if (phoneHelp) PhonePanel(PhoneLink.Form.PLAYLIST, ::fromPhone, Modifier.fillMaxWidth())
+                    if (phoneHelp) PhonePanel(
+                        PhoneLink.Form.PLAYLIST, ::fromPhone, Modifier.fillMaxWidth(),
+                        startType = phoneName(type),
+                        onType = { picked -> fromPhoneName(picked)?.takeIf { it != type }?.let { type = it; error = null; typeFromPhone++ } },
+                    )
                 }
                 // The fields scroll; Add playlist and Cancel stay in view below them.
                 Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = Tokens.SafeMargin)) {
@@ -490,6 +503,16 @@ private fun typeIcon(type: PlaylistType): ImageVector = when (type) {
     PlaylistType.STALKER -> Icons.Rounded.Router
     PlaylistType.M3U_FILE -> Icons.Rounded.Description
 }
+
+/** The kinds of playlist as the phone's page names them ([PhoneLink.TYPES]). */
+private fun phoneName(type: PlaylistType) = when (type) {
+    PlaylistType.XTREAM -> "xtream"
+    PlaylistType.M3U_URL -> "m3u"
+    PlaylistType.M3U_FILE -> "file"
+    PlaylistType.STALKER -> "stalker"
+}
+
+private fun fromPhoneName(name: String): PlaylistType? = PlaylistType.entries.firstOrNull { phoneName(it) == name }
 
 private fun title(type: PlaylistType) = when (type) {
     PlaylistType.M3U_URL -> t("M3U link")

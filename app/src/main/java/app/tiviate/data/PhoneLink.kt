@@ -25,6 +25,8 @@ import kotlin.concurrent.thread
 class PhoneLink(
     private val form: Form,
     private val onAsk: ((Map<String, String>) -> String)? = null,
+    /** PLAYLIST: the kind of playlist picked on the phone's page ([TYPES]), so the TV's form can follow it. */
+    private val onType: ((String) -> Unit)? = null,
     /** Milliseconds from a clock that never jumps (not the wall clock); tests pass their own. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val onReceive: (Map<String, String>) -> Unit,
@@ -35,6 +37,8 @@ class PhoneLink(
     private val random = SecureRandom()
     private val _code = MutableStateFlow(newCode())
     val code: StateFlow<String> = _code
+    /** PLAYLIST: the kind of playlist the TV's form shows ([TYPES]); the phone's page opens on the same one. */
+    @Volatile var startType = "xtream"
     @Volatile var port = 0
         private set
     @Volatile private var server: ServerSocket? = null
@@ -199,7 +203,7 @@ class PhoneLink(
         when {
             method == "GET" && path == "/alive" -> respond(out, 200, "text/plain; charset=utf-8", name)
             method == "GET" && path == "/" -> respond(out, 200, "text/html; charset=utf-8", if (form == Form.ORGANISE) organiserPage() else page())
-            method == "POST" && (path == "/send" || (path == "/api" && onAsk != null)) -> {
+            method == "POST" && (path == "/send" || (path == "/api" && onAsk != null) || (path == "/type" && onType != null)) -> {
                 // Locked: every code is refused anyway, so answer before reading (up to 40 MB of) a body to compare one.
                 lockLeft().takeIf { it > 0 }?.let { return tooMany(socket, input, out, it, length) }
                 if (length !in 0..MAX_BODY) return respond(out, 413, JSON, """{"ok":false}""")
@@ -219,6 +223,11 @@ class PhoneLink(
         if (path == "/api") {
             val answer = runCatching { onAsk!!.invoke(fields - "code") }.getOrElse { """{"error":"failed"}""" }
             return respond(out, 200, JSON, answer)
+        }
+        if (path == "/type") {
+            // Only the kind of playlist, and only one this page offers: nothing else is taken from this request.
+            fields["type"]?.takeIf { it in TYPES }?.let { onType!!.invoke(it) }
+            return respond(out, 200, JSON, """{"ok":true}""")
         }
         onReceive(fields - "code")
         respond(out, 200, JSON, """{"ok":true}""")
@@ -332,18 +341,22 @@ class PhoneLink(
         fun js(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("<", "\\u003c").replace(">", "\\u003e") + "\""
         fun field(label: String, name: String, type: String = "text", hint: String = "") =
             """<label for="$name">${h(label)}</label><input id="$name" name="$name" type="$type" placeholder="${h(hint)}" autocomplete="off" autocapitalize="off" spellcheck="false">"""
+        // The page opens on the kind of playlist the TV shows.
+        val start = startType.takeIf { it in TYPES } ?: "xtream"
+        fun on(type: String) = if (type == start) " checked" else ""
+        fun hide(type: String) = if (type == start) "" else """ class="hide""""
         val fields = when (form) {
             Form.PLAYLIST -> """
                 <div class="tabs" role="radiogroup">
-                  <label><input type="radio" name="type" value="xtream" checked><span>${h(t("Xtream Codes"))}</span></label>
-                  <label><input type="radio" name="type" value="m3u"><span>${h(t("M3U link"))}</span></label>
-                  <label><input type="radio" name="type" value="file"><span>${h(t("M3U file"))}</span></label>
-                  <label><input type="radio" name="type" value="stalker"><span>${h(t("Stalker portal"))}</span></label>
+                  <label><input type="radio" name="type" value="xtream"${on("xtream")}><span>${h(t("Xtream Codes"))}</span></label>
+                  <label><input type="radio" name="type" value="m3u"${on("m3u")}><span>${h(t("M3U link"))}</span></label>
+                  <label><input type="radio" name="type" value="file"${on("file")}><span>${h(t("M3U file"))}</span></label>
+                  <label><input type="radio" name="type" value="stalker"${on("stalker")}><span>${h(t("Stalker portal"))}</span></label>
                 </div>
-                <div id="xtream">${field(t("Server"), "server", "url", "http://provider.example:8080")}${field(t("Username"), "username")}${field(t("Password"), "password", "password")}</div>
-                <div id="m3u" class="hide">${field(t("Playlist address"), "url", "url", "http://…/playlist.m3u")}</div>
-                <div id="file" class="hide"><label for="m3ufile">${h(t("M3U file"))}</label><input id="m3ufile" type="file" accept=".m3u,.m3u8,.txt"></div>
-                <div id="stalker" class="hide">${field(t("Portal address"), "portal", "url", "http://portal.example/c/")}${field(t("MAC address"), "mac", "text", "00:1A:79:12:34:56")}${field(t("Serial number (optional)"), "sn")}${field(t("Device ID (optional)"), "device_id")}</div>
+                <div id="xtream"${hide("xtream")}>${field(t("Server"), "server", "url", "http://provider.example:8080")}${field(t("Username"), "username")}${field(t("Password"), "password", "password")}</div>
+                <div id="m3u"${hide("m3u")}>${field(t("Playlist address"), "url", "url", "http://…/playlist.m3u")}${field(t("TV guide address/EPG (optional)"), "epg", "url", t("Detected from the playlist when empty"))}</div>
+                <div id="file"${hide("file")}><label for="m3ufile">${h(t("M3U file"))}</label><input id="m3ufile" type="file" accept=".m3u,.m3u8,.txt">${field(t("TV guide address/EPG (optional)"), "epg_file", "url", "http://…/guide.xml.gz")}</div>
+                <div id="stalker"${hide("stalker")}>${field(t("Portal address"), "portal", "url", "http://portal.example/c/")}${field(t("MAC address"), "mac", "text", "00:1A:79:12:34:56")}${field(t("Serial number (optional)"), "sn")}${field(t("Device ID (optional)"), "device_id")}</div>
                 ${field(t("Name (optional)"), "name")}
             """
             Form.KEYS -> field("TMDB", "tmdb") + field("OMDb", "omdb") + field("OpenSubtitles", "opensubtitles")
@@ -371,6 +384,8 @@ const q = new URLSearchParams(location.search); if (q.get('code')) $('code').val
 $('code').setAttribute('inputmode', 'numeric'); $('code').setAttribute('maxlength', '4');
 document.querySelectorAll('input[name=type]').forEach(r => r.addEventListener('change', () => {
   for (const id of ['xtream', 'm3u', 'file', 'stalker']) $(id).classList.toggle('hide', id !== r.value);
+  // The TV's form follows the kind picked here; only with the whole code, so a half-typed one is never counted as wrong.
+  if ($('code').value.trim().length === 4) fetch('/type', { method: 'POST', body: new URLSearchParams({ code: $('code').value.trim(), type: r.value }) }).catch(() => {});
 }));
 $('f').addEventListener('submit', async e => {
   e.preventDefault();
@@ -484,6 +499,8 @@ if (code) open();
     }
 
     companion object {
+        /** The kinds of playlist the phone's page offers, as it names them. */
+        val TYPES = setOf("xtream", "m3u", "file", "stalker")
         private const val JSON = "application/json"
         /** The name of each request's thread (tests find them by it). */
         internal const val CLIENT_THREAD = "phone-link-client"
