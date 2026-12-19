@@ -57,6 +57,18 @@ object XtreamJson {
         return XtreamAccount(status, exp, max, active, auth, formats)
     }
 
+    /**
+     * Whether the answer is exactly an empty JSON list (`[]`, spaces and a byte-order mark allowed), read without using it up.
+     * Tells a provider that really has none apart from an error page, an error object or an empty body, which all read as no items.
+     */
+    fun isEmptyList(src: BufferedSource): Boolean {
+        val head = src.peek()
+        head.request(EMPTY_LIST_PEEK)
+        return head.buffer.readUtf8(minOf(head.buffer.size, EMPTY_LIST_PEEK)).filterNot { it.isWhitespace() }.removePrefix("\uFEFF") == "[]"
+    }
+
+    private const val EMPTY_LIST_PEEK = 256L
+
     fun categories(src: BufferedSource): List<XtreamCategory> {
         val r = xtreamReader(src)
         val out = ArrayList<XtreamCategory>()
