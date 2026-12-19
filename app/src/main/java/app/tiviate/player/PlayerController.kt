@@ -322,6 +322,8 @@ class PlayerController(
                 urls.joinToString { app.tiviate.data.Logs.archiveForm(it) },
         )
         _current.value?.takeIf { it.stableKey != channel.stableKey }?.let { _previous.value = it }
+        // The live channel's watch time and programme history stop here: they counted on while the archive played.
+        historyJob?.cancel()
         _current.value = channel
         _catchup.value = CatchupPlay(title, startMs, stopMs)
         // The bar measures the programme the guide announced, not the window the provider served.
