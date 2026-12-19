@@ -79,7 +79,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.focus.onFocusChanged
@@ -1124,11 +1123,17 @@ private fun PlaylistsSection() {
                 // On a TV the panel opened below the screen, and Down had nothing to move to (Reddit, Tokyotree, 5 Dec 2026):
                 // it scrolls into view, again as it grows (the code shows once its server is up).
                 val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-                var panelHeight by remember { mutableIntStateOf(0) }
-                LaunchedEffect(panelHeight) { if (panelHeight > 0) inView.bringIntoView() }
+                // Only its top part, at most half the screen (the code and QR code are there): asked for the whole panel once
+                // it was taller than the list's visible area (with the help line, on a 1080p TV), the scrolling never
+                // finished and the list kept moving a few pixels up and down for as long as the panel was open.
+                val half = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx() } / 2
+                var panelSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+                LaunchedEffect(panelSize) {
+                    if (panelSize.height > 0) inView.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, panelSize.width.toFloat(), minOf(panelSize.height.toFloat(), half)))
+                }
                 app.tiviate.ui.components.PhonePanel(
                     app.tiviate.data.PhoneLink.Form.ORGANISE, onReceive = {},
-                    Modifier.fillMaxWidth().bringIntoViewRequester(inView).onSizeChanged { panelHeight = it.height },
+                    Modifier.fillMaxWidth().bringIntoViewRequester(inView).onSizeChanged { panelSize = it },
                     onAsk = organiser::answer,
                 )
             }

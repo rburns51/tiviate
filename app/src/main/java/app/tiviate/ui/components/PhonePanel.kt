@@ -15,7 +15,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -44,9 +43,7 @@ import app.tiviate.ui.t
 import app.tiviate.ui.tf
 import app.tiviate.ui.theme.Tokens
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * "Easier with your phone": the address, a QR code that opens it with the code filled in, and the code. What the
@@ -79,13 +76,9 @@ fun PhonePanel(
     // Looked up again every few seconds while the panel shows: the TV may join the Wi-Fi, or change network, after
     // it opened. The first address goes into the QR code; any others (Wi-Fi and Ethernet together) are listed.
     val context = LocalContext.current.applicationContext
+    // Only a changed answer reaches the panel, and the waiting happens off Compose's clock (see PhoneAddress.updates).
     val first = remember { PhoneAddress.find(context) }
-    val reach by produceState(first) {
-        while (true) {
-            delay(ADDRESS_CHECK_MS)
-            value = withContext(Dispatchers.IO) { PhoneAddress.find(context) }
-        }
-    }
+    val reach by remember { PhoneAddress.updates(ADDRESS_CHECK_MS) { PhoneAddress.find(context) } }.collectAsState(first)
     val addresses = if (running) reach.hosts.map { "http://$it:${link.port}" } else emptyList()
     val address = addresses.firstOrNull()
     // A rounded panel as in Settings: a phone badge and title, the steps, the code beside the QR in a pill.

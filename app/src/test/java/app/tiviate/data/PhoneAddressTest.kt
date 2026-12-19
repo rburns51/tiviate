@@ -2,8 +2,20 @@ package app.tiviate.data
 
 import app.tiviate.data.PhoneAddress.Candidate
 import app.tiviate.data.PhoneAddress.Kind
+import app.tiviate.data.PhoneAddress.Reach
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Reddit (18 Dec 2026): "adding a playlist by phone/qr code isnt working. Url just doesn't open". */
 class PhoneAddressTest {
@@ -90,5 +102,32 @@ class PhoneAddressTest {
     fun anAddressIsShownOnceAndTheListStaysShort() {
         assertEquals(listOf("192.168.1.5"), pick(Candidate("wlan0", "192.168.1.5", Kind.LAN, active = true), Candidate("wlan0", "192.168.1.5")))
         assertEquals(3, PhoneAddress.pick((1..9).map { Candidate("eth$it", "192.168.$it.2", Kind.LAN) }).size)
+    }
+    /** The panel looks the address up every few seconds; the same answer again must not reach it (nothing to redraw). */
+    @Test
+    fun theSameAnswerAgainIsNotPassedOn() = runBlocking {
+        val home = Reach(listOf("192.168.1.5"))
+        val moved = Reach(listOf("192.168.1.9"))
+        val answers = listOf(home, home, home, moved, moved)
+        val asked = AtomicInteger()
+        val seen = PhoneAddress.updates(everyMs = 1) { answers[minOf(asked.getAndIncrement(), answers.lastIndex)] }.take(2).toList()
+        assertEquals(listOf(home, moved), seen)
+        assertEquals("asked until the answer changed", 4, asked.get())
+    }
+
+    /**
+     * Its waiting is real time, not the clock of whoever collects it. On Compose's clock a UI test ran it ahead while
+     * waiting for the screen to settle, so the panel asked about 12 times a second and never settled
+     * (SettingsTest.organiseFromYourPhoneAnswersWithTheCode timed out on the emulator).
+     */
+    @Test
+    fun aClockThatRunsAheadDoesNotMakeItAskAgain() = runTest {
+        val asked = AtomicInteger()
+        val job = launch { PhoneAddress.updates(everyMs = 3_000) { asked.incrementAndGet(); Reach() }.collect {} }
+        withContext(Dispatchers.Default) { withTimeout(5_000) { while (asked.get() < 1) delay(5) } }
+        advanceTimeBy(10 * 60_000L) // ten minutes on the test's clock
+        withContext(Dispatchers.Default) { delay(300) } // and a moment of real time for any extra lookup to happen
+        assertEquals(1, asked.get())
+        job.cancel()
     }
 }
