@@ -22,6 +22,7 @@ import app.tiviate.data.db.ChannelEntity
 import app.tiviate.ui.t
 import app.tiviate.ui.tf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
@@ -85,10 +86,12 @@ object Reminders {
     suspend fun reschedule(context: Context, settings: AppSettings) {
         val work = WorkManager.getInstance(context)
         val now = System.currentTimeMillis()
-        val stored = all(settings).filter { it.startMs > now }
         val aheadMs = settings.reminderLeadMinutes.coerceAtLeast(1) * 60_000L
-        stored.forEach { schedule(work, it, aheadMs) }
-        val keep = stored.mapTo(HashSet()) { KEY_TAG + it.key }
+        // One already due may have shown here before the sync brought it back: it doesn't show again.
+        all(settings).filter { it.startMs - aheadMs > now }.forEach { schedule(work, it, aheadMs) }
+        // What to cancel comes from the settings as they are now: a reminder set meanwhile keeps its work.
+        val store = (context.applicationContext as TiviateApp).graph.settings
+        val keep = keys(store.settings.first()).mapTo(HashSet()) { KEY_TAG + it }
         val scheduled = withContext(Dispatchers.IO) { work.getWorkInfosByTag(ReminderWorker.TAG).get() }
         // Work scheduled before reminders carried their key as a tag is left alone: fire() skips it when it is gone.
         scheduled.filter { info -> !info.state.isFinished && info.tags.any { it.startsWith(KEY_TAG) && it !in keep } }

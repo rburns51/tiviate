@@ -104,6 +104,36 @@ class RemindersScheduleTest {
         assertTrue(Reminders.keys(app.graph.settings.settings.first()).isEmpty())
     }
 
+    @Test
+    fun aReminderSetDuringASyncKeepsItsWork() = runBlocking {
+        val channel = ChannelEntity(
+            playlistId = future.playlistId, stableKey = future.stableKey, number = 1, name = future.channelName, groupName = "News", logoUrl = null,
+            streamUrl = "http://h/news.ts", tvgId = null, tvgName = null, userAgent = null, referrer = null, epgRef = null,
+            logoFallback = null, catchupDays = null, sortIndex = 0, syncStamp = 1, originalName = future.channelName,
+        )
+        // The sync read the settings, then the viewer pressed Remind me before it rescheduled.
+        val seenBySync = app.graph.settings.settings.first()
+        assertTrue(Reminders.toggle(app, app.graph.settings, channel, future.title, future.startMs))
+        Reminders.reschedule(app, seenBySync)
+
+        assertTrue(future.key in Reminders.keys(app.graph.settings.settings.first()))
+        assertTrue("the new reminder is still scheduled", pending(future.key))
+    }
+
+    @Test
+    fun aReminderThatAlreadyShowedDoesNotShowAgainAfterASync() = runBlocking {
+        // Inside its lead time: it already showed here, but the other device's setup still lists it.
+        val soon = Reminder(System.currentTimeMillis() + 30_000L, 1, "news", "Evening news", "News 24")
+        app.graph.settings.update { it.copy(reminders = setOf(Reminders.encode(soon))) }
+        worker(soon).doWork()
+        app.graph.reminderDue.value = null
+
+        app.graph.deviceSync.side.apply(setupWith(soon))
+
+        assertTrue("not scheduled again", work(soon.key).isEmpty())
+        assertNull(app.graph.reminderDue.value)
+    }
+
     private fun worker(r: Reminder) =
         TestListenableWorkerBuilder<ReminderWorker>(app).setInputData(workDataOf(ReminderWorker.KEY to Reminders.encode(r))).build()
 }
