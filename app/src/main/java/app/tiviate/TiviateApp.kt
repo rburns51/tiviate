@@ -22,6 +22,7 @@ class TiviateApp : Application(), SingletonImageLoader.Factory {
         app.tiviate.data.Logs.keepCrashes(this)
         app.tiviate.data.EventLog.init(this)
         graph = AppGraph(this)
+        app.tiviate.data.update.AutoUpdater.init(this) // Sedate: quiet updates (Settings → About → Install updates automatically)
         // Owner (0.7.7): useful features on by default, also for earlier installs, once.
         graph.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { graph.settings.turnOnNewDefaults() }
         // Profiles off (also after a damaged settings file started fresh): no kids profile's groups limit the channels.
