@@ -430,6 +430,8 @@ data class AppSettings(
     /** UI language tag, null = the TV's language. */
     val language: String? = null,
     val stereoUpmix: Boolean = false,
+    /** Sedate TV: the minutes across the TV guide (90, 120, 180 or 240; two hours as before). */
+    val tvGuideMinutes: Int = 120,
 ) {
     fun displayModeFor(channelKey: String?): DisplayMode = channelKey?.let { channelDisplayModes[it] } ?: displayMode
 }
@@ -679,6 +681,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p[GUIDE_OFFSETS] = next.guideOffsets
             p[ANIMATIONS] = next.animations
             p.setOrRemove(LANGUAGE, next.language)
+            p[TV_GUIDE_MINUTES] = next.tvGuideMinutes
         }
     }
 
@@ -871,6 +874,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         guideOffsets = p[GUIDE_OFFSETS] ?: emptySet(),
         animations = p[ANIMATIONS] ?: true,
         language = p[LANGUAGE],
+        tvGuideMinutes = p[TV_GUIDE_MINUTES] ?: 120,
     )
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
@@ -1073,6 +1077,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val GUIDE_OFFSETS = stringSetPreferencesKey("guide_channel_offsets")
         private val ANIMATIONS = booleanPreferencesKey("animations")
         private val LANGUAGE = stringPreferencesKey("language")
+        private val TV_GUIDE_MINUTES = intPreferencesKey("tv_guide_minutes")
 
         fun create(context: Context): SettingsStore = forFile(context.preferencesDataStoreFile("settings"))
 

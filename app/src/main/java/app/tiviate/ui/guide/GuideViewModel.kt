@@ -164,6 +164,20 @@ class GuideViewModel(private val graph: AppGraph) : ViewModel() {
     fun playCatchup(channel: ChannelEntity, block: FocusBlock): Boolean =
         graph.player.playCatchup(channel, playlistOf(channel), block.programme?.title, block.startMs, block.stopMs)
 
+    /**
+     * Sedate TV (day jump): the earliest start and latest end of the listings stored for [refs] (the rows around the
+     * focus), or null when they have none. Read here so the data layer stays as upstream has it.
+     */
+    suspend fun guideRange(refs: List<String>): Pair<Long, Long>? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val args = refs.distinct().take(100)
+        if (args.isEmpty()) return@withContext null
+        runCatching {
+            graph.db.query(androidx.sqlite.db.SimpleSQLiteQuery("SELECT MIN(startMs), MAX(stopMs) FROM programme WHERE epgRef IN (${args.joinToString { "?" }})", args.toTypedArray())).use { c ->
+                if (c.moveToFirst() && !c.isNull(0) && !c.isNull(1)) c.getLong(0) to c.getLong(1) else null
+            }
+        }.getOrNull()
+    }
+
     /** Shows another playlist: its first (or last watched) channel starts in the preview. */
     fun switchPlaylist(id: Long) {
         // At once, before anything can save the old playlist's group for the new one.

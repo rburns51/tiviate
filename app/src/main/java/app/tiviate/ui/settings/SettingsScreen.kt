@@ -2014,6 +2014,10 @@ private fun AppearanceSection() {
         ValueRow(t("Highlight in the TV guide"), settings.guideHighlight.label, "setting_guide_highlight") {
             update { it.copy(guideHighlight = GuideHighlight.entries.after(it.guideHighlight)) }
         }
+        // Sedate TV: how many hours the TV guide shows across the screen; fewer make the programmes wider.
+        ValueRow(t("Time across the TV guide"), tf("%s hours", app.tiviate.ui.guide.spanHours((app.tiviate.ui.guide.tvGuideWindowMs(settings.tvGuideMinutes) / 60_000L).toInt())), "setting_tv_guide_span") {
+            update { it.copy(tvGuideMinutes = app.tiviate.ui.guide.nextTvGuideSpan(it.tvGuideMinutes)) }
+        }
         Heading(t("Screens"))
         ToggleRow(t("Channel list with a small video window"), settings.listPreview, { update { it.copy(listPreview = !it.listPreview) } }, tag = "setting_list_preview")
         ToggleRow(t("Stay on the channel list after switching"), settings.stayOnList, { update { it.copy(stayOnList = !it.stayOnList) } }, tag = "setting_stay_on_list")

@@ -299,6 +299,7 @@ private val SETTING_ICONS: Map<String, ImageVector> = mapOf(
     "setting_two_line_titles" to Icons.Rounded.TextFields,
     "setting_genre_colours" to Icons.Rounded.Palette,
     "setting_guide_highlight" to Icons.Rounded.Highlight,
+    "setting_tv_guide_span" to Icons.Rounded.Schedule, // Sedate TV
     "setting_list_preview" to Icons.Rounded.SmartDisplay,
     "setting_stay_on_list" to Icons.AutoMirrored.Rounded.ViewList,
     "setting_autoplay" to Icons.Rounded.PlayArrow,
