@@ -1,5 +1,8 @@
 package app.tiviate
 
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -92,6 +95,10 @@ class LastChannelTest {
         rule.waitForIdle()
         Remote.ok() // the list opens on Global favorites, on the first playlist's copy
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("channel_panel") }
+        // The list puts the focus on the playing row a moment after it opens; Down before that would be lost.
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(isFocused() and hasAnyAncestor(hasTestTag("channel_panel")), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
         rule.waitForIdle()
         Remote.down() // the second playlist's copy
         Remote.ok()
