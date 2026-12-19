@@ -25,6 +25,11 @@ object M3uParser {
         var skipped = 0
         var firstLine = true
         var header = emptyMap<String, String>()
+        // A document that opens with text (an "account expired" or log-in page, HTML, JSON) is not a list of links:
+        // a link alone on one of its lines ("Renew here:" then the address) must not become the only channel,
+        // which would replace every channel of the playlist. #EXTINF entries still count (a server warning
+        // printed above a real playlist).
+        var startsWithText: Boolean? = null
 
         while (true) {
             var line = source.readUtf8Line() ?: break
@@ -34,6 +39,7 @@ object M3uParser {
             }
             line = line.trim()
             if (line.isEmpty()) continue
+            if (startsWithText == null) startsWithText = !line.startsWith("#") && !BARE_URL.matches(line)
 
             when {
                 line.startsWith("#EXTM3U") -> parseHeader(line.removePrefix("#EXTM3U")).let { header = it.attrs; onHeader(it) }
@@ -57,7 +63,7 @@ object M3uParser {
                 line.startsWith("#") -> Unit // Other directives are not used.
                 // A line without #EXTINF counts only if it is a link: an HTML error page or other text served
                 // instead of the playlist must not turn into "channels".
-                pending == null && !BARE_URL.matches(line) -> skipped++
+                pending == null && (startsWithText == true || !BARE_URL.matches(line)) -> skipped++
                 else -> {
                     onEntry((pending ?: Pending.forBareUrl(line).also { it.kodi.putAll(kodiBefore); it.headers.putAll(httpBefore) }).toEntry(line, header))
                     kodiBefore.clear()

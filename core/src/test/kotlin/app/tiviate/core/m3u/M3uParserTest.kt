@@ -214,6 +214,23 @@ class M3uParserTest {
         assertEquals("stream.ts", entries.single().name)
     }
 
+    /** An "account expired" page with the renew link alone on a line is not a one-channel playlist. */
+    @Test
+    fun aPageThatOpensWithTextHasNoChannelsEvenWithALinkOnALine() {
+        val (_, entries, stats) = parse("Your subscription has expired.\nRenew it here:\nhttps://provider.example/renew\n")
+        assertEquals(0, entries.size)
+        assertEquals(3, stats.skipped)
+        assertEquals(0, parse("<!DOCTYPE html>\n<p>Log in</p>\nhttps://provider.example/login\n").second.size)
+    }
+
+    @Test
+    fun aListOfLinksAndAPlaylistBelowAWarningStillLoad() {
+        assertEquals(2, parse("http://h/1.ts\nhttp://h/2.ts\n").second.size)
+        assertEquals(2, parse("\uFEFFhttp://h/1.ts\nnot a link\nhttp://h/2.ts\n").second.size)
+        val (_, entries, _) = parse("Warning: something in /var/www/panel.php on line 12\n#EXTM3U\n#EXTINF:-1 group-title=\"New\",One\nhttp://h/1.ts\n")
+        assertEquals(listOf("New"), entries.map { it.groupTitle })
+    }
+
     @Test
     fun trailingEntryWithoutUrlIsSkipped() {
         val (_, entries, stats) = parse("#EXTM3U\n#EXTINF:-1,A\nhttp://h/a\n#EXTINF:-1,Dangling\n")
