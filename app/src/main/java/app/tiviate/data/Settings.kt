@@ -430,6 +430,15 @@ data class AppSettings(
     /** UI language tag, null = the TV's language. */
     val language: String? = null,
     val stereoUpmix: Boolean = false,
+    // Sedate TV: recordings in the viewer's own Google Drive (Settings → Recording). On this device only ("sync_" keys):
+    // never in a backup or a synced setup.
+    /** Upload finished recordings to Google Drive. Signing in turns it on. */
+    val recDrive: Boolean = false,
+    /** The Google sign-in for recordings (scope drive.file), and the OAuth client it was given to. */
+    val recDriveRefresh: String? = null,
+    val recDriveClient: String? = null,
+    /** Keep the device's own file after the upload is confirmed (off: the box keeps only what is still uploading). */
+    val recDriveKeepLocal: Boolean = false,
 ) {
     fun displayModeFor(channelKey: String?): DisplayMode = channelKey?.let { channelDisplayModes[it] } ?: displayMode
 }
@@ -679,6 +688,10 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p[GUIDE_OFFSETS] = next.guideOffsets
             p[ANIMATIONS] = next.animations
             p.setOrRemove(LANGUAGE, next.language)
+            p[SYNC_REC_DRIVE] = next.recDrive
+            p.setOrRemove(SYNC_REC_DRIVE_REFRESH, next.recDriveRefresh)
+            p.setOrRemove(SYNC_REC_DRIVE_CLIENT, next.recDriveClient)
+            p[SYNC_REC_DRIVE_KEEP_LOCAL] = next.recDriveKeepLocal
         }
     }
 
@@ -871,6 +884,10 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         guideOffsets = p[GUIDE_OFFSETS] ?: emptySet(),
         animations = p[ANIMATIONS] ?: true,
         language = p[LANGUAGE],
+        recDrive = p[SYNC_REC_DRIVE] ?: false,
+        recDriveRefresh = p[SYNC_REC_DRIVE_REFRESH],
+        recDriveClient = p[SYNC_REC_DRIVE_CLIENT],
+        recDriveKeepLocal = p[SYNC_REC_DRIVE_KEEP_LOCAL] ?: false,
     )
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
@@ -1073,6 +1090,11 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val GUIDE_OFFSETS = stringSetPreferencesKey("guide_channel_offsets")
         private val ANIMATIONS = booleanPreferencesKey("animations")
         private val LANGUAGE = stringPreferencesKey("language")
+        // Google Drive recordings: "sync_" keys stay on this device (never in a backup or a synced setup).
+        private val SYNC_REC_DRIVE = booleanPreferencesKey("sync_rec_drive")
+        private val SYNC_REC_DRIVE_REFRESH = stringPreferencesKey("sync_rec_drive_refresh")
+        private val SYNC_REC_DRIVE_CLIENT = stringPreferencesKey("sync_rec_drive_client")
+        private val SYNC_REC_DRIVE_KEEP_LOCAL = booleanPreferencesKey("sync_rec_drive_keep_local")
 
         fun create(context: Context): SettingsStore = forFile(context.preferencesDataStoreFile("settings"))
 

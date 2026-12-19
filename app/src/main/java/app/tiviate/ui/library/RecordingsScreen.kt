@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -56,11 +57,15 @@ fun RecordingsScreen() {
 
     fun play(r: RecordingEntity) {
         val path = r.path ?: return
-        nav.push(Screen.VodPlayer(VodPlay(r.playlistId, "recording:${r.id}", "${r.title} · ${r.channelName}", null, File(path).toURI().toString())))
+        nav.push(Screen.VodPlayer(VodPlay(r.playlistId, "recording:${r.id}", "${r.title} · ${r.channelName}", null, recordingUrl(path))))
     }
+    // Sedate TV: why a Delete of a recording in Google Drive could not go ahead.
+    var driveNote by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().padding(Tokens.SafeMargin).testTag("recordings_screen"), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap * 1.5f else 14.dp)) {
         Text(t("Recordings"), style = TextStyle(color = Tokens.Text, fontSize = if (Tokens.minimal) 22.sp else Tokens.TitleSize, fontWeight = if (Tokens.minimal) FontWeight.Bold else FontWeight.SemiBold))
+        if (recordings.isNotEmpty()) DriveRecordingsButton()
+        driveNote?.let { Text(it, Modifier.testTag("recordings_drive_note"), style = TextStyle(color = Tokens.Danger, fontSize = Tokens.CaptionSize)) }
         if (recordings.isEmpty()) {
             // Minimalist: the message block sits in the middle of the screen.
             val min = Tokens.minimal
@@ -76,6 +81,7 @@ fun RecordingsScreen() {
                 )
                 // Minimalist: 12 dp between the message and the button (the column's own gap is 6 dp).
                 ActionButton(t("Back"), { nav.back() }, (if (min) Modifier.padding(top = 12.dp - Tokens.Gap) else Modifier).focusRequester(first))
+                DriveRecordingsButton()
             }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp), contentPadding = ListFocusRoom) {
@@ -86,7 +92,8 @@ fun RecordingsScreen() {
                         android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(r.startMs))
                     val size = if (r.bytes > 0) "  ·  " + android.text.format.Formatter.formatShortFileSize(context, r.bytes) else ""
                     Text("${r.channelName}  ·  $time${if (r.url == null) "  ·  " + clock(r.stopMs - r.startMs) else ""}$size", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
-                    Text(statusLabel(r), style = TextStyle(color = if (r.status == RecordingStatus.FAILED) Tokens.Danger else Tokens.Cyan, fontSize = Tokens.CaptionSize))
+                    Text(recordingWaiting(r, statusLabel(r)), style = TextStyle(color = if (r.status == RecordingStatus.FAILED) Tokens.Danger else Tokens.Cyan, fontSize = Tokens.CaptionSize))
+                    DriveUploadLine(r, i)
                     // Minimalist: the status line keeps Tokens.Gap * 2 from the buttons (the column's own gap is 3 dp).
                     Row(if (Tokens.minimal) Modifier.padding(top = Tokens.Gap * 2 - 3.dp) else Modifier, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         val firstModifier = if (i == 0) Modifier.focusRequester(first) else Modifier
@@ -95,8 +102,9 @@ fun RecordingsScreen() {
                             RecordingStatus.RECORDING -> ActionButton(if (r.url != null) t("Stop download") else t("Stop recording"), { graph.appScope.launch { Recordings.stop(context, r.id) } }, firstModifier, tag = "recording_stop_$i")
                             RecordingStatus.SCHEDULED -> ActionButton(t("Cancel"), { graph.appScope.launch { Recordings.stop(context, r.id) } }, firstModifier, tag = "recording_cancel_$i")
                         }
+                        DriveUploadButton(r, i)
                         if (r.status != RecordingStatus.RECORDING) {
-                            ActionButton(t("Delete"), { graph.appScope.launch { Recordings.delete(context, r.id) } }, if (r.status == RecordingStatus.DONE || r.status == RecordingStatus.SCHEDULED) Modifier else firstModifier, tag = "recording_delete_$i", danger = true)
+                            ActionButton(t("Delete"), { graph.appScope.launch { driveNote = app.tiviate.data.record.DriveRecordings.deleteRecording(context, r.id)?.let { app.tiviate.data.record.DriveRecordings.text(it) } } }, if (r.status == RecordingStatus.DONE || r.status == RecordingStatus.SCHEDULED) Modifier else firstModifier, tag = "recording_delete_$i", danger = true)
                         }
                     }
                 }

@@ -50,22 +50,32 @@ class WebDavStore(private val http: OkHttpClient, folder: String, private val us
 }
 
 /** A device code the viewer enters at [url] (on a phone or computer) to let the app into their Drive. */
-data class DriveCode(val deviceCode: String, val userCode: String, val url: String, val intervalSec: Int, val expiresAtMs: Long)
+data class DriveCode(
+    val deviceCode: String, val userCode: String, val url: String, val intervalSec: Int, val expiresAtMs: Long,
+    /** What a QR code opens: the address with the code filled in when Google gives one (verification_url_complete), else [url]. */
+    val qrUrl: String = url,
+)
+
+/** Google said no to a sign-in for good: [error] is its reason ("invalid_grant": the viewer took the access back, or it ran out). */
+class DriveAuthRefused(val error: String, code: Int) : IOException("HTTP $code") // the same message Sync showed before
 
 /**
  * Google sign-in for TVs (the device flow), with the viewer's own OAuth client (Settings → Sync; docs/API_KEYS.md):
- * only the app's own hidden Drive folder (drive.appdata).
+ * only the app's own hidden Drive folder (drive.appdata), or for recordings only the files the app made ([FILE_SCOPE]).
  */
 class DriveAuth(
     private val http: OkHttpClient, private val clientId: String, private val clientSecret: String,
     private val oauthBase: String = "https://oauth2.googleapis.com",
+    private val scope: String = SCOPE,
 ) {
     suspend fun start(nowMs: Long = System.currentTimeMillis()): DriveCode {
-        val body = FormBody.Builder().add("client_id", clientId).add("scope", SCOPE).build()
+        val body = FormBody.Builder().add("client_id", clientId).add("scope", scope).build()
         val o = JSONObject(http.call(Request.Builder().url("$oauthBase/device/code").post(body).build()).text())
+        val url = o.optString("verification_url", o.optString("verification_uri"))
         return DriveCode(
-            o.getString("device_code"), o.getString("user_code"), o.optString("verification_url", o.optString("verification_uri")),
+            o.getString("device_code"), o.getString("user_code"), url,
             o.optInt("interval", 5), nowMs + o.optLong("expires_in", 1800) * 1000,
+            o.optString("verification_url_complete", o.optString("verification_uri_complete")).ifEmpty { url },
         )
     }
 
@@ -85,12 +95,20 @@ class DriveAuth(
     suspend fun accessToken(refreshToken: String): Pair<String, Long> {
         val body = FormBody.Builder().add("client_id", clientId).add("client_secret", clientSecret)
             .add("refresh_token", refreshToken).add("grant_type", "refresh_token").build()
-        val o = JSONObject(http.call(Request.Builder().url("$oauthBase/token").post(body).build()).text())
+        val r = http.call(Request.Builder().url("$oauthBase/token").post(body).build())
+        // 400 or 401 with an error: Google refuses this sign-in for good (withdrawn, expired, wrong key), not a passing fault.
+        if (r.code == 400 || r.code == 401) {
+            val error = r.use { runCatching { JSONObject(it.body?.string().orEmpty()).optString("error") }.getOrNull() }
+            throw DriveAuthRefused(error?.takeIf { it.isNotEmpty() } ?: "HTTP ${r.code}", r.code)
+        }
+        val o = JSONObject(r.text())
         return o.getString("access_token") to System.currentTimeMillis() + o.optLong("expires_in", 3600) * 1000
     }
 
     companion object {
         const val SCOPE = "https://www.googleapis.com/auth/drive.appdata"
+        /** Recordings: only files and folders this app made itself (the device flow allows no wider Drive scope). */
+        const val FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
     }
 }
 
