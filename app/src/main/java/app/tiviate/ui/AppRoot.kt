@@ -299,7 +299,8 @@ fun AppRoot() {
             }
             LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(3_000); toast = null } }
             toast?.let { app.tiviate.ui.player.Toast(it) }
-            // Record series: what the next two days bring is booked when Tiviate opens and every hour while it is open.
+            // Record series: what the next two days bring is booked when Tiviate opens and every hour while it is open
+            // (and by each background update, SyncWorker, while it is closed).
             androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
                 val job = graph.appScope.launch {
                     while (true) {

@@ -5,6 +5,9 @@ import app.tiviate.TiviateApp
 import app.tiviate.data.db.ProgrammeEntity
 import app.tiviate.data.db.RecordingEntity
 import app.tiviate.data.db.RecordingStatus
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.abs
 
 /**
@@ -43,11 +46,18 @@ object SeriesRecordings {
         return picked
     }
 
-    /** Books every rule's coming airings (Tiviate opening, every hour while open, and when a rule is added). */
-    suspend fun bookDue(context: Context, now: Long = System.currentTimeMillis()) {
+    /** One booking pass at a time: two at once (the background update and the open app's hourly look) each read the bookings before the other wrote, and booked an airing twice. */
+    private val booking = Mutex()
+
+    /**
+     * Books every rule's coming airings: when Tiviate opens, every hour while it is open, when a rule is added,
+     * and after each background update ([app.tiviate.data.sync.SyncWorker]), so a TV nobody opens Tiviate on keeps recording.
+     */
+    suspend fun bookDue(context: Context, now: Long = System.currentTimeMillis()) = booking.withLock {
         val graph = (context.applicationContext as TiviateApp).graph
-        val s = graph.settings.latest
-        if (!s.recordingAllowed) return
+        // Read from the store, not `latest`: in a background run nothing has read the settings yet, and `latest` has no rules.
+        val s = graph.settings.settings.first()
+        if (!s.recordingAllowed) return@withLock
         for (rule in s.seriesRecordings.mapNotNull(Rule::parse)) {
             val channel = graph.db.channels().byKey(rule.playlistId, rule.stableKey) ?: continue
             val ref = channel.epgRef ?: continue

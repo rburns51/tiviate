@@ -18,13 +18,23 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Background updates: the guide every run, playlists when their schedule says so
- * (Settings → Playlists → Update playlists). [KEY_AT_START] marks the run made when Tiviate starts.
+ * (Settings → Playlists → Update playlists), then the airings "Record series" has to book.
+ * [KEY_AT_START] marks the run made when Tiviate starts.
  */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val graph = (applicationContext as TiviateApp).graph
         val settings = graph.settings.settings.first()
         graph.playlists.scheduledUpdate(settings.playlistUpdate, inputData.getBoolean(KEY_AT_START, false), settings.updateOnStart)
+        // Record series: the fresh guide's airings are booked here too. They were booked only while Tiviate was open,
+        // two days ahead, so on a TV left alone for longer a series stopped recording.
+        try {
+            app.tiviate.data.record.SeriesRecordings.bookDue(applicationContext)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The update itself went through: a booking that failed is tried again at the next one.
+        }
         return Result.success()
     }
 
