@@ -1070,5 +1070,9 @@
 "If that doesn't open, try: %s": "Falls sich das nicht öffnet, versuche: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Ein VPN ist aktiv. Wenn sich die Seite auf dem Handy nicht öffnet, schalte das VPN kurz aus oder erlaube in der VPN-App den Zugriff auf das lokale Netzwerk.",
 "Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Seite öffnet sich nicht? Das Handy muss in genau diesem Netzwerk sein, nicht über mobile Daten oder ein Gäste-Wi-Fi verbunden und ohne VPN.",
-"The guide link sent no programmes, so the previous guide was kept.": "Der Programmführer-Link hat keine Sendungen geliefert, deshalb wurde der bisherige Programmführer behalten."
+"The guide link sent no programmes, so the previous guide was kept.": "Der Programmführer-Link hat keine Sendungen geliefert, deshalb wurde der bisherige Programmführer behalten.",
+"Updated %1$s: %2$d channels in %3$d groups": "Aktualisiert um %1$s: %2$d Sender in %3$d Gruppen",
+"New groups: %s": "Neue Gruppen: %s",
+"%1$d channels added, %2$d removed": "%1$d Sender hinzugekommen, %2$d entfernt",
+"Nothing changed at the provider since the last update.": "Beim Anbieter hat sich seit der letzten Aktualisierung nichts geändert."
 }

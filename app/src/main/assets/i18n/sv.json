@@ -1069,5 +1069,9 @@
 "If that doesn't open, try: %s": "Om den inte öppnas, prova: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "En VPN är på. Om sidan inte öppnas på telefonen kan du stänga av VPN en stund eller tillåta åtkomst till lokalt nätverk i VPN-appen.",
 "Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Öppnas inte sidan? Telefonen måste vara på just det här nätverket, inte på mobildata eller ett gäst-Wi-Fi, och utan VPN.",
-"The guide link sent no programmes, so the previous guide was kept.": "Guidelänken skickade inga program, så den tidigare guiden behölls."
+"The guide link sent no programmes, so the previous guide was kept.": "Guidelänken skickade inga program, så den tidigare guiden behölls.",
+"Updated %1$s: %2$d channels in %3$d groups": "Uppdaterad %1$s: %2$d kanaler i %3$d grupper",
+"New groups: %s": "Nya grupper: %s",
+"%1$d channels added, %2$d removed": "%1$d kanaler tillagda, %2$d borttagna",
+"Nothing changed at the provider since the last update.": "Ingenting har ändrats hos leverantören sedan förra uppdateringen."
 }

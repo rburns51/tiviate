@@ -51,6 +51,28 @@ class I18nTest {
         }
     }
 
+    /** "Update now" says what changed (r/Tiviate, 18 Dec 2026): every language has the lines, with the same placeholders (in any order). */
+    @Test
+    fun updateSummaryIsTranslatedWithItsPlaceholdersInEveryLanguage() {
+        val lines = listOf(
+            "Updated %1\$s: %2\$d channels in %3\$d groups",
+            "New groups: %s",
+            "%1\$d channels added, %2\$d removed",
+            "Nothing changed at the provider since the last update.",
+        )
+        fun placeholders(s: String) = Regex("""%(\d\$)?[sd]""").findAll(s).map { it.value }.sorted().toList()
+        for ((tag, _) in I18n.LANGUAGES) {
+            if (tag == "en" || tag == "en-US") continue
+            I18n.use(context, tag)
+            for (line in lines) {
+                assertTrue("$tag: $line", t(line) != line)
+                assertEquals("$tag: $line", placeholders(line), placeholders(t(line)))
+            }
+            // tf falls back to English when a translation does not format: this one must format.
+            assertTrue(tag, tf("Updated %1\$s: %2\$d channels in %3\$d groups", "10:00:05", 4, 3) != "Updated 10:00:05: 4 channels in 3 groups")
+        }
+    }
+
     @Test
     fun europeanPortugueseIsOfferedAndLoads() {
         assertTrue(I18n.LANGUAGES.any { it.first == "pt-PT" })

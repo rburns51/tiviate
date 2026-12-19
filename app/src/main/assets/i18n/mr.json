@@ -1073,5 +1073,9 @@
 "If that doesn't open, try: %s": "ते उघडले नाही, तर हे वापरून पहा: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN सुरू आहे. फोनवर पेज उघडत नसल्यास, थोड्या वेळासाठी VPN बंद करा, किंवा VPN ॲपमध्ये लोकल नेटवर्क ॲक्सेसला परवानगी द्या.",
 "Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "पेज उघडत नाही? फोन याच नेटवर्कवर असला पाहिजे, मोबाइल डेटा किंवा गेस्ट Wi-Fi वर नाही, आणि VPN शिवाय.",
-"The guide link sent no programmes, so the previous guide was kept.": "गाइड लिंकने कोणतेही कार्यक्रम पाठवले नाहीत, त्यामुळे आधीचे गाइड ठेवले आहे."
+"The guide link sent no programmes, so the previous guide was kept.": "गाइड लिंकने कोणतेही कार्यक्रम पाठवले नाहीत, त्यामुळे आधीचे गाइड ठेवले आहे.",
+"Updated %1$s: %2$d channels in %3$d groups": "अपडेट झाले %1$s: %3$d गटांमध्ये %2$d चॅनेल",
+"New groups: %s": "नवे गट: %s",
+"%1$d channels added, %2$d removed": "%1$d चॅनेल जोडले, %2$d काढले",
+"Nothing changed at the provider since the last update.": "शेवटच्या अपडेटनंतर प्रदात्याकडे काहीही बदललेले नाही."
 }

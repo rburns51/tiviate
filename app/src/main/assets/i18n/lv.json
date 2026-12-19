@@ -1071,5 +1071,9 @@
 "If that doesn't open, try: %s": "Ja tā neatveras, mēģiniet: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Ir ieslēgts VPN. Ja lapa tālrunī neatveras, uz brīdi izslēdziet VPN vai VPN lietotnē atļaujiet piekļuvi lokālajam tīklam.",
 "Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Lapa neatveras? Tālrunim jābūt tieši šajā pašā tīklā, nevis mobilajos datos vai viesu Wi-Fi, un bez VPN.",
-"The guide link sent no programmes, so the previous guide was kept.": "Programmas saite neatsūtīja nevienu raidījumu, tāpēc tika saglabāta iepriekšējā programma."
+"The guide link sent no programmes, so the previous guide was kept.": "Programmas saite neatsūtīja nevienu raidījumu, tāpēc tika saglabāta iepriekšējā programma.",
+"Updated %1$s: %2$d channels in %3$d groups": "Atjaunināts %1$s: %2$d kanāli %3$d grupās",
+"New groups: %s": "Jaunas grupas: %s",
+"%1$d channels added, %2$d removed": "Pievienoti kanāli: %1$d, noņemti: %2$d",
+"Nothing changed at the provider since the last update.": "Kopš pēdējās atjaunināšanas pie pakalpojumu sniedzēja nekas nav mainījies."
 }
