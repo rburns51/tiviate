@@ -21,6 +21,9 @@ import app.tiviate.TiviateApp
 import app.tiviate.data.db.ChannelEntity
 import app.tiviate.ui.t
 import app.tiviate.ui.tf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 /** "Remind me" for a programme: shortly before it starts, Tiviate offers to switch to it. */
@@ -33,6 +36,7 @@ object Reminders {
     const val AHEAD_MS = 60_000L
     private const val SEP = '\u001F' // never in titles or keys
     private const val CHANNEL_ID = "reminders"
+    private const val KEY_TAG = "tiviate-reminder:"
 
     fun key(playlistId: Long, stableKey: String, startMs: Long) = "$playlistId:$stableKey@$startMs"
 
@@ -62,17 +66,36 @@ object Reminders {
             s.copy(reminders = if (existing != null) kept - existing else kept + encode(r))
         }
         val work = WorkManager.getInstance(context)
-        if (set) {
-            val delay = (startMs - aheadMs - System.currentTimeMillis()).coerceAtLeast(0)
-            work.enqueueUniqueWork(
-                r.key, ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                    .setInputData(workDataOf(ReminderWorker.KEY to encode(r))).addTag(ReminderWorker.TAG).build(),
-            )
-        } else {
-            work.cancelUniqueWork(r.key)
-        }
+        if (set) schedule(work, r, aheadMs) else work.cancelUniqueWork(r.key)
         return set
+    }
+
+    private fun schedule(work: WorkManager, r: Reminder, aheadMs: Long) {
+        val delay = (r.startMs - aheadMs - System.currentTimeMillis()).coerceAtLeast(0)
+        work.enqueueUniqueWork(
+            r.key, ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                .setInputData(workDataOf(ReminderWorker.KEY to encode(r))).addTag(ReminderWorker.TAG).addTag(KEY_TAG + r.key).build(),
+        )
+    }
+
+    /**
+     * Schedules the stored reminders again after a restore or a sync replaced them: those only change the settings.
+     * Reminders that are no longer stored (removed on the other device) are cancelled.
+     */
+    suspend fun reschedule(context: Context, settings: AppSettings) {
+        val work = WorkManager.getInstance(context)
+        val now = System.currentTimeMillis()
+        val aheadMs = settings.reminderLeadMinutes.coerceAtLeast(1) * 60_000L
+        // One already due may have shown here before the sync brought it back: it doesn't show again.
+        all(settings).filter { it.startMs - aheadMs > now }.forEach { schedule(work, it, aheadMs) }
+        // What to cancel comes from the settings as they are now: a reminder set meanwhile keeps its work.
+        val store = (context.applicationContext as TiviateApp).graph.settings
+        val keep = keys(store.settings.first()).mapTo(HashSet()) { KEY_TAG + it }
+        val scheduled = withContext(Dispatchers.IO) { work.getWorkInfosByTag(ReminderWorker.TAG).get() }
+        // Work scheduled before reminders carried their key as a tag is left alone: fire() skips it when it is gone.
+        scheduled.filter { info -> !info.state.isFinished && info.tags.any { it.startsWith(KEY_TAG) && it !in keep } }
+            .forEach { work.cancelWorkById(it.id) }
     }
 
     /** Cancels [r] (Settings → TV guide → the reminders list). */
@@ -84,7 +107,13 @@ object Reminders {
     /** The reminder is due: in the app when it's on screen, otherwise as a notification. */
     suspend fun fire(context: Context, r: Reminder) {
         val graph = (context.applicationContext as TiviateApp).graph
-        graph.settings.update { s -> s.copy(reminders = s.reminders.filterTo(HashSet()) { decode(it)?.key != r.key }) }
+        var stored = false
+        graph.settings.update { s ->
+            stored = s.reminders.any { decode(it)?.key == r.key }
+            s.copy(reminders = s.reminders.filterTo(HashSet()) { decode(it)?.key != r.key })
+        }
+        // Cancelled after it was scheduled, here or on another device (a sync): nothing to show.
+        if (!stored) return
         if (graph.player.foreground) {
             graph.reminderDue.value = r
             return

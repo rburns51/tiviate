@@ -22,7 +22,7 @@ import okhttp3.OkHttpClient
 
 /** Hand-wired app-wide dependencies. Created once by [TiviateApp]; everything is lazy so startup stays cheap. */
 class AppGraph(context: Context) {
-    private val appContext = context.applicationContext
+    val appContext: Context = context.applicationContext
 
     val db: TiviateDatabase by lazy { TiviateDatabase.create(appContext) }
     val http: OkHttpClient by lazy { HttpClients.create() }

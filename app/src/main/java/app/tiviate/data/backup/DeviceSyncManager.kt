@@ -40,6 +40,9 @@ class DeviceSyncManager(private val graph: AppGraph, private val context: Contex
             // The other device's playlists replaced these, guide included: it loads again too, as after a restore
             // (Reddit, n8th8n: after a sync the channels had no programmes until "Update guide now").
             if (reloaded) graph.playlists.loadGuidesAndLibraries()
+            // The synced reminders are only settings so far: schedule them, and cancel the ones removed there.
+            // A failure here leaves the applied sync as it is.
+            runCatching { app.tiviate.data.Reminders.reschedule(context, graph.settings.settings.first()) }
         }
         override suspend fun isEmpty() = graph.db.playlists().all().isEmpty()
     }
