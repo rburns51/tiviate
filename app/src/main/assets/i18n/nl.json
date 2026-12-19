@@ -1060,5 +1060,8 @@
 "Show video and sound details": "Beeld- en geluidsgegevens tonen",
 "The resolution, frame rate and sound format beside the channel's name.": "De resolutie, beeldsnelheid en het geluidsformaat naast de naam van de zender.",
 "Episode %d": "Aflevering %d",
-"Solid black info bar": "Volledig zwarte infobalk"
+"Solid black info bar": "Volledig zwarte infobalk",
+"Favorites only": "Alleen Favorieten",
+"You have no favorite channels yet.": "Je hebt nog geen favoriete zenders.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Er begint nu niets op je favoriete zenders. Zet \"Alleen Favorieten\" uit om alle zenders te zien."
 }

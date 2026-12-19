@@ -1067,5 +1067,8 @@
 "Show video and sound details": "വീഡിയോയുടെയും ശബ്ദത്തിന്റെയും വിവരങ്ങൾ കാണിക്കുക",
 "The resolution, frame rate and sound format beside the channel's name.": "ചാനലിന്റെ പേരിനടുത്ത് റെസല്യൂഷൻ, ഫ്രെയിം റേറ്റ്, ശബ്ദ ഫോർമാറ്റ്.",
 "Episode %d": "എപ്പിസോഡ് %d",
-"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ"
+"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ",
+"Favorites only": "പ്രിയപ്പെട്ടവ മാത്രം",
+"You have no favorite channels yet.": "നിങ്ങൾക്ക് ഇതുവരെ പ്രിയപ്പെട്ട ചാനലുകളൊന്നുമില്ല.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "നിങ്ങളുടെ പ്രിയപ്പെട്ട ചാനലുകളിൽ ഇപ്പോൾ ഒന്നും തുടങ്ങുന്നില്ല. എല്ലാ ചാനലുകളും കാണാൻ \"പ്രിയപ്പെട്ടവ മാത്രം\" ഓഫ് ചെയ്യുക."
 }

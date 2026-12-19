@@ -51,6 +51,23 @@ class I18nTest {
         }
     }
 
+    /** Discussion 151: Radar's "Favorites only" and its empty messages are translated in every other language. */
+    @Test
+    fun radarFavoritesOnlyIsTranslatedEverywhere() {
+        val texts = listOf(
+            "Favorites only",
+            "You have no favorite channels yet.",
+            "Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.",
+        )
+        for ((tag, _) in I18n.LANGUAGES) {
+            if (tag == "en" || tag == "en-US") continue
+            I18n.use(context, tag)
+            for (text in texts) assertTrue("$tag: $text", t(text) != text && t(text).isNotBlank())
+            // The message names the switch as the switch itself is called.
+            assertTrue(tag, t(texts[2]).contains(t(texts[0])))
+        }
+    }
+
     @Test
     fun europeanPortugueseIsOfferedAndLoads() {
         assertTrue(I18n.LANGUAGES.any { it.first == "pt-PT" })

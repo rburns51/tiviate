@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Показувати дані зображення і звуку",
 "The resolution, frame rate and sound format beside the channel's name.": "Роздільність, частота кадрів і формат звуку поруч із назвою каналу.",
 "Episode %d": "Серія %d",
-"Solid black info bar": "Суцільна чорна інфопанель"
+"Solid black info bar": "Суцільна чорна інфопанель",
+"Favorites only": "Лише Вибране",
+"You have no favorite channels yet.": "У вас поки немає вибраних каналів.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "На ваших вибраних каналах зараз нічого не починається. Вимкніть «Лише Вибране», щоб бачити всі канали."
 }

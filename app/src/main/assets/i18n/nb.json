@@ -1062,5 +1062,8 @@
 "Show video and sound details": "Vis detaljer om bilde og lyd",
 "The resolution, frame rate and sound format beside the channel's name.": "Oppløsning, bildefrekvens og lydformat ved siden av kanalnavnet.",
 "Episode %d": "Episode %d",
-"Solid black info bar": "Helt svart infolinje"
+"Solid black info bar": "Helt svart infolinje",
+"Favorites only": "Bare Favoritter",
+"You have no favorite channels yet.": "Du har ingen favorittkanaler ennå.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Ingenting på favorittkanalene dine starter nå. Slå av «Bare Favoritter» for å se alle kanaler."
 }

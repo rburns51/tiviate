@@ -123,7 +123,9 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
     // Radar (GitHub #77): what just started and what starts soon, every kind; the screen shows one (null: all).
     var radarKind by remember { mutableStateOf<app.tiviate.core.match.ProgrammeKind?>(null) }
     var radarNow by remember { mutableStateOf<app.tiviate.data.RadarNow?>(null) }
-    val radarShown = remember(radarNow, radarKind) { radarNow?.of(radarKind) }
+    // Discussion 151: "Favorites only" (kept in the settings) narrows every kind to the favourite channels.
+    val radarFavoritesOnly by remember { graph.settings.screenSettings.map { it.radarFavoritesOnly } }.collectAsStateWithLifecycle(graph.settings.latest.radarFavoritesOnly)
+    val radarShown = remember(radarNow, radarKind, radarFavoritesOnly) { radarNow?.of(radarKind, radarFavoritesOnly) }
     val radarFirst = remember { FocusRequester() }
     val radarRow = remember { FocusRequester() } // the newest show that started: the list opens there
     val radarBody = remember { FocusRequester() }
@@ -176,7 +178,7 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
     LaunchedEffect(Unit) { if (radar) focusSoon(radarFirst) else if (!sports && !returning) focusSoon(field) }
     // Radar opens on the Now line: the newest show that started just above it. A kind's list does too; the focus moves
     // to the list the first time only, unless a key was pressed meanwhile.
-    LaunchedEffect(radarKind, radarShown != null) {
+    LaunchedEffect(radarKind, radarFavoritesOnly, radarShown != null) {
         val shown = radarShown ?: return@LaunchedEffect
         if (shown.started.isEmpty() && shown.soon.isEmpty()) return@LaunchedEffect
         radarList.scrollToItem((shown.started.size - 3).coerceAtLeast(0))
@@ -685,6 +687,7 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
     } }
     val nowMs = System.currentTimeMillis()
     val reminders = remember(searchSettings) { app.tiviate.data.Reminders.keys(searchSettings) }
+    fun toggleRadarFavorites() { graph.appScope.launch { graph.settings.update { it.copy(radarFavoritesOnly = !it.radarFavoritesOnly) } } }
     fun radarOk(hit: app.tiviate.data.ProgrammeHit) {
         // Started since the list was made: it plays.
         if (hit.programme.startMs <= System.currentTimeMillis()) play(hit.channel) else upcoming = hit
@@ -692,7 +695,8 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
     val timeline: @Composable (Modifier) -> Unit = { m ->
         // Back to the row it left; after another kind, whose list hasn't that row, to the newest show that started.
         val enterAt = if (radarShown?.started?.isNotEmpty() == true) radarRow else FocusRequester.Default
-        RadarTimeline(radarShown, nowMs, radarList, radarRow, reminders, m.focusRequester(radarBody).focusRestorer(enterAt), { focusedHit = it }, ::radarOk)
+        val empty = radarEmptyText(radarFavoritesOnly, radarNow?.hasFavorites == true)
+        RadarTimeline(radarShown, nowMs, radarList, radarRow, reminders, empty, m.focusRequester(radarBody).focusRestorer(enterAt), { focusedHit = it }, ::radarOk)
     }
     when {
         tvSports -> Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -703,7 +707,7 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
             }
         }
         tvRadar -> Row(Modifier.weight(1f).fillMaxWidth()) {
-            RadarSide(radarKind, radarNow, radarFirst) { radarKind = it }
+            RadarSide(radarKind, radarNow, radarFavoritesOnly, radarFirst, { radarKind = it }, ::toggleRadarFavorites)
             timeline(Modifier.padding(start = 20.dp, top = Tokens.SafeMargin - 8.dp).width(380.dp).fillMaxHeight())
             Column(
                 Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, top = Tokens.SafeMargin, end = Tokens.SafeMargin, bottom = Tokens.SafeMargin),
@@ -722,7 +726,7 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
             }
         }
         radar -> Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Tokens.SafeMargin), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            RadarKindChips(radarKind, radarNow, radarFirst) { radarKind = it }
+            RadarKindChips(radarKind, radarNow, radarFavoritesOnly, radarFirst, { radarKind = it }, ::toggleRadarFavorites)
             timeline(Modifier.weight(1f).fillMaxWidth())
         }
         else -> bodyColumn()

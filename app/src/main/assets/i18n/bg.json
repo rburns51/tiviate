@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Показване на данни за картина и звук",
 "The resolution, frame rate and sound format beside the channel's name.": "Резолюцията, кадрите в секунда и форматът на звука до името на канала.",
 "Episode %d": "Епизод %d",
-"Solid black info bar": "Плътна черна информационна лента"
+"Solid black info bar": "Плътна черна информационна лента",
+"Favorites only": "Само Любими",
+"You have no favorite channels yet.": "Все още нямате любими канали.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Нищо по любимите ви канали не започва сега. Изключете „Само Любими“, за да видите всички канали."
 }

@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Pokazuj dane obrazu i dźwięku",
 "The resolution, frame rate and sound format beside the channel's name.": "Rozdzielczość, liczba klatek i format dźwięku obok nazwy kanału.",
 "Episode %d": "Odcinek %d",
-"Solid black info bar": "Pełny czarny pasek informacji"
+"Solid black info bar": "Pełny czarny pasek informacji",
+"Favorites only": "Tylko Ulubione",
+"You have no favorite channels yet.": "Nie masz jeszcze ulubionych kanałów.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Na Twoich ulubionych kanałach nic się teraz nie zaczyna. Wyłącz „Tylko Ulubione”, aby zobaczyć wszystkie kanały."
 }

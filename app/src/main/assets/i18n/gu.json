@@ -1067,5 +1067,8 @@
 "Show video and sound details": "વિડિયો અને અવાજની વિગતો બતાવો",
 "The resolution, frame rate and sound format beside the channel's name.": "ચેનલના નામ પાસે રિઝોલ્યુશન, ફ્રેમ રેટ અને અવાજનો ફોર્મેટ.",
 "Episode %d": "એપિસોડ %d",
-"Solid black info bar": "સંપૂર્ણ કાળી માહિતી પટ્ટી"
+"Solid black info bar": "સંપૂર્ણ કાળી માહિતી પટ્ટી",
+"Favorites only": "ફક્ત મનપસંદ",
+"You have no favorite channels yet.": "તમારી પાસે હજી કોઈ મનપસંદ ચૅનલ નથી.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "તમારી મનપસંદ ચૅનલો પર હમણાં કંઈ શરૂ થતું નથી. બધી ચૅનલો જોવા માટે \"ફક્ત મનપસંદ\" બંધ કરો."
 }

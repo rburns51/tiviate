@@ -1067,5 +1067,8 @@
 "Show video and sound details": "व्हिडिओ आणि आवाजाची माहिती दाखवा",
 "The resolution, frame rate and sound format beside the channel's name.": "चॅनलच्या नावाशेजारी रिझोल्यूशन, फ्रेम रेट आणि आवाजाचा फॉरमॅट.",
 "Episode %d": "भाग %d",
-"Solid black info bar": "पूर्ण काळी माहिती पट्टी"
+"Solid black info bar": "पूर्ण काळी माहिती पट्टी",
+"Favorites only": "फक्त आवडते",
+"You have no favorite channels yet.": "तुमचे अजून कोणतेही आवडते चॅनेल नाहीत.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "तुमच्या आवडत्या चॅनेलवर आत्ता काहीही सुरू होत नाही. सर्व चॅनेल पाहण्यासाठी \"फक्त आवडते\" बंद करा."
 }

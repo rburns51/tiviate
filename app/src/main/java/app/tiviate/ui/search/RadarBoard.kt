@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,9 +78,24 @@ internal fun radarKinds(): List<Triple<ProgrammeKind?, String, ImageVector>> = l
     Triple(ProgrammeKind.DOCUMENTARIES, t("Documentaries"), Icons.Rounded.Explore),
 )
 
-/** A TV's left column: the title, what Radar lists, and the kinds with how many shows each has. */
+/**
+ * What an empty Radar says. With "Favorites only" on (Discussion 151): how to add favourites when there are none, else
+ * that none of them has anything now, and how to see every channel again.
+ */
+internal fun radarEmptyText(favoritesOnly: Boolean, hasFavorites: Boolean): String = when {
+    !favoritesOnly -> t("Nothing in your TV guide starts around now. Radar lists what the guide shows starting in the last half hour and the next two hours.")
+    !hasFavorites -> t("You have no favorite channels yet.") + " " + t("Hold OK on a channel and choose Add to Favorites.")
+    else -> t("Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.")
+}
+
+/**
+ * A TV's left column: the title, what Radar lists, "Favorites only" (Discussion 151; above the kinds, as Sports' "Live
+ * events only", and never hidden, so the remote can always turn it off) and the kinds with how many shows each has.
+ */
 @Composable
-internal fun RadarSide(kind: ProgrammeKind?, found: RadarNow?, first: FocusRequester, onKind: (ProgrammeKind?) -> Unit) {
+internal fun RadarSide(
+    kind: ProgrammeKind?, found: RadarNow?, favoritesOnly: Boolean, first: FocusRequester, onKind: (ProgrammeKind?) -> Unit, onFavoritesOnly: () -> Unit,
+) {
     Column(
         Modifier.width(270.dp).fillMaxHeight().verticalScroll(rememberScrollState())
             .padding(start = Tokens.SafeMargin, top = Tokens.SafeMargin, bottom = Tokens.SafeMargin),
@@ -96,19 +112,25 @@ internal fun RadarSide(kind: ProgrammeKind?, found: RadarNow?, first: FocusReque
             modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
             style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize),
         )
+        app.tiviate.ui.components.ToggleRow(t("Favorites only"), favoritesOnly, onFavoritesOnly, tag = "radar_favorites_only", icon = Icons.Rounded.Star)
         radarKinds().forEachIndexed { i, (k, label, icon) ->
-            LeagueRow(label, found?.count(k), k == kind, "radar_kind_$i", icon, if (i == 0) Modifier.focusRequester(first) else Modifier) { onKind(k) }
+            LeagueRow(label, found?.count(k, favoritesOnly), k == kind, "radar_kind_$i", icon, if (i == 0) Modifier.focusRequester(first) else Modifier) { onKind(k) }
         }
     }
 }
 
-/** A phone's kinds: a row of chips above the list. */
+/** A phone's kinds: a row of chips above the list, "Favorites only" first (said On or Off, as Sports' "Live events only"). */
 @Composable
-internal fun RadarKindChips(kind: ProgrammeKind?, found: RadarNow?, first: FocusRequester, onKind: (ProgrammeKind?) -> Unit) {
+internal fun RadarKindChips(
+    kind: ProgrammeKind?, found: RadarNow?, favoritesOnly: Boolean, first: FocusRequester, onKind: (ProgrammeKind?) -> Unit, onFavoritesOnly: () -> Unit,
+) {
     val kinds = radarKinds()
     LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "favorites") {
+            app.tiviate.ui.library.Chip(t("Favorites only") + ": " + (if (favoritesOnly) t("On") else t("Off")), favoritesOnly, "radar_favorites_only", onClick = onFavoritesOnly)
+        }
         itemsIndexed(kinds) { i, (k, label, _) ->
-            val count = found?.count(k)?.let { "  $it" }.orEmpty()
+            val count = found?.count(k, favoritesOnly)?.let { "  $it" }.orEmpty()
             app.tiviate.ui.library.Chip(label + count, k == kind, "radar_kind_$i", if (i == 0) Modifier.focusRequester(first) else Modifier) { onKind(k) }
         }
     }
@@ -120,10 +142,11 @@ private val TIME_COLUMN = 74.dp
  * The timeline: what started (oldest first, so the newest sits just above the Now line), the Now line, then what starts
  * soon. A run of shows starting together shows its time once, in the column on the left. [target] goes on the newest
  * show that started (else the first to come): the list opens there. Tags count [RadarNow.started] newest first.
+ * [empty]: what it says when there is nothing to show.
  */
 @Composable
 internal fun RadarTimeline(
-    found: RadarNow?, now: Long, state: LazyListState, target: FocusRequester, reminders: Set<String>, modifier: Modifier,
+    found: RadarNow?, now: Long, state: LazyListState, target: FocusRequester, reminders: Set<String>, empty: String, modifier: Modifier,
     onFocus: (ProgrammeHit) -> Unit, onOk: (ProgrammeHit) -> Unit,
 ) {
     when {
@@ -137,7 +160,7 @@ internal fun RadarTimeline(
             }
         }
         found.started.isEmpty() && found.soon.isEmpty() -> Text(
-            t("Nothing in your TV guide starts around now. Radar lists what the guide shows starting in the last half hour and the next two hours."),
+            empty,
             modifier = modifier.padding(top = 8.dp).testTag("radar_empty"),
             style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize),
         )

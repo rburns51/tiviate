@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Показывать данные изображения и звука",
 "The resolution, frame rate and sound format beside the channel's name.": "Разрешение, частота кадров и формат звука рядом с названием канала.",
 "Episode %d": "Серия %d",
-"Solid black info bar": "Сплошная чёрная инфопанель"
+"Solid black info bar": "Сплошная чёрная инфопанель",
+"Favorites only": "Только Избранное",
+"You have no favorite channels yet.": "У вас пока нет избранных каналов.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "На ваших избранных каналах сейчас ничего не начинается. Выключите «Только Избранное», чтобы видеть все каналы."
 }

@@ -1067,5 +1067,8 @@
 "Show video and sound details": "ভিডিও ও সাউন্ডের তথ্য দেখান",
 "The resolution, frame rate and sound format beside the channel's name.": "চ্যানেলের নামের পাশে রেজোলিউশন, ফ্রেম রেট আর সাউন্ডের ফরম্যাট।",
 "Episode %d": "পর্ব %d",
-"Solid black info bar": "নিরেট কালো তথ্য বার"
+"Solid black info bar": "নিরেট কালো তথ্য বার",
+"Favorites only": "শুধু পছন্দের",
+"You have no favorite channels yet.": "আপনার এখনও কোনো পছন্দের চ্যানেল নেই।",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "আপনার পছন্দের চ্যানেলগুলোতে এখন কিছু শুরু হচ্ছে না। সব চ্যানেল দেখতে \"শুধু পছন্দের\" বন্ধ করুন।"
 }

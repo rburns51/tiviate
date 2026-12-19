@@ -1064,5 +1064,8 @@
 "Show video and sound details": "Bild- und Tondetails anzeigen",
 "The resolution, frame rate and sound format beside the channel's name.": "Auflösung, Bildrate und Tonformat neben dem Sendernamen.",
 "Episode %d": "Folge %d",
-"Solid black info bar": "Infoleiste ganz schwarz"
+"Solid black info bar": "Infoleiste ganz schwarz",
+"Favorites only": "Nur Favoriten",
+"You have no favorite channels yet.": "Du hast noch keine Lieblingssender.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Auf deinen Lieblingssendern beginnt gerade nichts. Schalte „Nur Favoriten“ aus, um alle Sender zu sehen."
 }

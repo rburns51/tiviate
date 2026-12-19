@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Görüntü ve ses ayrıntılarını göster",
 "The resolution, frame rate and sound format beside the channel's name.": "Kanal adının yanında çözünürlük, kare hızı ve ses biçimi.",
 "Episode %d": "%d. bölüm",
-"Solid black info bar": "Tamamen siyah bilgi çubuğu"
+"Solid black info bar": "Tamamen siyah bilgi çubuğu",
+"Favorites only": "Yalnızca Favoriler",
+"You have no favorite channels yet.": "Henüz favori kanalınız yok.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Favori kanallarınızda şu an başlayan bir şey yok. Tüm kanalları görmek için \"Yalnızca Favoriler\"i kapatın."
 }

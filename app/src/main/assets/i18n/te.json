@@ -1067,5 +1067,8 @@
 "Show video and sound details": "వీడియో, ధ్వని వివరాలు చూపించు",
 "The resolution, frame rate and sound format beside the channel's name.": "ఛానెల్ పేరు పక్కన రిజల్యూషన్, ఫ్రేమ్ రేట్, ధ్వని ఫార్మాట్.",
 "Episode %d": "ఎపిసోడ్ %d",
-"Solid black info bar": "పూర్తి నలుపు సమాచార పట్టీ"
+"Solid black info bar": "పూర్తి నలుపు సమాచార పట్టీ",
+"Favorites only": "ఇష్టమైనవి మాత్రమే",
+"You have no favorite channels yet.": "మీకు ఇంకా ఇష్టమైన ఛానెల్స్ లేవు.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "మీ ఇష్టమైన ఛానెల్స్‌లో ఇప్పుడు ఏదీ మొదలవడం లేదు. అన్ని ఛానెల్స్ చూడటానికి \"ఇష్టమైనవి మాత్రమే\" ఆఫ్ చేయండి."
 }

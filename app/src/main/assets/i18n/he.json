@@ -1067,5 +1067,8 @@
 "Show video and sound details": "הצגת פרטי תמונה וקול",
 "The resolution, frame rate and sound format beside the channel's name.": "הרזולוציה, קצב הפריימים ותבנית הקול ליד שם הערוץ.",
 "Episode %d": "פרק %d",
-"Solid black info bar": "פס מידע שחור אטום"
+"Solid black info bar": "פס מידע שחור אטום",
+"Favorites only": "מועדפים בלבד",
+"You have no favorite channels yet.": "עדיין אין לך ערוצים מועדפים.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "שום דבר בערוצים המועדפים שלך לא מתחיל עכשיו. כבה את \"מועדפים בלבד\" כדי לראות את כל הערוצים."
 }

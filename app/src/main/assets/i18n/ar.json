@@ -1067,5 +1067,8 @@
 "Show video and sound details": "إظهار تفاصيل الصورة والصوت",
 "The resolution, frame rate and sound format beside the channel's name.": "الدقة ومعدل الإطارات وصيغة الصوت بجانب اسم القناة.",
 "Episode %d": "الحلقة %d",
-"Solid black info bar": "شريط معلومات أسود بالكامل"
+"Solid black info bar": "شريط معلومات أسود بالكامل",
+"Favorites only": "المفضلة فقط",
+"You have no favorite channels yet.": "ليس لديك قنوات مفضلة بعد.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "لا شيء على قنواتك المفضلة يبدأ الآن. أوقف «المفضلة فقط» لرؤية كل القنوات."
 }

@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Hiện thông tin hình và âm thanh",
 "The resolution, frame rate and sound format beside the channel's name.": "Độ phân giải, số khung hình và định dạng âm thanh cạnh tên kênh.",
 "Episode %d": "Tập %d",
-"Solid black info bar": "Thanh thông tin đen hoàn toàn"
+"Solid black info bar": "Thanh thông tin đen hoàn toàn",
+"Favorites only": "Chỉ Yêu thích",
+"You have no favorite channels yet.": "Bạn chưa có kênh yêu thích nào.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Hiện không có gì bắt đầu trên các kênh yêu thích của bạn. Tắt \"Chỉ Yêu thích\" để xem mọi kênh."
 }

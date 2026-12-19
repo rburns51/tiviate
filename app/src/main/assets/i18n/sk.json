@@ -1067,5 +1067,8 @@
 "Show video and sound details": "Zobraziť údaje o obraze a zvuku",
 "The resolution, frame rate and sound format beside the channel's name.": "Rozlíšenie, snímková frekvencia a formát zvuku vedľa názvu kanála.",
 "Episode %d": "Diel %d",
-"Solid black info bar": "Plná čierna informačná lišta"
+"Solid black info bar": "Plná čierna informačná lišta",
+"Favorites only": "Len Obľúbené",
+"You have no favorite channels yet.": "Zatiaľ nemáte žiadne obľúbené kanály.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Na vašich obľúbených kanáloch teraz nič nezačína. Vypnite „Len Obľúbené“ a uvidíte všetky kanály."
 }

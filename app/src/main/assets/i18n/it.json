@@ -1061,5 +1061,8 @@
 "Show video and sound details": "Mostra dettagli di video e audio",
 "The resolution, frame rate and sound format beside the channel's name.": "Risoluzione, fotogrammi al secondo e formato audio accanto al nome del canale.",
 "Episode %d": "Episodio %d",
-"Solid black info bar": "Barra informazioni nera opaca"
+"Solid black info bar": "Barra informazioni nera opaca",
+"Favorites only": "Solo Preferiti",
+"You have no favorite channels yet.": "Non hai ancora canali preferiti.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Sui tuoi canali preferiti non inizia niente adesso. Disattiva \"Solo Preferiti\" per vedere tutti i canali."
 }

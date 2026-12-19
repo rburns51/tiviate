@@ -1066,5 +1066,8 @@
 "Show video and sound details": "Näytä kuvan ja äänen tiedot",
 "The resolution, frame rate and sound format beside the channel's name.": "Tarkkuus, kuvataajuus ja äänimuoto kanavan nimen vieressä.",
 "Episode %d": "Jakso %d",
-"Solid black info bar": "Täysin musta tietopalkki"
+"Solid black info bar": "Täysin musta tietopalkki",
+"Favorites only": "Vain Suosikit",
+"You have no favorite channels yet.": "Sinulla ei ole vielä suosikkikanavia.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Suosikkikanavillasi ei ala nyt mitään. Poista \"Vain Suosikit\" käytöstä nähdäksesi kaikki kanavat."
 }

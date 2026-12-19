@@ -1061,5 +1061,8 @@
 "Show video and sound details": "Arată detaliile de imagine și sunet",
 "The resolution, frame rate and sound format beside the channel's name.": "Rezoluția, cadrele pe secundă și formatul sunetului lângă numele canalului.",
 "Episode %d": "Episodul %d",
-"Solid black info bar": "Bară de informații complet neagră"
+"Solid black info bar": "Bară de informații complet neagră",
+"Favorites only": "Doar Favoritele",
+"You have no favorite channels yet.": "Nu aveți încă niciun canal favorit.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Nimic de pe canalele dvs. favorite nu începe acum. Dezactivați „Doar Favoritele” pentru a vedea toate canalele."
 }

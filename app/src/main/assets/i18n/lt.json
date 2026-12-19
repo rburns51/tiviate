@@ -1066,5 +1066,8 @@
 "Show video and sound details": "Rodyti vaizdo ir garso duomenis",
 "The resolution, frame rate and sound format beside the channel's name.": "Raiška, kadrų dažnis ir garso formatas šalia kanalo pavadinimo.",
 "Episode %d": "%d serija",
-"Solid black info bar": "Visiškai juoda informacijos juosta"
+"Solid black info bar": "Visiškai juoda informacijos juosta",
+"Favorites only": "Tik Mėgstami",
+"You have no favorite channels yet.": "Dar neturite mėgstamų kanalų.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Jūsų mėgstamuose kanaluose dabar niekas neprasideda. Išjunkite „Tik Mėgstami“, kad matytumėte visus kanalus."
 }

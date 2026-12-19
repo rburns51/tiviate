@@ -1065,5 +1065,8 @@
 "Show video and sound details": "Rādīt attēla un skaņas datus",
 "The resolution, frame rate and sound format beside the channel's name.": "Izšķirtspēja, kadru nomaiņas ātrums un skaņas formāts blakus kanāla nosaukumam.",
 "Episode %d": "%d. sērija",
-"Solid black info bar": "Pilnīgi melna informācijas josla"
+"Solid black info bar": "Pilnīgi melna informācijas josla",
+"Favorites only": "Tikai Izlase",
+"You have no favorite channels yet.": "Jums vēl nav izlases kanālu.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "Jūsu izlases kanālos tagad nekas nesākas. Izslēdziet \"Tikai Izlase\", lai redzētu visus kanālus."
 }

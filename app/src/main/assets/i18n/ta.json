@@ -1067,5 +1067,8 @@
 "Show video and sound details": "வீடியோ, ஒலி விவரங்களைக் காட்டு",
 "The resolution, frame rate and sound format beside the channel's name.": "சேனல் பெயருக்கு அருகில் தெளிவுத்திறன், பிரேம் வீதம், ஒலி வடிவம்.",
 "Episode %d": "அத்தியாயம் %d",
-"Solid black info bar": "முழு கருப்பு தகவல் பட்டை"
+"Solid black info bar": "முழு கருப்பு தகவல் பட்டை",
+"Favorites only": "பிடித்தவை மட்டும்",
+"You have no favorite channels yet.": "உங்களுக்கு இன்னும் பிடித்த சேனல்கள் இல்லை.",
+"Nothing on your favorite channels starts around now. Turn off Favorites only to see every channel.": "உங்கள் பிடித்த சேனல்களில் இப்போது எதுவும் தொடங்கவில்லை. எல்லா சேனல்களையும் பார்க்க \"பிடித்தவை மட்டும்\" என்பதை அணைக்கவும்."
 }
