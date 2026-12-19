@@ -148,7 +148,7 @@ private fun WifiSync(onSync: (SyncStore) -> Unit) {
         NavRow(tf("Sync with %s", p.name), { picked = p; theirCode = "" }, tag = "sync_peer_$i")
     }
     picked?.let { p ->
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().rowInset(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TvTextField(tf("The code %s shows", p.name), theirCode, { theirCode = it.filter(Char::isDigit).take(4) }, tag = "sync_peer_code",
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
             ActionButton(t("Sync"), {
@@ -168,18 +168,20 @@ private fun DriveSync() {
     var code by remember { mutableStateOf<DriveCode?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     Caption(t("Your setup goes to a hidden folder in your own Google Drive that only this app can see. It needs a free key from your own Google account: see \"Sync with Google Drive\" in docs/API_KEYS.md on the project page."))
-    TvTextField(t("Client ID"), clientId, { clientId = it.trim() }, tag = "sync_drive_client_id")
-    TvTextField(t("Client secret"), secret, { secret = it.trim() }, tag = "sync_drive_secret", password = true)
+    RowInset { TvTextField(t("Client ID"), clientId, { clientId = it.trim() }, tag = "sync_drive_client_id") }
+    RowInset { TvTextField(t("Client secret"), secret, { secret = it.trim() }, tag = "sync_drive_secret", password = true) }
     if (settings.syncDriveRefresh == null) {
-        ActionButton(t("Sign in with Google"), {
-            graph.appScope.launch {
-                graph.settings.update { it.copy(syncDriveClientId = clientId.ifEmpty { null }, syncDriveClientSecret = secret.ifEmpty { null }) }
-                error = null
-                code = runCatching { DriveAuth(graph.http, clientId, secret).start() }.onFailure { error = t("Google refused the key. Check the client ID and secret.") }.getOrNull()
-            }
-        }, tag = "sync_drive_sign_in", primary = true)
+        RowInset {
+            ActionButton(t("Sign in with Google"), {
+                graph.appScope.launch {
+                    graph.settings.update { it.copy(syncDriveClientId = clientId.ifEmpty { null }, syncDriveClientSecret = secret.ifEmpty { null }) }
+                    error = null
+                    code = runCatching { DriveAuth(graph.http, clientId, secret).start() }.onFailure { error = t("Google refused the key. Check the client ID and secret.") }.getOrNull()
+                }
+            }, tag = "sync_drive_sign_in", primary = true)
+        }
     } else {
-        NavRow(t("Sign out"), { graph.appScope.launch { graph.settings.update { it.copy(syncDriveRefresh = null) } } }, tag = "sync_drive_sign_out", caption = t("Signed in to Google Drive."))
+        NavRow(t("Sign out"), { graph.appScope.launch { graph.settings.update { it.copy(syncDriveRefresh = null) } } }, tag = "sync_drive_sign_out", caption = t("Signed in to Google Drive."), inlineCaption = true)
     }
     code?.let { c ->
         Text(tf("On your phone or computer, open %s and enter:", c.url), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))
@@ -211,12 +213,14 @@ private fun WebDavSync() {
     var user by remember(settings.syncWebdavUser) { mutableStateOf(settings.syncWebdavUser.orEmpty()) }
     var pass by remember(settings.syncWebdavPass) { mutableStateOf(settings.syncWebdavPass.orEmpty()) }
     Caption(t("A WebDAV folder you have: Nextcloud, ownCloud, a NAS or a router."))
-    TvTextField(t("Folder address"), url, { url = it.trim() }, tag = "sync_webdav_url", hint = "https://cloud.example.com/remote.php/dav/files/you/Tiviate")
-    TvTextField(t("Username"), user, { user = it.trim() }, tag = "sync_webdav_user", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text)
-    TvTextField(t("Password"), pass, { pass = it }, tag = "sync_webdav_pass", password = true)
-    ActionButton(t("Save"), {
-        graph.appScope.launch { graph.settings.update { it.copy(syncWebdavUrl = url.ifEmpty { null }, syncWebdavUser = user.ifEmpty { null }, syncWebdavPass = pass.ifEmpty { null }) } }
-    }, tag = "sync_webdav_save", primary = true)
+    RowInset { TvTextField(t("Folder address"), url, { url = it.trim() }, tag = "sync_webdav_url", hint = "https://cloud.example.com/remote.php/dav/files/you/Tiviate") }
+    RowInset { TvTextField(t("Username"), user, { user = it.trim() }, tag = "sync_webdav_user", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text) }
+    RowInset { TvTextField(t("Password"), pass, { pass = it }, tag = "sync_webdav_pass", password = true) }
+    RowInset {
+        ActionButton(t("Save"), {
+            graph.appScope.launch { graph.settings.update { it.copy(syncWebdavUrl = url.ifEmpty { null }, syncWebdavUser = user.ifEmpty { null }, syncWebdavPass = pass.ifEmpty { null }) } }
+        }, tag = "sync_webdav_save", primary = true)
+    }
 }
 
 /** A folder from Android's picker; another app (Syncthing, Dropbox, OneDrive…) or a USB drive carries it to the other devices. */
@@ -238,5 +242,7 @@ private fun FolderSync() {
     NavRow(
         t("Choose a folder"), { runCatching { picker.launch(null) }.onFailure { note = t("This device can't pick a folder.") } }, tag = "sync_folder_pick",
         caption = note ?: settings.syncFolder?.let { android.net.Uri.parse(it).lastPathSegment.orEmpty() },
+        // The folder in use (or why none could be picked) is information: it stays under the name in Minimalist too.
+        inlineCaption = true,
     )
 }

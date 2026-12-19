@@ -189,8 +189,9 @@ fun SeekBar(
                 .testTag("seek_line"),
             contentAlignment = Alignment.CenterStart,
         ) {
-            ProgressLine(fraction.coerceIn(0f, 1f), height = 4.dp)
-            val thumb = if (dragged != null || focused) 18.dp else 14.dp
+            // Minimalist: a thin line and a smaller thumb, no glow.
+            ProgressLine(fraction.coerceIn(0f, 1f), height = if (Tokens.minimal) 2.dp else 4.dp)
+            val thumb = if (Tokens.minimal) (if (dragged != null || focused) 12.dp else 10.dp) else if (dragged != null || focused) 18.dp else 14.dp
             Box(Modifier.offset(x = (maxWidth - thumb) * fraction.coerceIn(0f, 1f)).size(thumb).background(Tokens.Cyan, CircleShape))
         }
         // Live: a tap on "Live" goes back to the live edge; behind it, "Live" is a button (Sofiane: a Go to Live button).
@@ -213,13 +214,14 @@ internal fun behindLive(info: SeekInfo?, archive: Boolean): Boolean = archive ||
 @Composable
 private fun LiveButton(style: TextStyle, onClick: () -> Unit) {
     FocusSurface(onClick = onClick, container = Tokens.Scrim, shape = Tokens.PillShape, scale = 1f, modifier = Modifier.testTag("seek_go_live")) {
-        Text(t("Live"), modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = style.copy(color = Tokens.Live, fontWeight = FontWeight.SemiBold))
+        Text(t("Live"), modifier = Modifier.padding(horizontal = if (Tokens.minimal) 12.dp else 14.dp, vertical = 8.dp), style = style.copy(color = Tokens.Live, fontWeight = FontWeight.SemiBold))
     }
 }
 
 @Composable
 private fun SeekButton(icon: ImageVector, label: String, tag: String, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, container = Tokens.Scrim, shape = Tokens.PillShape, scale = 1f, modifier = Modifier.testTag(tag)) {
+    // A circular icon button: round in both styles.
+    FocusSurface(onClick = onClick, container = Tokens.Scrim, shape = Tokens.RoundShape, scale = 1f, modifier = Modifier.testTag(tag)) {
         Icon(icon, contentDescription = label, tint = Tokens.Text, modifier = Modifier.padding(8.dp).size(26.dp))
     }
 }

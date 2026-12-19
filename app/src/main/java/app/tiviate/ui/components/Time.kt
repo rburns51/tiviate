@@ -82,7 +82,8 @@ fun progressOf(startMs: Long, stopMs: Long, nowMs: Long): Float =
 
 @Composable
 fun ProgressLine(progress: Float, modifier: Modifier = Modifier, height: Dp = 3.dp) {
-    Box(modifier.fillMaxWidth().height(height).clip(Tokens.SmallShape).background(Tokens.Outline)) {
+    // Minimalist: every progress line is 2 dp (the seek bar draws its own).
+    Box(modifier.fillMaxWidth().height(if (Tokens.minimal) 2.dp else height).clip(Tokens.SmallShape).background(Tokens.Outline)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Tokens.Cyan))
     }
 }
@@ -96,7 +97,7 @@ fun Spinner(size: Dp = 44.dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size).graphicsLayer { rotationZ = angle }) {
         val stroke = 4.dp.toPx()
         drawArc(
-            brush = Tokens.BrandGradient,
+            brush = if (Tokens.minimal) androidx.compose.ui.graphics.SolidColor(Tokens.Cyan) else Tokens.BrandGradient,
             startAngle = 0f,
             sweepAngle = 270f,
             useCenter = false,
@@ -114,8 +115,9 @@ fun NewBadge(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifi
         app.tiviate.ui.t("New"),
         // In a tight row it wrapped one letter per line (GitHub #97, Skates1616).
         maxLines = 1, softWrap = false,
-        modifier = modifier.border(1.dp, app.tiviate.ui.theme.Tokens.Cyan, app.tiviate.ui.theme.Tokens.PillShape)
-            .padding(horizontal = 8.dp, vertical = 1.dp).testTag("programme_new"),
+        // Minimalist: plain accent text, no outline and no side padding.
+        modifier = (if (app.tiviate.ui.theme.Tokens.minimal) modifier.padding(vertical = 1.dp).testTag("programme_new") else modifier.border(1.dp, app.tiviate.ui.theme.Tokens.Cyan, app.tiviate.ui.theme.Tokens.PillShape)
+            .padding(horizontal = 8.dp, vertical = 1.dp).testTag("programme_new")),
         style = androidx.compose.ui.text.TextStyle(color = app.tiviate.ui.theme.Tokens.Cyan, fontSize = app.tiviate.ui.theme.Tokens.CaptionSize, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
     )
 }

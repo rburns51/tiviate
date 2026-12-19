@@ -1,5 +1,6 @@
 package app.tiviate.ui.phone
 
+import app.tiviate.ui.minimalTouchTarget
 import androidx.compose.foundation.layout.isImeVisible
 import android.app.Activity
 import androidx.compose.foundation.background
@@ -132,12 +133,12 @@ fun PhoneHome() {
             VideoSlot(settings.displayModeFor(key), settings.zoomPercent, Modifier.fillMaxSize())
             when {
                 playback.channelKey == null -> FocusSurface(
-                    onClick = { vm.ensurePlaying(autoplay = true) }, container = Color.Transparent, shape = Tokens.PillShape, scale = 1f,
+                    onClick = { vm.ensurePlaying(autoplay = true) }, container = Color.Transparent, shape = Tokens.RoundShape, scale = 1f,
                     modifier = Modifier.testTag("phone_play_last"),
                 ) { Icon(Icons.Rounded.PlayCircle, contentDescription = t("Play"), tint = Tokens.Text, modifier = Modifier.size(64.dp)) }
                 playback.issue != null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t(playback.issue!!.title), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))
-                    app.tiviate.ui.components.ActionButton(t("Try again"), { graph.player.retry() })
+                    app.tiviate.ui.components.ActionButton(t("Try again"), { graph.player.retry() }, modifier = Modifier.minimalTouchTarget())
                 }
                 playback.isBuffering -> Spinner(40.dp)
             }
@@ -324,7 +325,7 @@ private fun ThisChannel(
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 app.tiviate.ui.components.ChannelLogo(channel, 32.dp)
                 Text(channel.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
-                if (other) app.tiviate.ui.components.ActionButton(t("Watch"), { vm.tune(channel) }, tag = "phone_programmes_watch")
+                if (other) app.tiviate.ui.components.ActionButton(t("Watch"), { vm.tune(channel) }, tag = "phone_programmes_watch", modifier = Modifier.minimalTouchTarget())
             }
         }
         app.tiviate.ui.guide.ChannelProgrammes(channel, programmes, now, selected = null, state = state, guessCatchup = settings.catchupGuess, modifier = Modifier.weight(1f).fillMaxWidth()) { p ->
@@ -354,7 +355,7 @@ private fun NowStrip(vm: PlayerViewModel, now: Long, source: String? = null) {
     val current by vm.current.collectAsStateWithLifecycle()
     val ch = current
     LaunchedEffect(ch?.epgRef) { ch?.epgRef?.let { vm.loadNowNext(listOf(it)) } }
-    Column(Modifier.fillMaxWidth().background(Tokens.Background).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.fillMaxWidth().background(Tokens.Background).padding(horizontal = if (Tokens.minimal) 14.dp else 16.dp, vertical = if (Tokens.minimal) 8.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (ch == null) {
             Text(t("Tap a channel to start watching"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
             return@Column
@@ -384,7 +385,8 @@ private fun NowStrip(vm: PlayerViewModel, now: Long, source: String? = null) {
 
 @Composable
 private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, container = Tokens.Scrim, shape = Tokens.PillShape, scale = 1f) {
+    // Round in both styles (a circular icon button).
+    FocusSurface(onClick = onClick, container = Tokens.Scrim, shape = Tokens.RoundShape, scale = 1f) {
         Icon(icon, contentDescription = label, tint = Tokens.Text, modifier = Modifier.padding(12.dp).size(30.dp))
     }
 }

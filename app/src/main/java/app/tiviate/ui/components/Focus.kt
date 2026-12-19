@@ -68,7 +68,7 @@ fun FocusSurface(
             contentColor = Tokens.Text,
             focusedContentColor = Tokens.Text,
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (app.tiviate.ui.theme.ThemeState.animations && !touch) scale else 1f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (app.tiviate.ui.theme.ThemeState.animations && !touch && !Tokens.minimal) scale else 1f),
         border = ClickableSurfaceDefaults.border(
             focusedBorder = if (touch) Border.None else Border(BorderStroke(Tokens.FocusBorder, Tokens.Cyan), shape = shape),
         ),

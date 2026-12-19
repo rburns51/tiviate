@@ -61,6 +61,8 @@ enum class AccentColor(override val english: String, val argb: Long) : Labelled 
 }
 
 enum class BackgroundTheme(override val english: String) : Labelled { DARK("Dark"), BLACK("Black"), BLUE_GREY("Blue grey") }
+/** The look of the whole app: Classic (rounded cards, icon badges) or Minimalist (compact rows, plain values, square corners). */
+enum class UiStyle(override val english: String) : Labelled { CLASSIC("Classic"), MINIMALIST("Minimalist") }
 
 enum class FontSize(override val english: String, val scale: Float) : Labelled { SMALL("Small", 0.9f), MEDIUM("Medium", 1.0f), LARGE("Large", 1.15f), XLARGE("Extra large", 1.3f), LARGEST("Largest", 1.6f) }
 
@@ -387,6 +389,7 @@ data class AppSettings(
     // --- B2: appearance
     val accent: AccentColor = AccentColor.CYAN,
     val backgroundTheme: BackgroundTheme = BackgroundTheme.DARK,
+    val uiStyle: UiStyle = UiStyle.CLASSIC,
     val fontSize: FontSize = FontSize.MEDIUM,
     /** Panel transparency, 0 (solid) to 60 %. */
     val panelTransparency: Int = 0,
@@ -645,6 +648,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p[GOAL_ALERTS] = next.goalAlerts
             p[ACCENT] = next.accent.name
             p[BACKGROUND] = next.backgroundTheme.name
+            p[UI_STYLE] = next.uiStyle.name
             p[FONT_SIZE] = next.fontSize.name
             p[TRANSPARENCY] = next.panelTransparency
             p[CLOCK_SIZE] = next.clockSize.name
@@ -834,6 +838,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         goalAlerts = p[GOAL_ALERTS] ?: true,
         accent = enumOr(p[ACCENT], AccentColor.CYAN),
         backgroundTheme = enumOr(p[BACKGROUND], BackgroundTheme.DARK),
+        uiStyle = enumOr(p[UI_STYLE], UiStyle.CLASSIC),
         fontSize = enumOr(p[FONT_SIZE], FontSize.MEDIUM),
         panelTransparency = p[TRANSPARENCY] ?: 0,
         clockSize = enumOr(p[CLOCK_SIZE], ClockSize.MEDIUM),
@@ -1033,6 +1038,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val GOAL_ALERTS = booleanPreferencesKey("goal_alerts")
         private val ACCENT = stringPreferencesKey("accent")
         private val BACKGROUND = stringPreferencesKey("background_theme")
+        private val UI_STYLE = stringPreferencesKey("ui_style")
         private val FONT_SIZE = stringPreferencesKey("font_size")
         private val TRANSPARENCY = intPreferencesKey("panel_transparency")
         private val CLOCK_SIZE = stringPreferencesKey("clock_size")

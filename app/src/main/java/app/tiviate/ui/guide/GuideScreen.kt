@@ -542,14 +542,14 @@ private fun GuideScreenBody() {
             .onGloballyPositioned { guideOrigin = it.positionInRoot() }
             .then(
                 if (settings.guideOverlay) Modifier.background(Tokens.Background.copy(alpha = 0.82f))
-                else Modifier.backgroundWithHole(Tokens.Background, { previewRect?.translate(-guideOrigin) }, cornerRadius = 10.dp),
+                else Modifier.backgroundWithHole(Tokens.Background, { previewRect?.translate(-guideOrigin) }, cornerRadius = if (Tokens.minimal) Tokens.Radius else 10.dp),
             )
             .testTag("guide_screen"),
     ) {
         // Top: live preview of the playing channel and details of the focused programme.
         // "Smaller video preview in the TV guide" leaves more rows of the guide in view (Reddit, 5 Dec 2026).
         val top = if (settings.guideSmallPreview) 0.25f else 0.4f
-        Row(Modifier.fillMaxWidth().weight(top).padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = 24.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Row(Modifier.fillMaxWidth().weight(top).padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = 24.dp, bottom = if (Tokens.minimal) 8.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
             if (!settings.guideOverlay) Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).testTag("guide_preview"), contentAlignment = Alignment.Center) {
                 val playback by graph.player.engine.state.collectAsStateWithLifecycle()
                 VideoSlot(DisplayMode.FIT, 100, Modifier.fillMaxSize(), onBounds = { previewRect = it })
@@ -581,7 +581,7 @@ private fun GuideScreenBody() {
         }
 
         BoxWithConstraints(
-            Modifier.fillMaxWidth().weight(1f - top).padding(horizontal = 12.dp)
+            Modifier.fillMaxWidth().weight(1f - top).padding(horizontal = if (Tokens.minimal) 8.dp else 12.dp)
                 // One holder takes the keys for the grid and "This channel" alike (the guide's own key handling).
                 .focusRequester(gridFocus).focusable().onKeyEvent { handleKey(it.nativeKeyEvent) },
         ) {
@@ -628,10 +628,12 @@ private fun GuideScreenBody() {
                     // Read once here: rows that are not focused get the same inputs as before and skip redrawing.
                     val focusedRow = withTick(tick) { state.row }
                     val focusedBlock = withTick(tick) { state.focused }
+                    // Minimalist: while the tabs above have the remote, the grid's selection is drawn quieter (only the selected row gets it).
+                    val gridQuiet = Tokens.minimal && tabsFocused
                     val windowMs = state.windowMs
                     NowLine(viewStart, state.windowMs, now, stripWidth) // under the rows: shows between tiles, behind no words
                     BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val rowHeight = wholeRowHeight(maxHeight, usual = guideRowHeight(guideScale(settings)), smallest = 48.dp * guideScale(settings).coerceAtLeast(1f))
+                    val rowHeight = wholeRowHeight(maxHeight, usual = guideRowHeight(guideScale(settings)), smallest = (if (Tokens.minimal) MINIMAL_SMALLEST_ROW else 48.dp) * guideScale(settings).coerceAtLeast(1f))
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -672,6 +674,7 @@ private fun GuideScreenBody() {
                                 rowHeight = rowHeight,
                                 genreColours = settings.genreColours,
                                 guideLoaded = guideLoaded,
+                                quiet = isFocusedRow && gridQuiet,
                             )
                             }
                         }
@@ -774,18 +777,33 @@ private fun FocusDetails(block: FocusBlock?, channel: app.tiviate.data.db.Channe
     // The card only where the details keep room beside it: with the side menu and groups open the guide is narrow,
     // and a card at full size squeezed the title and times into one letter a line.
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxHeight()) {
-    val card = (block != null || channel != null) && maxWidth - maxHeight * 0.87f - 20.dp >= 240.dp
+    // Minimalist: no card at all; the details take the whole width and the time left is a line of accent text.
+    // Minimalist's narrower side menu leaves a sliver here while it is open: too narrow to read, so nothing is drawn.
+    if (Tokens.minimal && maxWidth < 180.dp) return@BoxWithConstraints
+    val card = !Tokens.minimal && (block != null || channel != null) && maxWidth - maxHeight * 0.87f - 20.dp >= 240.dp
+    // Minimalist: the programme's picture alone (no ring, no card), where the card would have fitted; none without one.
+    val picture = p?.iconUrl?.takeIf { Tokens.minimal && maxWidth - maxHeight * 0.87f - 20.dp >= 240.dp }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             channel?.name?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)) }
             Text(p?.title ?: t("No programme information"), maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
             if (block != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${formatTime(block.startMs)} – ${formatTime(block.stopMs)}" + (p?.episode?.let { "  ·  $it" } ?: ""), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
+                    Text(
+                        "${formatTime(block.startMs)} – ${formatTime(block.stopMs)}" + (p?.episode?.let { "  ·  $it" } ?: ""),
+                        // Minimalist: one line, ellipsised, so a long episode never squeezes out the time left after it.
+                        modifier = if (Tokens.minimal) Modifier.weight(1f, fill = false) else Modifier,
+                        maxLines = if (Tokens.minimal) 1 else Int.MAX_VALUE,
+                        overflow = if (Tokens.minimal) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize),
+                    )
                     if (p?.isNew == true) app.tiviate.ui.components.NewBadge()
+                    if (Tokens.minimal && live) Text(tf("%d min left", minutesLeft(block.stopMs, now)), maxLines = 1, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
                 }
                 // No room for the card: the time left as a line under the times, as before.
-                if (live && !card) {
+                if (live && !card && Tokens.minimal) {
+                    ProgressLine(progressOf(block.startMs, block.stopMs, now), Modifier.fillMaxWidth(), height = 2.dp)
+                } else if (live && !card) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         ProgressLine(progressOf(block.startMs, block.stopMs, now), Modifier.weight(1f))
                         Text(tf("%d min left", minutesLeft(block.stopMs, now)), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
@@ -798,6 +816,10 @@ private fun FocusDetails(block: FocusBlock?, channel: app.tiviate.data.db.Channe
         // Design 4: the time left as a ring on a card, over the programme's picture or the channel's logo.
         if (card) {
             TimeCard(p?.iconUrl, channel, block?.takeIf { live }?.let { progressOf(it.startMs, it.stopMs, now) to minutesLeft(it.stopMs, now) })
+        } else if (picture != null) {
+            Box(Modifier.fillMaxHeight().aspectRatio(0.87f, matchHeightConstraintsFirst = true).clip(Tokens.Shape)) {
+                RemoteImage(picture, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().testTag("guide_programme_icon"))
+            }
         }
     }
     }
@@ -867,16 +889,17 @@ internal fun ProgrammeDetailsDialog(p: app.tiviate.data.db.ProgrammeEntity?, sta
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusSoon(first) }
     Box(Modifier.fillMaxSize().background(Tokens.Scrim).testTag("programme_details"), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(620.dp).background(Tokens.Surface, Tokens.Shape).padding(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.width(620.dp).background(Tokens.Surface, Tokens.Shape).padding(if (Tokens.minimal) 16.dp else 28.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp)) {
             p?.iconUrl?.let { RemoteImage(it, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(240.dp).background(Tokens.Raised, Tokens.SmallShape)) }
-            Text(p?.title ?: t("No programme information"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.TitleSize, fontWeight = FontWeight.SemiBold))
+            Text(p?.title ?: t("No programme information"), style = TextStyle(color = Tokens.Text, fontSize = if (Tokens.minimal) Tokens.HeadingSize else Tokens.TitleSize, fontWeight = FontWeight.SemiBold))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${formatTime(startMs)} – ${formatTime(stopMs)}", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
                 if (p?.isNew == true) app.tiviate.ui.components.NewBadge()
             }
             p?.description?.let { Text(it, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize)) }
-            FocusSurface(onClick = onClose, modifier = Modifier.focusRequester(first), container = Tokens.Raised) {
-                Text(t("Close"), modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+            // Minimalist: Close a little further from the text (12 dp in all).
+            FocusSurface(onClick = onClose, modifier = Modifier.then(if (Tokens.minimal) Modifier.padding(top = Tokens.Gap) else Modifier).focusRequester(first), container = Tokens.Raised, shape = if (Tokens.minimal) Tokens.PillShape else Tokens.Shape) {
+                Text(t("Close"), modifier = if (Tokens.minimal) Modifier.padding(horizontal = 16.dp, vertical = 7.dp) else Modifier.padding(horizontal = 22.dp, vertical = 12.dp), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
             }
         }
     }

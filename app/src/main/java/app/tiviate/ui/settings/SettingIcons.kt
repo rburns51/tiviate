@@ -270,6 +270,7 @@ private val SETTING_ICONS: Map<String, ImageVector> = mapOf(
     "setting_catchup_guess" to Icons.Rounded.History,
     // Appearance
     "setting_accent" to Icons.Rounded.Palette,
+    "setting_ui_style" to Icons.Rounded.Palette,
     "setting_background" to Icons.Rounded.Wallpaper,
     "setting_font_size" to Icons.Rounded.FormatSize,
     "setting_guide_font_size" to Icons.Rounded.FormatSize,

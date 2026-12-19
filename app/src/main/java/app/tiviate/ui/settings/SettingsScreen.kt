@@ -84,6 +84,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -91,6 +92,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import app.tiviate.ui.components.GroupedRow
+import app.tiviate.ui.components.rowHelp
+import app.tiviate.ui.components.rowCentre
+import app.tiviate.ui.components.verticalEdgeFade
+import androidx.compose.ui.zIndex
+import app.tiviate.ui.player.tryFocus
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -128,6 +134,7 @@ import app.tiviate.data.db.PlaylistEntity
 import app.tiviate.data.db.PlaylistType
 import app.tiviate.ui.LocalGraph
 import app.tiviate.ui.LocalFormFactor
+import app.tiviate.ui.minimalTouchTarget
 import app.tiviate.ui.FormFactor
 import app.tiviate.ui.LocalNavigator
 import app.tiviate.ui.Screen
@@ -198,6 +205,30 @@ private object SettingsMemory {
      * playlist came back to the Settings list, not to Playlists). Back from the section clears it.
      */
     var phoneOpen: Section? = null
+    /** The playlist whose Edit row the focus goes back to when Settings returns from Edit playlist. */
+    var editedPlaylist: Long? = null
+    /** The row (its key) that opened a page (Add playlist, Option cards, Remote buttons): the focus goes back to it. */
+    var openedFrom: String? = null
+}
+
+/**
+ * A row that opens a page from Settings: back from that page (Back, Save or Cancel), the focus returns to this row
+ * instead of the section list (TV), as Edit playlist's row does. Its onClick sets [SettingsMemory.openedFrom] to [key].
+ */
+@Composable
+private fun pageRow(key: String): Modifier {
+    val row = remember { FocusRequester() }
+    val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val tv = LocalFormFactor.current == FormFactor.TV
+    LaunchedEffect(key) {
+        if (tv && SettingsMemory.openedFrom == key) {
+            SettingsMemory.openedFrom = null
+            refocusRow(row)
+            // The list can settle at its top after the focus lands (a row low in a long section): show the row.
+            repeat(3) { kotlinx.coroutines.delay(120); runCatching { inView.bringIntoView() } }
+        }
+    }
+    return Modifier.focusRequester(row).bringIntoViewRequester(inView)
 }
 
 /** Settings opens on API keys: the films' "free TMDB key" hint (sofiane, 11 Dec: TMDB was there but hard to find). */
@@ -212,22 +243,85 @@ private fun TwoPaneSettings(video: (@Composable (Modifier) -> Unit)? = null) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusSoon(first) }
 
+    val minimal = Tokens.minimal
+    // Minimalist on a TV: the focused row's help line sits in one bar under the list (rows show only their names).
+    // A fresh state per section, so a help line never outlives the section it came from.
+    val help = if (minimal && LocalFormFactor.current == FormFactor.TV) remember(section) { mutableStateOf<String?>(null) } else null
+
     // Scrolling lists reach the screen's bottom edge; a padding around them would slice rows off part-way up (see SectionColumn).
-    Row(Modifier.fillMaxSize().padding(horizontal = Tokens.SafeMargin).testTag("settings_screen"), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Column(Modifier.width(232.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(t("Settings"), style = BigTitle, modifier = Modifier.padding(start = 10.dp, top = 20.dp, bottom = 14.dp))
-            SectionList(section, first, Modifier.weight(1f), spacing = 4.dp) { section = it; SettingsMemory.section = it }
+    Row(Modifier.fillMaxSize().padding(horizontal = Tokens.SafeMargin).testTag("settings_screen"), horizontalArrangement = Arrangement.spacedBy(if (minimal) 20.dp else 24.dp)) {
+        Column(Modifier.width(if (minimal) 208.dp else 232.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(t("Settings"), style = BigTitle, modifier = Modifier.padding(start = 10.dp, top = if (minimal) 16.dp else 20.dp, bottom = if (minimal) 8.dp else 14.dp))
+            SectionList(section, first, Modifier.weight(1f), spacing = if (minimal) 2.dp else 4.dp) { section = it; SettingsMemory.section = it }
             video?.invoke(Modifier.padding(bottom = 20.dp).fillMaxWidth().aspectRatio(16f / 9f))
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            Text(section.label, style = BigTitle, modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 12.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) { SectionContent(section) }
+            Text(section.label, style = BigTitle, modifier = Modifier.padding(start = 4.dp, top = if (minimal) 16.dp else 20.dp, bottom = if (minimal) 8.dp else 12.dp))
+            // One tree for both styles: switching Appearance > Style keeps the section's rows (and the focus on Style)
+            // instead of building them again. Classic provides null, which is the default: nothing changes there.
+            // Minimalist: drawn over the help bar, so a dialog's scrim (see coverWindow) dims the whole screen.
+            Box(Modifier.weight(1f).fillMaxWidth().then(if (help != null) Modifier.zIndex(1f) else Modifier)) {
+                androidx.compose.runtime.CompositionLocalProvider(app.tiviate.ui.components.LocalRowHelp provides help) { SectionContent(section) }
+            }
+            if (help != null) HelpBar(help.value)
         }
     }
 }
 
+/**
+ * Minimalist on a TV: the focused row's help line, in a fixed bar of three lines under the section (empty, and without
+ * its line, when it has none). Its height follows the font size, so a long help line never clips.
+ */
+@Composable
+private fun HelpBar(text: String?) {
+    val lineHeight = 17.sp
+    val shown = !text.isNullOrEmpty()
+    val height = with(androidx.compose.ui.platform.LocalDensity.current) { (lineHeight * 3).toDp() }
+    Box(
+        Modifier.fillMaxWidth()
+            .drawBehind { if (shown) drawLine(Tokens.Outline, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
+            .padding(start = Tokens.RowPadH, end = Tokens.RowPadH, top = 8.dp, bottom = 14.dp)
+            .height(height)
+            .testTag("settings_help"),
+    ) {
+        if (!text.isNullOrEmpty()) Text(text, maxLines = 3, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, lineHeight = lineHeight))
+    }
+}
+
+/**
+ * Minimalist on a TV: reports this row's help line to the bar while the row has the focus, also when the line changes
+ * under the focus (a result such as "You have the latest version"), and takes it away when the focus leaves the row.
+ * Elsewhere it changes nothing (the help line stays under the row's name).
+ */
+@Composable
+internal fun Modifier.settingHelp(caption: String?): Modifier = rowHelp(caption)
+
+/** A setting's name and help line where nothing takes the focus: the help line always stays under the name. */
+@Composable
+private fun InlineRowText(label: String, caption: String?, modifier: Modifier = Modifier, color: Color = Tokens.Text) {
+    androidx.compose.runtime.CompositionLocalProvider(app.tiviate.ui.components.LocalRowHelp provides null) {
+        app.tiviate.ui.components.RowText(label, caption, modifier, color)
+    }
+}
+
+/**
+ * Least height of a settings row: [Tokens.RowMinHeight], but never under 48 dp on a touch screen in Minimalist
+ * (Classic's 56 dp is already more).
+ */
+@Composable
+private fun rowMinHeight(): androidx.compose.ui.unit.Dp =
+    if (Tokens.minimal && LocalFormFactor.current != FormFactor.TV) 48.dp else Tokens.RowMinHeight
+
+/** Classic: a rounded Surface panel. Minimalist: no panel, only a thin line above. */
+private fun Modifier.infoPanel(shape: androidx.compose.ui.graphics.Shape = AboutPanel): Modifier =
+    if (Tokens.minimal) drawBehind { drawLine(Tokens.Outline, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
+    else background(Tokens.Surface, shape)
+
 /** Page titles in Settings (design A): big and bold, like the welcome screen's. */
-private val BigTitle = TextStyle(color = Tokens.Text, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
+private val ClassicTitle = TextStyle(color = Tokens.Text, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
+/** Minimalist: a smaller, plainer title. */
+private val MinimalTitle = TextStyle(color = Tokens.Text, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+private val BigTitle: TextStyle get() = if (Tokens.minimal) MinimalTitle else ClassicTitle
 
 /**
  * Phones: what a section's scroll starts with (its big title, so the title scrolls away with the rows instead of
@@ -252,7 +346,7 @@ private fun PhoneSettings() {
     var titleGone by remember(s) { mutableStateOf(false) }
     val bigTitle = @Composable { text: String ->
         Text(
-            text, style = BigTitle.copy(fontSize = 34.sp, lineHeight = 38.sp),
+            text, style = if (Tokens.minimal) BigTitle.copy(fontSize = 26.sp, lineHeight = 30.sp) else BigTitle.copy(fontSize = 34.sp, lineHeight = 38.sp),
             modifier = Modifier.padding(start = 4.dp, top = if (s == null) 12.dp else 4.dp, bottom = 10.dp)
                 .onGloballyPositioned { titleGone = it.positionInRoot().y + it.size.height < barBottom },
         )
@@ -296,12 +390,15 @@ private fun PhoneSettings() {
 /** The sections; the list scrolls, so on a short screen (a TV, larger text) the last ones come into view too. */
 @Composable
 private fun SectionList(selectedSection: Section?, first: FocusRequester, modifier: Modifier, spacing: androidx.compose.ui.unit.Dp, onPick: (Section) -> Unit) {
+    val scroll = androidx.compose.foundation.rememberScrollState()
     Column(
         modifier
+            // Minimalist: sections cut by the list's edge fade out instead of ending mid-letter.
+            .then(if (Tokens.minimal) Modifier.verticalEdgeFade(scroll) else Modifier)
             // Back from a section's settings, focus returns to that section, not the one beside the row it left (Reddit,
             // Cool_Preference4053, 7 Dec 2026: Left from General's settings landed on Profiles).
             .then(if (selectedSection == null) Modifier else Modifier.focusProperties { onEnter = { first.requestFocus() } }.focusGroup())
-            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .verticalScroll(scroll)
             // Inside the scroll: room for the focused row's zoom and ring, which the scroll's clip would cut flat (and for the gesture bar).
             .padding(top = 6.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -316,9 +413,17 @@ private fun SectionList(selectedSection: Section?, first: FocusRequester, modifi
                     shape = Tokens.PillShape,
                     scale = 1.02f,
                 ) {
+                    if (Tokens.minimal) {
+                        // Minimalist: a compact line of text, no badge; the open section is accent text on the tinted fill.
+                        // At least 48 dp on a touch screen (a tablet's two-pane Settings).
+                        Row(Modifier.heightIn(min = if (LocalFormFactor.current != FormFactor.TV) 48.dp else 36.dp * app.tiviate.ui.theme.ThemeState.fontScale.coerceAtLeast(1f)).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = if (selected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal))
+                        }
+                    } else {
                     Row(Modifier.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionBadge(s, selected, 28.dp)
                         Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = if (selected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium))
+                    }
                     }
                 }
             }
@@ -342,16 +447,19 @@ private fun SectionBadge(s: Section, lit: Boolean, size: androidx.compose.ui.uni
 private fun SectionTiles(modifier: Modifier, header: @Composable () -> Unit = {}, onPick: (Section) -> Unit) {
     val graph = LocalGraph.current
     val settings by graph.settings.settings.collectAsStateWithLifecycle(graph.settings.latest)
-    Column(modifier.verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val minimal = Tokens.minimal
+    val gap = if (minimal) 6.dp else 10.dp
+    Column(modifier.verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
         header()
         Section.entries.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 pair.forEach { s ->
-                    FocusSurface(onClick = { onPick(s) }, modifier = Modifier.weight(1f).height(104.dp).testTag(s.tag), shape = RoundedCornerShape(22.dp), scale = 1f) {
-                        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                            SectionBadge(s, lit = s == Section.GENERAL, size = 36.dp)
+                    // Minimalist: a lower, square-ish tile with only the name and its value (no badge).
+                    FocusSurface(onClick = { onPick(s) }, modifier = Modifier.weight(1f).height(if (minimal) 64.dp else 104.dp).testTag(s.tag), shape = if (minimal) Tokens.Shape else RoundedCornerShape(22.dp), scale = 1f) {
+                        Column(Modifier.fillMaxSize().padding(if (minimal) 12.dp else 14.dp), verticalArrangement = if (minimal) Arrangement.Center else Arrangement.SpaceBetween) {
+                            if (Tokens.RowIcons) SectionBadge(s, lit = s == Section.GENERAL, size = 36.dp)
                             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold))
+                                Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 15.5.sp, fontWeight = if (minimal) FontWeight.SemiBold else FontWeight.Bold))
                                 sectionSummary(s, settings)?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = 12.sp)) }
                             }
                         }
@@ -412,6 +520,10 @@ private fun ProfilesSection() {
     var acting by remember { mutableStateOf<app.tiviate.data.db.ProfileEntity?>(null) }
     var renaming by remember { mutableStateOf<app.tiviate.data.db.ProfileEntity?>(null) }
     var choosing by remember { mutableStateOf<app.tiviate.data.db.ProfileEntity?>(null) }
+    // Back from the profile's menu (or its groups): the focus returns to that profile's row.
+    val profileRows = remember { mutableMapOf<Long, FocusRequester>() }
+    var backToProfile by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(backToProfile) { backToProfile?.let { id -> profileRows[id]?.let { refocusRow(it) }; backToProfile = null } }
     // The PIN first (switching to a profile that asks for it, or no longer asking): then [pinThen].
     var pinThen by remember { mutableStateOf<(() -> Unit)?>(null) }
     pinThen?.let { then ->
@@ -426,7 +538,7 @@ private fun ProfilesSection() {
             profiles.forEach { p ->
                 val pinned = settings.pinHash != null && p.id.toString() in settings.lockedProfiles
                 val note = listOfNotNull(t("Kids").takeIf { p.kids }, t("PIN").takeIf { pinned }, t("Watching").takeIf { p.id == settings.activeProfileId }).joinToString(" · ")
-                ValueRow(p.name, note, "setting_profile_${p.id}") { acting = p }
+                ValueRow(p.name, note, "setting_profile_${p.id}", modifier = Modifier.focusRequester(profileRows.getOrPut(p.id) { FocusRequester() })) { acting = p }
             }
             NavRow(t("Add profile"), { naming = false }, tag = "setting_add_profile")
             NavRow(t("Add kids profile"), {
@@ -478,10 +590,16 @@ private fun ProfilesSection() {
                 if (p.kids) add(app.tiviate.ui.player.Choice(t("Choose groups"), false) { acting = null; choosing = p })
                 if (!watching) add(app.tiviate.ui.player.Choice(t("Delete"), false) { acting = null; scope.launch { graph.profiles.delete(p.id) } })
             },
-            tag = "profile_menu", onDismiss = { acting = null },
+            tag = "profile_menu", onDismiss = { acting = null; backToProfile = p.id },
         )
+        androidx.activity.compose.BackHandler { acting = null; backToProfile = p.id }
     }
-    choosing?.let { p -> KidsGroupsDialog(p, onDone = { choosing = null }) }
+    choosing?.let { p -> KidsGroupsDialog(p, onDone = { choosing = null; backToProfile = p.id }) }
+}
+
+/** Focus back on the row that opened a picker once it is on screen again (the closed picker left it to the section list). */
+private suspend fun refocusRow(row: FocusRequester) {
+    repeat(30) { if (row.tryFocus()) return; kotlinx.coroutines.delay(16) }
 }
 
 /** Choose countries: the groups of the countries left out are hidden (and shown again when picked); groups with no country stay. */
@@ -504,6 +622,7 @@ private fun CountriesDialog(playlistId: Long, countries: Map<String, List<String
         message = t("The groups of the countries you leave out are hidden. Groups without a country stay as they are."),
         tag = "countries_dialog", onDismiss = onDone,
     )
+    androidx.activity.compose.BackHandler { onDone() }
 }
 
 /** A kids profile's groups, from every playlist that is on: OK adds or removes one, Done keeps them. */
@@ -527,6 +646,7 @@ private fun KidsGroupsDialog(profile: app.tiviate.data.db.ProfileEntity, onDone:
         },
         empty = t("Loading channels…"), tag = "kids_groups", onDismiss = onDone,
     )
+    androidx.activity.compose.BackHandler { onDone() }
 }
 
 /**
@@ -566,9 +686,10 @@ private fun ApiKeysSection() {
         ).forEachIndexed { i, (name, what, field) ->
             val service = services[i]
             // Design A: one panel per key: what it adds and its state on top, the field under them.
-            Column(Modifier.fillMaxWidth().background(Tokens.Surface, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Minimalist: no panel, a thin line above each key.
+            Column(Modifier.fillMaxWidth().infoPanel(RoundedCornerShape(24.dp)).padding(horizontal = Tokens.RowPadH, vertical = if (Tokens.minimal) 10.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    app.tiviate.ui.components.RowText(name, what, Modifier.weight(1f))
+                    InlineRowText(name, what, Modifier.weight(1f))
                     results[service]?.let { r ->
                         val (text, color) = when (r) {
                             app.tiviate.data.MetaRepository.KeyCheck.Works -> t("Key works") to Tokens.Cyan
@@ -582,17 +703,19 @@ private fun ApiKeysSection() {
                 TvTextField(t("Paste or type the key"), field.first, field.second, tag = "apikeys_${service.name.lowercase()}", hint = name, password = true)
             }
         }
-        ActionButton(if (checking) t("Checking…") else t("Save and check"), {
-            if (checking) return@ActionButton
-            checking = true
-            scope.launch {
-                graph.settings.update {
-                    it.copy(tmdbKey = tmdb.trim().ifEmpty { null }, omdbKey = omdb.trim().ifEmpty { null }, openSubtitlesKey = openSubtitles.trim().ifEmpty { null })
+        RowInset {
+            ActionButton(if (checking) t("Checking…") else t("Save and check"), {
+                if (checking) return@ActionButton
+                checking = true
+                scope.launch {
+                    graph.settings.update {
+                        it.copy(tmdbKey = tmdb.trim().ifEmpty { null }, omdbKey = omdb.trim().ifEmpty { null }, openSubtitlesKey = openSubtitles.trim().ifEmpty { null })
+                    }
+                    results = services.associateWith { graph.meta.check(it) }
+                    checking = false
                 }
-                results = services.associateWith { graph.meta.check(it) }
-                checking = false
-            }
-        }, primary = true, tag = "apikeys_check")
+            }, primary = true, tag = "apikeys_check")
+        }
         Caption(t("This product uses the TMDB API but is not endorsed or certified by TMDB."))
     }
 }
@@ -601,8 +724,8 @@ private fun ApiKeysSection() {
 @Composable
 private fun ApiKeysGuide() {
     val step = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize)
-    Column(Modifier.fillMaxWidth().background(Tokens.Surface, RoundedCornerShape(24.dp)).padding(20.dp).testTag("apikeys_guide_text"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Caption(t("Use a phone or a computer for the websites; then type each key here once, or paste it on a phone."))
+    Column(Modifier.fillMaxWidth().infoPanel(RoundedCornerShape(24.dp)).padding(if (Tokens.minimal) Tokens.RowPadH else 20.dp).testTag("apikeys_guide_text"), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 8.dp)) {
+        GuideNote(t("Use a phone or a computer for the websites; then type each key here once, or paste it on a phone."), first = true)
         Text("TMDB", style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
         Text(t("1. Create a free account on themoviedb.org."), style = step)
         Text(t("2. In your account settings, open API and ask for an API key (personal use)."), style = step)
@@ -614,8 +737,18 @@ private fun ApiKeysGuide() {
         Text(t("1. Create a free account on opensubtitles.com."), style = step)
         Text(t("2. Open opensubtitles.com/consumers, add a consumer (any name) and copy its API key into OpenSubtitles here."), style = step)
         Text(t("3. A free key allows a few subtitle downloads a day."), style = step)
-        Caption(t("To look titles up, Tiviate sends their names to these services. Your playlist, logins and viewing history stay on this device."))
+        GuideNote(t("To look titles up, Tiviate sends their names to these services. Your playlist, logins and viewing history stay on this device."), first = false)
     }
+}
+
+/**
+ * The guide's intro and closing note. Minimalist: the same inset as the steps (the guide is already inset; a [Caption]
+ * added its own on top) and some room before the closing note. Classic: a [Caption], as before.
+ */
+@Composable
+private fun GuideNote(text: String, first: Boolean) {
+    if (!Tokens.minimal) { Caption(text); return }
+    Text(text, Modifier.padding(top = if (first) 0.dp else 6.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, lineHeight = 17.sp))
 }
 
 /** Where the grouped panels and the lines between rows go; set while laying out, read while drawing. */
@@ -633,19 +766,29 @@ private class PanelGeometry {
 @Composable
 internal fun SectionColumn(content: @Composable () -> Unit) {
     val geometry = remember { PanelGeometry() }
+    // Minimalist: no panels; the rows stand on the screen with thin outline lines between them, edge to edge.
+    val minimal = Tokens.minimal
     val panel = Tokens.Surface
-    val line = Tokens.Background
+    val line = if (minimal) Tokens.Outline else Tokens.Background
     val top = LocalSectionTop.current
-    androidx.compose.runtime.CompositionLocalProvider(app.tiviate.ui.components.LocalRowIcon provides ::settingIcon) { Layout(
+    val scroll = rememberScrollState()
+    androidx.compose.runtime.CompositionLocalProvider(
+        app.tiviate.ui.components.LocalRowIcon provides ::settingIcon,
+        // Minimalist: the rows have no fill of their own until focused, so the list is flat (no tile per row).
+        app.tiviate.ui.components.LocalRowContainer provides (if (minimal) Color.Transparent else null),
+    ) { Layout(
         { top?.invoke(); content() },
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 48.dp).drawBehind {
+        Modifier.fillMaxSize()
+            // Minimalist: rows cut by the list's edge (under the title, above the help bar) fade out instead of ending mid-letter.
+            .then(if (minimal) Modifier.verticalEdgeFade(scroll) else Modifier)
+            .verticalScroll(scroll).padding(top = 6.dp, bottom = 48.dp).drawBehind {
             val corner = CornerRadius(24.dp.toPx())
-            geometry.panels.forEach { (top, bottom) -> drawRoundRect(panel, Offset(0f, top), Size(size.width, bottom - top), corner) }
-            val inset = 22.dp.toPx()
+            if (!minimal) geometry.panels.forEach { (top, bottom) -> drawRoundRect(panel, Offset(0f, top), Size(size.width, bottom - top), corner) }
+            val inset = if (minimal) 0f else 22.dp.toPx()
             geometry.lines.forEach { y -> drawLine(line, Offset(inset, y), Offset(size.width - inset, y), 1.dp.toPx()) }
         },
     ) { measurables, constraints ->
-        val pad = 6.dp.roundToPx()
+        val pad = if (minimal) 0 else 6.dp.roundToPx()
         val gap = 6.dp.roundToPx()
         val seam = 1.dp.roundToPx().coerceAtLeast(1)
         val width = constraints.maxWidth
@@ -690,24 +833,70 @@ internal fun SectionColumn(content: @Composable () -> Unit) {
     } }
 }
 
+/**
+ * Minimalist: a field, button or other item that is not a row, inset like the rows' text (there is no panel edge to
+ * line up with any more). Classic: as before.
+ */
 @Composable
-internal fun Caption(text: String) = Text(text, Modifier.padding(horizontal = 16.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, lineHeight = 17.sp))
+internal fun RowInset(content: @Composable () -> Unit) {
+    if (Tokens.minimal) Box(Modifier.fillMaxWidth().padding(horizontal = Tokens.RowPadH)) { content() } else content()
+}
+
+/** [RowInset] for a Row or Column that holds fields or buttons. */
+internal fun Modifier.rowInset(): Modifier = if (Tokens.minimal) padding(horizontal = Tokens.RowPadH) else this
+
+@Composable
+internal fun Caption(text: String) = Text(text, Modifier.padding(horizontal = Tokens.RowPadH), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, lineHeight = 17.sp))
+
+/**
+ * Help that follows a row (or a few) and belongs to it. Minimalist: right under the row (2 dp, not the list's 6 dp gap)
+ * and a little more room after it, so it doesn't float between two rows now that there is no panel. Classic: a [Caption].
+ */
+@Composable
+private fun Footnote(text: String) {
+    if (!Tokens.minimal) { Caption(text); return }
+    Text(
+        text,
+        Modifier.padding(horizontal = Tokens.RowPadH).layout { m, c ->
+            val p = m.measure(c)
+            val up = 4.dp.roundToPx()
+            val after = 6.dp.roundToPx()
+            layout(p.width, (p.height - up + after).coerceAtLeast(0)) { p.place(0, -up) }
+        },
+        style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, lineHeight = 17.sp),
+    )
+}
 
 /** A setting showing its current value in a pill; OK moves to the next choice. Its help line, if any, sits under the name. */
 @Composable
-internal fun ValueRow(label: String, value: String, tag: String, caption: String? = null, swatch: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
-    val badge = app.tiviate.ui.components.LocalRowIcon.current(tag)
-    FocusSurface(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).layoutId(GroupedRow).testTag(tag), shape = Tokens.RowShape, scale = 1.01f) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+internal fun ValueRow(label: String, value: String, tag: String, caption: String? = null, swatch: androidx.compose.ui.graphics.Color? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val badge = if (Tokens.RowIcons) app.tiviate.ui.components.LocalRowIcon.current(tag) else null
+    // Minimalist: the value is plain accent text, no pill.
+    val minimal = Tokens.minimal
+    // Minimalist: the value turns to the text colour while the row is focused (accent on the accent-tinted fill read poorly).
+    var focused by remember { mutableStateOf(false) }
+    // On a touch screen a tapped row keeps the focus without any fill: its value stays in the accent colour there.
+    val touched = minimal && LocalFormFactor.current != FormFactor.TV &&
+        androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Touch
+    FocusSurface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().heightIn(min = rowMinHeight()).layoutId(GroupedRow).settingHelp(caption).testTag(tag)
+            .then(if (minimal) Modifier.onFocusChanged { focused = it.hasFocus } else Modifier),
+        shape = Tokens.RowShape,
+        container = app.tiviate.ui.components.LocalRowContainer.current ?: Tokens.Surface,
+        scale = 1.01f,
+    ) {
+        Row(rowCentre().fillMaxWidth().padding(horizontal = Tokens.RowPadH, vertical = Tokens.RowPadV), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             badge?.let { app.tiviate.ui.components.RowIcon(it) }
             SideOrUnder(Modifier.weight(1f), { app.tiviate.ui.components.RowText(label, caption) }) {
                 Row(
-                    Modifier.widthIn(max = 280.dp).background(Tokens.Cyan.copy(alpha = 0.16f).compositeOver(Tokens.Surface), Tokens.PillShape).padding(horizontal = 14.dp, vertical = 6.dp),
+                    if (minimal) Modifier.widthIn(max = 280.dp)
+                    else Modifier.widthIn(max = 280.dp).background(Tokens.Cyan.copy(alpha = 0.16f).compositeOver(Tokens.Surface), Tokens.PillShape).padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    swatch?.let { Box(Modifier.size(14.dp).background(it, CircleShape)) }
-                    Text(value, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                    swatch?.let { Box(Modifier.size(if (minimal) 12.dp else 14.dp).background(it, CircleShape)) }
+                    Text(value, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = if (minimal && focused && !touched) Tokens.Text else Tokens.Cyan, fontSize = 14.sp, fontWeight = if (minimal) FontWeight.Medium else FontWeight.Bold))
                 }
             }
         }
@@ -741,17 +930,33 @@ private fun SideOrUnder(modifier: Modifier, text: @Composable () -> Unit, minTex
  * any setting, instead of a small button found with Left/Right.
  */
 @Composable
-internal fun NavRow(label: String, onClick: () -> Unit, tag: String? = null, caption: String? = null, danger: Boolean = false, icon: ImageVector? = null) {
+internal fun NavRow(
+    label: String, onClick: () -> Unit, tag: String? = null, caption: String? = null, danger: Boolean = false, icon: ImageVector? = null,
+    /** The caption is information (a state, a result), not help: always under the name, never in the help bar. */
+    inlineCaption: Boolean = false,
+    /** Where the focus is sent back to this row (a FocusRequester); Classic and Minimalist look the same either way. */
+    modifier: Modifier = Modifier,
+    /** A row that opens and closes something under it: Minimalist shows ⌄ / ⌃ (as [Folded] does) instead of ›. */
+    expanded: Boolean? = null,
+) {
     FocusSurface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).layoutId(GroupedRow).then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        modifier = modifier.fillMaxWidth().heightIn(min = rowMinHeight()).layoutId(GroupedRow).settingHelp(if (inlineCaption) null else caption).then(if (tag != null) Modifier.testTag(tag) else Modifier),
         shape = Tokens.RowShape,
+        container = app.tiviate.ui.components.LocalRowContainer.current ?: Tokens.Surface,
         scale = 1.01f,
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            (icon ?: app.tiviate.ui.components.LocalRowIcon.current(tag))?.let { app.tiviate.ui.components.RowIcon(it, danger) }
-            app.tiviate.ui.components.RowText(label, caption, Modifier.weight(1f), color = if (danger) Tokens.Danger else Tokens.Text)
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Tokens.TextSecondary, modifier = Modifier.size(22.dp))
+        Row(rowCentre().fillMaxWidth().padding(horizontal = Tokens.RowPadH, vertical = Tokens.RowPadV), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (Tokens.RowIcons) (icon ?: app.tiviate.ui.components.LocalRowIcon.current(tag))?.let { app.tiviate.ui.components.RowIcon(it, danger) }
+            app.tiviate.ui.components.RowText(label, caption, Modifier.weight(1f), color = if (danger) Tokens.Danger else Tokens.Text, inlineCaption = inlineCaption)
+            Icon(
+                when {
+                    expanded == null || !Tokens.minimal -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                    expanded -> Icons.Rounded.ExpandLess
+                    else -> Icons.Rounded.ExpandMore
+                },
+                contentDescription = null, tint = Tokens.TextSecondary, modifier = Modifier.size(22.dp),
+            )
         }
     }
 }
@@ -760,16 +965,36 @@ internal fun NavRow(label: String, onClick: () -> Unit, tag: String? = null, cap
 @Composable
 private fun StepperRow(label: String, labelTag: String, minus: String, minusTag: String, onMinus: () -> Unit, plus: String, plusTag: String, onPlus: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).layoutId(GroupedRow).padding(horizontal = 16.dp, vertical = 8.dp),
+        // One focus group as wide as the row: Up/Down from the rows around it land on its buttons. Alone, the small
+        // buttons on the right lost to the full-width rows above and below, and the D-pad could never reach them.
+        Modifier.fillMaxWidth().heightIn(min = rowMinHeight()).layoutId(GroupedRow).focusGroup().padding(horizontal = Tokens.RowPadH, vertical = if (Tokens.minimal) 4.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        SideOrUnder(Modifier.weight(1f), { Text(label, Modifier.testTag(labelTag), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium)) }) {
+        SideOrUnder(Modifier.weight(1f), { Text(label, Modifier.testTag(labelTag), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = if (Tokens.minimal) FontWeight.Normal else FontWeight.Medium)) }) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ActionButton(minus, onMinus, tag = minusTag)
-                ActionButton(plus, onPlus, tag = plusTag)
+                StepButton(minus, onMinus, minusTag)
+                StepButton(plus, onPlus, plusTag)
             }
         }
+    }
+}
+
+/** One of [StepperRow]'s buttons. Minimalist: outlined, no fill (48 dp tall on a touch screen). Classic: an [ActionButton]. */
+@Composable
+private fun StepButton(text: String, onClick: () -> Unit, tag: String) {
+    if (!Tokens.minimal) { ActionButton(text, onClick, tag = tag); return }
+    // The outline turns to the accent with the focus ring (which a touch screen doesn't show).
+    var focused by remember { mutableStateOf(false) }
+    val ring = focused && androidx.compose.ui.platform.LocalInputModeManager.current.inputMode != androidx.compose.ui.input.InputMode.Touch
+    FocusSurface(
+        onClick = onClick,
+        modifier = Modifier.minimalTouchTarget().onFocusChanged { focused = it.isFocused }
+            .border(1.dp, if (ring) Tokens.Cyan else Tokens.Outline, Tokens.PillShape).testTag(tag),
+        shape = Tokens.PillShape,
+        container = Color.Transparent,
+    ) {
+        Text(text, Modifier.align(Alignment.Center).padding(horizontal = 20.dp, vertical = 7.dp), maxLines = 1, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
     }
 }
 
@@ -777,11 +1002,12 @@ private fun StepperRow(label: String, labelTag: String, minus: String, minusTag:
 @Composable
 internal fun InfoRow(label: String, caption: String? = null, color: androidx.compose.ui.graphics.Color = Tokens.Text, trailing: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).layoutId(GroupedRow).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = Tokens.RowMinHeight).layoutId(GroupedRow).padding(horizontal = Tokens.RowPadH, vertical = Tokens.RowPadV),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        app.tiviate.ui.components.RowText(label, caption, Modifier.weight(1f), color = color)
+        // Nothing here takes the focus, so the help line stays under the name (also with the Minimalist help bar).
+        InlineRowText(label, caption, Modifier.weight(1f), color = color)
         trailing?.invoke()
     }
 }
@@ -791,8 +1017,9 @@ internal fun InfoRow(label: String, caption: String? = null, color: androidx.com
 private fun StatePill(text: String, color: androidx.compose.ui.graphics.Color, tag: String) {
     Text(
         text,
-        Modifier.background(color.copy(alpha = 0.16f).compositeOver(Tokens.Surface), Tokens.PillShape).padding(horizontal = 12.dp, vertical = 5.dp).testTag(tag),
-        style = TextStyle(color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+        // Minimalist: plain coloured text, no pill.
+        (if (Tokens.minimal) Modifier else Modifier.background(color.copy(alpha = 0.16f).compositeOver(Tokens.Surface), Tokens.PillShape).padding(horizontal = 12.dp, vertical = 5.dp)).testTag(tag),
+        style = TextStyle(color = color, fontSize = 13.sp, fontWeight = if (Tokens.minimal) FontWeight.SemiBold else FontWeight.Bold),
     )
 }
 
@@ -805,6 +1032,9 @@ private fun GeneralSection() {
     val settings by graph.settings.settings.collectAsStateWithLifecycle(graph.settings.latest)
     var ua by remember(settings.defaultUserAgent) { mutableStateOf(settings.defaultUserAgent.orEmpty()) }
     var pickLanguage by remember { mutableStateOf(false) }
+    val languageRow = remember { FocusRequester() }
+    var backToLanguage by remember { mutableStateOf(false) }
+    LaunchedEffect(backToLanguage) { if (backToLanguage) { refocusRow(languageRow); backToLanguage = false } }
     fun update(transform: (AppSettings) -> AppSettings) = scope.launch { graph.settings.update(transform) }
     if (pickLanguage) {
         app.tiviate.ui.player.ChoiceDialog(
@@ -814,12 +1044,14 @@ private fun GeneralSection() {
                     app.tiviate.ui.player.Choice(name, settings.language == tag) { pickLanguage = false; update { it.copy(language = tag) } }
                 },
             tag = "language_dialog",
-            onDismiss = { pickLanguage = false },
+            onDismiss = { pickLanguage = false; backToLanguage = true },
         )
+        // Back closes the list only (it also left Settings), and the focus goes back to the Language row.
+        androidx.activity.compose.BackHandler { pickLanguage = false; backToLanguage = true }
         return
     }
     SectionColumn {
-        ValueRow(t("Language"), settings.language?.let { tag -> app.tiviate.ui.I18n.LANGUAGES.firstOrNull { it.first == tag }?.second } ?: t("TV's language"), "setting_language") { pickLanguage = true }
+        ValueRow(t("Language"), settings.language?.let { tag -> app.tiviate.ui.I18n.LANGUAGES.firstOrNull { it.first == tag }?.second } ?: t("TV's language"), "setting_language", modifier = Modifier.focusRequester(languageRow)) { pickLanguage = true }
         Heading(t("When Tiviate starts"))
         ToggleRow(t("Open last channel fullscreen on start"), settings.startFullscreen, { update { it.copy(startFullscreen = !it.startFullscreen) } }, tag = "setting_start_fullscreen", caption = t("When off, Tiviate starts on the TV guide; OK on a channel plays it."))
         // Phones upright (GitHub discussion #42): the last channel plays below the list; a TV always resumes it.
@@ -846,12 +1078,12 @@ private fun GeneralSection() {
         ToggleRow(t("Confirm exit with a second Back"), settings.confirmExit, { update { it.copy(confirmExit = !it.confirmExit) } }, tag = "setting_confirm_exit")
         ToggleRow(t("Keep the channel playing in Settings"), settings.playInSettings, { update { it.copy(playInSettings = !it.playInSettings) } }, tag = "setting_play_in_settings", caption = t("To lock Settings with a PIN: Parental control → Lock Settings too."))
         Heading(t("Connection"))
-        TvTextField(t("Default User-Agent (optional)"), ua, { ua = it }, tag = "setting_ua", hint = t("Leave empty to use Tiviate's"))
-        ActionButton(t("Save User-Agent"), { update { it.copy(defaultUserAgent = ua.trim().ifEmpty { null }) } })
+        RowInset { TvTextField(t("Default User-Agent (optional)"), ua, { ua = it }, tag = "setting_ua", hint = t("Leave empty to use Tiviate's")) }
+        RowInset { ActionButton(t("Save User-Agent"), { update { it.copy(defaultUserAgent = ua.trim().ifEmpty { null }) } }) }
         var udpProxy by remember(settings.udpProxy) { mutableStateOf(settings.udpProxy.orEmpty()) }
-        TvTextField(t("UDP proxy (optional)"), udpProxy, { udpProxy = it }, tag = "setting_udp_proxy", hint = "192.168.1.1:4022")
+        RowInset { TvTextField(t("UDP proxy (optional)"), udpProxy, { udpProxy = it }, tag = "setting_udp_proxy", hint = "192.168.1.1:4022") }
         Caption(t("For udp:// and rtp:// multicast channels: the address of a udpxy proxy on your network."))
-        ActionButton(t("Save proxy"), { update { it.copy(udpProxy = udpProxy.trim().ifEmpty { null }) } }, tag = "setting_udp_proxy_save")
+        RowInset { ActionButton(t("Save proxy"), { update { it.copy(udpProxy = udpProxy.trim().ifEmpty { null }) } }, tag = "setting_udp_proxy_save") }
     }
 }
 
@@ -896,8 +1128,8 @@ private fun RemoteSection() {
             scope.launch { graph.settings.update { it.copy(leftToArchive = !it.leftToArchive) } }
         }, tag = "setting_left_archive", caption = t("Channels with an archive, in the TV guide and the channel list: Left goes to the programmes you can watch again. Hold Left for the groups."))
         val nav = LocalNavigator.current
-        NavRow(t("Option cards (show, hide, order)"), { nav.push(Screen.OptionCards) }, tag = "setting_option_cards")
-        NavRow(t("Remote buttons"), { nav.push(Screen.RemoteButtonSettings) }, tag = "setting_remote_buttons")
+        NavRow(t("Option cards (show, hide, order)"), { SettingsMemory.openedFrom = "option_cards"; nav.push(Screen.OptionCards) }, tag = "setting_option_cards", modifier = pageRow("option_cards"))
+        NavRow(t("Remote buttons"), { SettingsMemory.openedFrom = "remote_buttons"; nav.push(Screen.RemoteButtonSettings) }, tag = "setting_remote_buttons", modifier = pageRow("remote_buttons"))
     }
 }
 
@@ -933,14 +1165,14 @@ private fun RecordingSection() {
                 scope.launch { graph.settings.update { it.copy(recordingFolder = next.path) } }
             }
         }
-        if (folders.size == 1) Caption(t("Plug in a USB drive to record onto it."))
+        if (folders.size == 1) Footnote(t("Plug in a USB drive to record onto it."))
         ValueRow(t("Start recordings early"), tf("%d min", settings.recordEarlyMin), "setting_record_early") {
             scope.launch { graph.settings.update { it.copy(recordEarlyMin = listOf(0, 1, 2, 5, 10, 15).after(it.recordEarlyMin)) } }
         }
         ValueRow(t("End recordings late"), tf("%d min", settings.recordLateMin), "setting_record_late") {
             scope.launch { graph.settings.update { it.copy(recordLateMin = listOf(0, 2, 5, 10, 15, 30, 45, 60, 90).after(it.recordLateMin)) } }
         }
-        Caption(t("Guides are often a few minutes off: a programme recorded from the TV guide starts this much earlier and ends this much later."))
+        Footnote(t("Guides are often a few minutes off: a programme recorded from the TV guide starts this much earlier and ends this much later."))
         ToggleRow(t("Download films and episodes"), settings.downloads, { scope.launch { graph.settings.update { it.copy(downloads = !it.downloads) } } }, tag = "setting_downloads", caption = t("A Download button on films, and hold OK on an episode. Downloads are kept, played and deleted with the recordings; while one downloads it uses one of your provider's connections."))
         NavRow(t("Open recordings"), { nav.push(Screen.Recordings) }, tag = "setting_open_recordings")
     }
@@ -957,6 +1189,15 @@ private fun ParentalSection() {
     var firstPin by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
     var settingWord by remember { mutableStateOf(false) }
+    // The row that opened the PIN pad (Set, Change, Turn off): the focus goes back to it when the pad closes
+    // (it fell to the section list). Gone (a PIN just set or removed): the focus stays where it fell.
+    val pinSetRow = remember { FocusRequester() }
+    val pinChangeRow = remember { FocusRequester() }
+    val pinOffRow = remember { FocusRequester() }
+    var pinFrom by remember { mutableStateOf<FocusRequester?>(null) }
+    var backToPinRow by remember { mutableStateOf(false) }
+    LaunchedEffect(backToPinRow) { if (backToPinRow) { pinFrom?.let { refocusRow(it) }; backToPinRow = false } }
+    fun closePin() { step = null; backToPinRow = true }
     if (settingWord) {
         app.tiviate.ui.organise.TextInputDialog(t("Recovery word"), t("A word only grown-ups know (empty: none)"), "", onSave = { word ->
             settingWord = false
@@ -969,7 +1210,7 @@ private fun ParentalSection() {
         Caption(t("A 4-digit PIN locks the channels and groups you choose. Long-press OK on a channel (or in a group) and pick Lock. Locked channels ask for the PIN before they play."))
         Caption(t("The same PIN can lock Settings too, so nobody changes them without it (Lock Settings too, once a PIN is set)."))
         if (settings.pinHash == null) {
-            NavRow(t("Set a PIN"), { note = null; step = PinStep.NEW }, tag = "setting_pin_set")
+            NavRow(t("Set a PIN"), { note = null; pinFrom = pinSetRow; step = PinStep.NEW }, tag = "setting_pin_set", modifier = Modifier.focusRequester(pinSetRow))
         } else {
             Caption(tf("Locked: %1\$d channels, %2\$d groups", settings.lockedChannels.size, settings.lockedGroups.size))
             ToggleRow(t("Lock Settings too"), settings.lockSettings, {
@@ -994,14 +1235,14 @@ private fun ParentalSection() {
                 scope.launch { graph.settings.update { it.copy(pinTimeoutSec = listOf(0, 30, 60, 120).after(it.pinTimeoutSec)) } }
             }
             ToggleRow(t("Pause the PIN after 5 wrong tries"), settings.pinLockout, { scope.launch { graph.settings.update { it.copy(pinLockout = !it.pinLockout) } } }, tag = "setting_pin_lockout")
-            NavRow(t("Change PIN"), { note = null; step = PinStep.CHECK_THEN_NEW }, tag = "setting_pin_change")
+            NavRow(t("Change PIN"), { note = null; pinFrom = pinChangeRow; step = PinStep.CHECK_THEN_NEW }, tag = "setting_pin_change", modifier = Modifier.focusRequester(pinChangeRow))
             ValueRow(t("Recovery word"), if (settings.pinRecoveryHash != null) t("Set") else t("None"), "setting_pin_recovery", caption = t("If the PIN is forgotten, the PIN pad's Forgot PIN? takes this word instead: it opens the lock and removes the PIN, to choose a new one.")) { settingWord = true }
-            NavRow(t("Turn off parental control"), { note = null; step = PinStep.CHECK_THEN_OFF }, tag = "setting_pin_off", danger = true)
+            NavRow(t("Turn off parental control"), { note = null; pinFrom = pinOffRow; step = PinStep.CHECK_THEN_OFF }, tag = "setting_pin_off", danger = true, modifier = Modifier.focusRequester(pinOffRow))
         }
         note?.let { Caption(it) }
     }
     when (step) {
-        PinStep.NEW -> PinDialog(t("Choose a 4-digit PIN"), onPin = { pin -> firstPin = pin; step = PinStep.CONFIRM; true }, onCancel = { step = null })
+        PinStep.NEW -> PinDialog(t("Choose a 4-digit PIN"), onPin = { pin -> firstPin = pin; step = PinStep.CONFIRM; true }, onCancel = { closePin() })
         PinStep.CONFIRM -> PinDialog(t("Enter the same PIN again"), onPin = { pin ->
             if (pin == firstPin) {
                 scope.launch { graph.settings.update { it.copy(pinHash = Parental.hash(pin)) } }
@@ -1010,9 +1251,9 @@ private fun ParentalSection() {
             } else {
                 note = t("The PINs didn't match. Try again.")
             }
-            step = null
+            closePin()
             true
-        }, onCancel = { step = null })
+        }, onCancel = { closePin() })
         PinStep.CHECK_THEN_NEW, PinStep.CHECK_THEN_OFF -> PinDialog(t("Enter the current PIN"), onPin = { pin ->
             Parental.matches(settings, pin).also { ok ->
                 if (!ok) return@also
@@ -1021,16 +1262,19 @@ private fun ParentalSection() {
                 } else {
                     scope.launch { graph.settings.update { it.copy(pinHash = null, pinRecoveryHash = null, lockedChannels = emptySet(), lockedGroups = emptySet(), lockSettings = false) } }
                     note = t("Parental control is off")
-                    step = null
+                    closePin()
                 }
             }
-        }, onCancel = { step = null })
+        }, onCancel = { closePin() })
         null -> Unit
     }
 }
 
 @Composable
-internal fun Heading(text: String) = Text(text, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp), style = TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
+internal fun Heading(text: String) =
+    // Minimalist: a small secondary label over its rows, in line with their names.
+    if (Tokens.minimal) Text(text, Modifier.padding(start = Tokens.RowPadH, top = 10.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
+    else Text(text, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp), style = TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
 
 @Composable
 private fun PlaylistsSection() {
@@ -1040,15 +1284,24 @@ private fun PlaylistsSection() {
     val playlists by graph.playlists.playlists.collectAsStateWithLifecycle(emptyList())
     val settings by graph.settings.settings.collectAsStateWithLifecycle(graph.settings.latest)
     var confirm by remember { mutableStateOf<PlaylistEntity?>(null) }
+    // Where the focus goes back to after the confirm box closes without deleting: that playlist's Delete row (the
+    // rows were built again and the focus fell to the sections).
+    var backToDelete by remember { mutableStateOf<Long?>(null) }
+    val deleteRow = remember { FocusRequester() }
 
     val pending = confirm
     if (pending != null) {
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { focusSoon(first) }
-        Column(Modifier.fillMaxWidth().background(Tokens.Surface, Tokens.Shape).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Back closes the box (it left Settings).
+        androidx.activity.compose.BackHandler { backToDelete = pending.id; confirm = null }
+        val minimal = Tokens.minimal
+        Column(Modifier.fillMaxWidth().background(Tokens.Surface, Tokens.Shape).padding(if (minimal) 16.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(if (minimal) Tokens.Gap else 12.dp)) {
             Text(tf("Delete “%s”?", pending.name), style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
-            Caption(t("Its channels, favorites and history on this device are removed."))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Minimalist: the text starts where the title does ([Caption] adds the rows' inset).
+            if (minimal) Text(t("Its channels, favorites and history on this device are removed."), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, lineHeight = 17.sp))
+            else Caption(t("Its channels, favorites and history on this device are removed."))
+            Row(horizontalArrangement = Arrangement.spacedBy(if (minimal) 8.dp else 12.dp)) {
                 ActionButton(t("Delete"), {
                     confirm = null
                     // On the app's scope: leaving Settings right away must not stop a delete halfway.
@@ -1063,13 +1316,15 @@ private fun PlaylistsSection() {
                             graph.settings.update { it.copy(activePlaylistId = (remaining.firstOrNull { p -> p.enabled } ?: remaining.first()).id, lastChannelKey = null, lastGroup = null) }
                         }
                     }
-                }, Modifier.focusRequester(first), primary = true, tag = "confirm_delete")
-                ActionButton(t("Cancel"), { confirm = null })
+                    // Minimalist: a red word on the button, a red-tinted fill when focused (Classic: the filled accent button).
+                }, Modifier.focusRequester(first), primary = !minimal, danger = minimal, tag = "confirm_delete")
+                ActionButton(t("Cancel"), { backToDelete = pending.id; confirm = null })
             }
         }
         return
     }
 
+    LaunchedEffect(backToDelete) { if (backToDelete != null) { focusSoon(deleteRow); backToDelete = null } }
     SectionColumn {
         // Your playlists first: most come here to manage them; the options follow, grouped.
         // The same player model the Live screen uses: switching here plays the new playlist there.
@@ -1077,7 +1332,10 @@ private fun PlaylistsSection() {
         playlists.forEachIndexed { i, p ->
             // Keyed: after Move up / down the focused button travels with its playlist.
             androidx.compose.runtime.key(p.id) {
-                PlaylistCard(i, p, active = p.id == settings.activePlaylistId, movable = playlists.size > 1, onDelete = { confirm = p }, onUse = { player.switchPlaylist(p.id); nav.replaceAll(Screen.Player) })
+                PlaylistCard(
+                    i, p, active = p.id == settings.activePlaylistId, movable = playlists.size > 1, onDelete = { confirm = p }, onUse = { player.switchPlaylist(p.id); nav.replaceAll(Screen.Player) },
+                    deleteFocus = deleteRow.takeIf { backToDelete == p.id },
+                )
             }
         }
         if (playlists.any { !it.enabled }) Caption(t("A playlist that is off keeps its channels but is not updated, not offered when switching and not used as a backup."))
@@ -1092,10 +1350,10 @@ private fun PlaylistsSection() {
         }
         // Rows, not a line of buttons: Down walks through them like the settings (design A); same words as the welcome screen.
         Heading(t("Add another playlist"))
-        NavRow(t("M3U link"), { nav.push(Screen.AddPlaylist(PlaylistType.M3U_URL)) }, caption = t("Paste a playlist web address"), icon = Icons.Rounded.Link)
-        NavRow(t("Xtream Codes"), { nav.push(Screen.AddPlaylist(PlaylistType.XTREAM)) }, caption = t("Server, username and password"), icon = Icons.Rounded.Key)
-        NavRow(t("Stalker portal"), { nav.push(Screen.AddPlaylist(PlaylistType.STALKER)) }, tag = "add_stalker", caption = t("Portal address and MAC"))
-        NavRow(t("Local file"), { nav.push(Screen.AddPlaylist(PlaylistType.M3U_FILE)) }, caption = t("An .m3u file on this device"), icon = Icons.Rounded.FolderOpen)
+        NavRow(t("M3U link"), { SettingsMemory.openedFrom = "add_m3u"; nav.push(Screen.AddPlaylist(PlaylistType.M3U_URL)) }, caption = t("Paste a playlist web address"), icon = Icons.Rounded.Link, modifier = pageRow("add_m3u"))
+        NavRow(t("Xtream Codes"), { SettingsMemory.openedFrom = "add_xtream"; nav.push(Screen.AddPlaylist(PlaylistType.XTREAM)) }, caption = t("Server, username and password"), icon = Icons.Rounded.Key, modifier = pageRow("add_xtream"))
+        NavRow(t("Stalker portal"), { SettingsMemory.openedFrom = "add_stalker"; nav.push(Screen.AddPlaylist(PlaylistType.STALKER)) }, tag = "add_stalker", caption = t("Portal address and MAC"), modifier = pageRow("add_stalker"))
+        NavRow(t("Local file"), { SettingsMemory.openedFrom = "add_file"; nav.push(Screen.AddPlaylist(PlaylistType.M3U_FILE)) }, caption = t("An .m3u file on this device"), icon = Icons.Rounded.FolderOpen, modifier = pageRow("add_file"))
         // Organise from your phone (0.7.4): the page is served only while this panel is open.
         val active = settings.activePlaylistId
         if (active != null) {
@@ -1129,7 +1387,8 @@ private fun PlaylistsSection() {
                 val half = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx() } / 2
                 var panelSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
                 LaunchedEffect(panelSize) {
-                    if (panelSize.height > 0) inView.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, panelSize.width.toFloat(), minOf(panelSize.height.toFloat(), half)))
+                    // Minimalist: at most once, briefly, so the list always comes to rest.
+                    if (panelSize.height > 0) kotlinx.coroutines.withTimeoutOrNull(600) { inView.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, panelSize.width.toFloat(), minOf(panelSize.height.toFloat(), half))) }
                 }
                 app.tiviate.ui.components.PhonePanel(
                     app.tiviate.data.PhoneLink.Form.ORGANISE, onReceive = {},
@@ -1190,7 +1449,7 @@ private fun updateSummary(r: app.tiviate.data.sync.UpdateReport): String = build
 }.joinToString("\n")
 
 @Composable
-private fun PlaylistCard(index: Int, p: PlaylistEntity, active: Boolean, movable: Boolean, onDelete: () -> Unit, onUse: () -> Unit) {
+private fun PlaylistCard(index: Int, p: PlaylistEntity, active: Boolean, movable: Boolean, onDelete: () -> Unit, onUse: () -> Unit, deleteFocus: FocusRequester? = null) {
     val graph = LocalGraph.current
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
@@ -1202,11 +1461,15 @@ private fun PlaylistCard(index: Int, p: PlaylistEntity, active: Boolean, movable
     var namesEditor by remember(p.id) { mutableStateOf(false) }
     // Choose countries (an imd-tv idea, 0.7.4): offered when the groups name two countries or more.
     var choosingCountries by remember { mutableStateOf(false) }
+    // Closing the countries list: the focus returns to its row.
+    val countriesRow = remember { FocusRequester() }
+    var backToCountries by remember { mutableStateOf(false) }
+    LaunchedEffect(backToCountries) { if (backToCountries) { refocusRow(countriesRow); backToCountries = false } }
     val countries by produceState(emptyMap<String, List<String>>(), p.id, p.lastSyncAt) {
         value = graph.channels.allGroups(p.id).first().mapNotNull { g -> app.tiviate.core.match.GroupCountry.of(g.name)?.let { it to g.name } }
             .groupBy({ it.first }, { it.second })
     }
-    if (choosingCountries) CountriesDialog(p.id, countries) { choosingCountries = false }
+    if (choosingCountries) CountriesDialog(p.id, countries) { choosingCountries = false; backToCountries = true }
     // What to load (an imd-tv idea, 0.7.4): only accounts with films and series offer it.
     var loadChoices by remember { mutableStateOf(false) }
     val hasLibrary = remember(p) { p.type == app.tiviate.data.db.PlaylistType.STALKER || runCatching { app.tiviate.data.LibraryRepository.libraryCreds(p) }.getOrNull() != null }
@@ -1228,16 +1491,23 @@ private fun PlaylistCard(index: Int, p: PlaylistEntity, active: Boolean, movable
     }
     // Design A: the playlist is one panel of rows in the Settings list (they group by themselves): what it is first,
     // then each action as a row with a › that Down reaches, instead of a block of small buttons.
-    Column(Modifier.fillMaxWidth().layoutId(GroupedRow).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Minimalist: no gradient badge, the name smaller, and Active / Off as plain coloured words instead of pills.
+    val minimal = Tokens.minimal
+    Column(Modifier.fillMaxWidth().layoutId(GroupedRow).padding(if (minimal) Tokens.RowPadH else 16.dp), verticalArrangement = Arrangement.spacedBy(if (minimal) 8.dp else 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(48.dp).background(Tokens.BrandGradient, CircleShape), contentAlignment = Alignment.Center) {
+            if (!minimal) Box(Modifier.size(48.dp).background(Tokens.BrandGradient, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(typeIcon, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(24.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(p.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold))
+                    Text(p.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = if (minimal) 17.sp else 19.sp, fontWeight = if (minimal) FontWeight.SemiBold else FontWeight.Bold))
+                    if (minimal) {
+                        if (active) Text(t("Active"), style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
+                        if (!p.enabled) Text(t("Off"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold), modifier = Modifier.testTag("playlist_off_$index"))
+                    } else {
                     if (active) Text(t("Active"), style = TextStyle(color = Tokens.Background, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold), modifier = Modifier.background(Tokens.Cyan, Tokens.PillShape).padding(horizontal = 10.dp, vertical = 2.dp))
                     if (!p.enabled) Text(t("Off"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold), modifier = Modifier.background(Tokens.TextSecondary.copy(alpha = 0.35f), Tokens.PillShape).padding(horizontal = 10.dp, vertical = 2.dp).testTag("playlist_off_$index"))
+                    }
                 }
                 Text(
                     when (p.type) {
@@ -1250,16 +1520,18 @@ private fun PlaylistCard(index: Int, p: PlaylistEntity, active: Boolean, movable
                 )
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            channels?.let { InfoChip(Icons.Rounded.LiveTv, "$it") }
-            p.lastSyncAt?.let { InfoChip(Icons.Rounded.Sync, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))) }
+        // Minimalist: the facts as plain icon-and-text items, no chips.
+        val chip: @Composable (ImageVector, String, Color) -> Unit = { icon, text, tint -> if (minimal) PlainFact(icon, text, tint) else InfoChip(icon, text, tint) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(if (minimal) 16.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (minimal) 4.dp else 8.dp)) {
+            channels?.let { chip(Icons.Rounded.LiveTv, "$it", Tokens.TextSecondary) }
+            p.lastSyncAt?.let { chip(Icons.Rounded.Sync, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)), Tokens.TextSecondary) }
             account?.let { a ->
-                a.status?.let { InfoChip(Icons.Rounded.VerifiedUser, it, if (it.equals("Active", ignoreCase = true)) Tokens.Cyan else Tokens.Danger) }
+                a.status?.let { chip(Icons.Rounded.VerifiedUser, it, if (it.equals("Active", ignoreCase = true)) Tokens.Cyan else Tokens.Danger) }
                 a.expiresAtMs?.let { exp ->
                     val days = ((exp - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0)
-                    InfoChip(Icons.Rounded.Event, tf("Expires %s", DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(exp))) + "  ·  $days d", if (days < 7) Tokens.Danger else Tokens.TextSecondary)
+                    chip(Icons.Rounded.Event, tf("Expires %s", DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(exp))) + "  ·  $days d", if (days < 7) Tokens.Danger else Tokens.TextSecondary)
                 }
-                a.maxConnections?.let { InfoChip(Icons.Rounded.Devices, "${a.activeConnections ?: 0}/$it") }
+                a.maxConnections?.let { chip(Icons.Rounded.Devices, "${a.activeConnections ?: 0}/$it", Tokens.TextSecondary) }
             }
         }
         p.lastError?.let { Text(it, style = TextStyle(color = Tokens.Danger, fontSize = Tokens.CaptionSize)) }
@@ -1269,22 +1541,29 @@ private fun PlaylistCard(index: Int, p: PlaylistEntity, active: Boolean, movable
     // caption of this row, not a row of its own: nothing new to focus, and the label keeps its place under the focus.
     NavRow(if (syncing) t("Updating…") else t("Update now"), {
         if (p.id !in graph.playlists.updating.value) graph.appScope.launch { graph.playlists.sync(p.id).collect { } }
-    }, tag = "playlist_refresh_$index", icon = Icons.Rounded.Refresh, caption = report?.let { updateSummary(it) })
-    NavRow(t("Edit"), { nav.push(Screen.AddPlaylist(p.type, editId = p.id)) }, tag = "playlist_edit_$index", icon = Icons.Rounded.Edit)
-    NavRow(t("Names editor"), { namesEditor = !namesEditor }, tag = "playlist_names_$index", icon = Icons.Rounded.TextFields)
+    }, tag = "playlist_refresh_$index", icon = Icons.Rounded.Refresh, caption = report?.let { updateSummary(it) }, inlineCaption = true)
+    // Back from Edit playlist (Save or Cancel), the focus returns to this row instead of the section list (TV).
+    val editRow = remember { FocusRequester() }
+    val tv = LocalFormFactor.current == FormFactor.TV
+    LaunchedEffect(p.id) { if (tv && SettingsMemory.editedPlaylist == p.id) { SettingsMemory.editedPlaylist = null; focusSoon(editRow) } }
+    NavRow(t("Edit"), { SettingsMemory.editedPlaylist = p.id; nav.push(Screen.AddPlaylist(p.type, editId = p.id)) }, tag = "playlist_edit_$index", icon = Icons.Rounded.Edit, modifier = Modifier.focusRequester(editRow))
+    NavRow(t("Names editor"), { namesEditor = !namesEditor }, tag = "playlist_names_$index", icon = Icons.Rounded.TextFields, expanded = namesEditor)
     if (namesEditor) {
         Caption(t("Remove these from the start and end of channel names, separated by commas — for example \"UK:, IN |\" and \"| FHD, HEVC\"."))
-        TvTextField(t("Prefixes to remove"), prefixes, { prefixes = it }, tag = "names_prefixes_$index")
-        TvTextField(t("Suffixes to remove"), suffixes, { suffixes = it }, tag = "names_suffixes_$index")
-        ActionButton(t("Apply"), {
-            namesEditor = false
-            scope.launch { graph.playlists.setNameEditor(p.id, prefixes, suffixes) }
-        }, primary = true, tag = "names_apply_$index")
+        RowInset { TvTextField(t("Prefixes to remove"), prefixes, { prefixes = it }, tag = "names_prefixes_$index") }
+        RowInset { TvTextField(t("Suffixes to remove"), suffixes, { suffixes = it }, tag = "names_suffixes_$index") }
+        RowInset {
+            ActionButton(t("Apply"), {
+                namesEditor = false
+                scope.launch { graph.playlists.setNameEditor(p.id, prefixes, suffixes) }
+            }, primary = true, tag = "names_apply_$index")
+        }
     }
     if (hasLibrary) {
         NavRow(
             t("What to load"), { loadChoices = !loadChoices }, tag = "playlist_load_$index", icon = Icons.Rounded.Tune,
             caption = if (loadChoices) t("Turn off what you don't watch from this account: it loads faster and uses less storage. The playlist updates now.") else null,
+            expanded = loadChoices,
         )
         if (loadChoices) {
             ToggleRow(t("Live TV"), p.loadLive, { setLoad(live = !p.loadLive) }, tag = "playlist_load_live_$index")
@@ -1292,15 +1571,24 @@ private fun PlaylistCard(index: Int, p: PlaylistEntity, active: Boolean, movable
             ToggleRow(t("Series"), p.loadSeries, { setLoad(series = !p.loadSeries) }, tag = "playlist_load_series_$index")
         }
     }
-    if (countries.size > 1) NavRow(t("Choose countries"), { choosingCountries = true }, tag = "playlist_countries_$index", icon = Icons.Rounded.Public)
+    if (countries.size > 1) NavRow(t("Choose countries"), { choosingCountries = true }, tag = "playlist_countries_$index", icon = Icons.Rounded.Public, modifier = Modifier.focusRequester(countriesRow))
     if (!active) NavRow(if (p.enabled) t("Turn off") else t("Turn on"), { scope.launch { graph.playlists.setEnabled(p.id, !p.enabled) } }, tag = "playlist_enabled_$index", icon = Icons.Rounded.PowerSettingsNew)
     if (movable) {
         // Always shown (a no-op at the ends) so the focused row never vanishes on TV.
         NavRow(t("Move up"), { scope.launch { graph.playlists.move(p.id, up = true) } }, tag = "playlist_up_$index", icon = Icons.Rounded.ArrowUpward)
         NavRow(t("Move down"), { scope.launch { graph.playlists.move(p.id, up = false) } }, tag = "playlist_down_$index", icon = Icons.Rounded.ArrowDownward)
     }
-    NavRow(t("Delete"), onDelete, tag = "playlist_delete_$index", icon = Icons.Rounded.Delete, danger = true)
+    NavRow(t("Delete"), onDelete, tag = "playlist_delete_$index", icon = Icons.Rounded.Delete, danger = true, modifier = if (deleteFocus != null) Modifier.focusRequester(deleteFocus) else Modifier)
     Box(Modifier) // ends this playlist's panel: the next playlist gets its own
+}
+
+/** Minimalist's form of an info chip: a small icon and the text, no background. */
+@Composable
+private fun PlainFact(icon: ImageVector, text: String, tint: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+        Text(text, maxLines = 1, style = TextStyle(color = if (tint == Tokens.TextSecondary) Tokens.Text else tint, fontSize = Tokens.CaptionSize))
+    }
 }
 
 @Composable
@@ -1339,6 +1627,8 @@ private fun GuideSection() {
                 caption = s.url.split(',').map { it.trim() }.filter { it.isNotEmpty() }.let { links ->
                     XtreamUrls.redact(links.firstOrNull() ?: s.url) + if (links.size > 1) "  +${links.size - 1}" else ""
                 } + "\n" + updated,
+                // The link and the update time are information: they stay under the name in Minimalist too.
+                inlineCaption = true,
             )
             s.lastError?.let { InfoRow(t(it), color = Tokens.Danger) } // known errors are translated
             // A guide in the wrong time zone: move all its programmes by an hour at a time.
@@ -1349,9 +1639,12 @@ private fun GuideSection() {
             )
             var renaming by remember(s.id) { mutableStateOf(false) }
             var newName by remember(s.id, s.name) { mutableStateOf(s.name) }
+            // The field takes the focus when it opens (the Rename row it replaces had it).
+            val nameField = remember(s.id) { FocusRequester() }
+            LaunchedEffect(renaming) { if (renaming) focusSoon(nameField) }
             if (renaming) {
-                TvTextField(t("Source name"), newName, { newName = it }, tag = "epg_name_${s.id}")
-                ActionButton(t("Save name"), { renaming = false; scope.launch { graph.playlists.renameEpgSource(s.id, newName) } }, tag = "epg_name_save_${s.id}")
+                RowInset { TvTextField(t("Source name"), newName, { newName = it }, Modifier.focusRequester(nameField), tag = "epg_name_${s.id}") }
+                RowInset { ActionButton(t("Save name"), { renaming = false; scope.launch { graph.playlists.renameEpgSource(s.id, newName) } }, tag = "epg_name_save_${s.id}") }
             } else {
                 NavRow(t("Rename"), { renaming = true }, tag = "epg_rename_${s.id}")
             }
@@ -1363,7 +1656,7 @@ private fun GuideSection() {
             Box(Modifier) // ends this guide's panel: the next guide gets its own
         }
         if (manualSources > 1) Caption(t("When two guide links have the same channel, the higher one wins (from the next guide update)."))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().rowInset(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvTextField(t("Add a guide link"), url, { url = it }, Modifier.weight(1f), tag = "epg_url", hint = "http://…/guide.xml.gz")
             ActionButton(t("Add"), {
                 val link = url.trim()
@@ -1390,7 +1683,7 @@ private fun GuideSection() {
             unguided?.let { list ->
                 Caption(if (list.isEmpty()) t("Every channel has a guide.") else tf("%d channels have no guide. OK picks one by hand.", list.size))
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(Modifier.rowInset(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // shortcut: the first 300 only, so a huge unmatched playlist can't freeze Settings; a paged list if anyone needs more.
                     list.take(300).forEach { ch -> ActionButton(ch.name, { assigning = ch }, tag = "unguided_${ch.id}") }
                 }
@@ -1421,9 +1714,11 @@ private fun GuideSection() {
             val dateFormat = android.text.format.DateFormat.getMediumDateFormat(context)
             upcoming.forEach { r ->
                 val day = java.util.Date(r.startMs)
-                ActionButton("${dateFormat.format(day)} ${timeFormat.format(day)}  ·  ${r.channelName}  ·  ${r.title}", {
-                    scope.launch { app.tiviate.data.Reminders.cancel(context, graph.settings, r) }
-                }, tag = "reminder_row_${r.startMs}")
+                RowInset {
+                    ActionButton("${dateFormat.format(day)} ${timeFormat.format(day)}  ·  ${r.channelName}  ·  ${r.title}", {
+                        scope.launch { app.tiviate.data.Reminders.cancel(context, graph.settings, r) }
+                    }, tag = "reminder_row_${r.startMs}")
+                }
             }
         }
         ToggleRow(t("Update the guide when Tiviate starts"), settings.updateOnStart, { scope.launch { graph.settings.update { it.copy(updateOnStart = !it.updateOnStart) } } }, tag = "setting_update_on_start")
@@ -1513,7 +1808,7 @@ private fun PlayerSection() {
                 update { it.copy(liveRewindMinutes = listOf(15, 30, 60, 120).after(it.liveRewindMinutes)) }
             }
         }
-        Caption(t("Pause and go back on any live channel: Tiviate keeps the last minutes on the device while you watch (about 1 GB an hour in HD). Channels take a moment longer to start."))
+        Footnote(t("Pause and go back on any live channel: Tiviate keeps the last minutes on the device while you watch (about 1 GB an hour in HD). Channels take a moment longer to start."))
         // GitHub #53: how far Left/Right skip in the archive (to jump past adverts).
         ValueRow(t("Skip with Left/Right in the archive"), settings.archiveSkipSec.let { if (it < 60) tf("%d s", it) else tf("%d min", it / 60) }, "setting_archive_skip") {
             update { it.copy(archiveSkipSec = listOf(5, 10, 15, 30, 60, 120, 300).after(it.archiveSkipSec)) }
@@ -1568,7 +1863,7 @@ private fun PlayerSection() {
             settings.preferredAudioLanguage?.let { java.util.Locale.forLanguageTag(it).displayLanguage.ifBlank { it } } ?: t("Not set"),
             "setting_audio_lang",
         ) { if (settings.preferredAudioLanguage != null) update { it.copy(preferredAudioLanguage = null) } }
-        Caption(t("Choose it while watching: Down → Audio → \"Use this language for all channels\". OK here clears it."))
+        Footnote(t("Choose it while watching: Down → Audio → \"Use this language for all channels\". OK here clears it."))
         ToggleRow(t("Subtitles on"), settings.subtitlesForAll, { update { it.copy(subtitlesForAll = !it.subtitlesForAll) } }, tag = "setting_subs_all")
         ToggleRow(t("Subtitles on for English channels"), settings.englishSubtitles, { update { it.copy(englishSubtitles = !it.englishSubtitles) } }, tag = "setting_subs_english")
         ValueRow(t("Display mode"), settings.displayMode.label, "setting_display_mode") { update { it.copy(displayMode = DisplayMode.entries.after(it.displayMode)) } }
@@ -1588,9 +1883,11 @@ private fun PlayerSection() {
 @Composable
 private fun Folded(title: String, tag: String, content: @Composable () -> Unit) {
     var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    FocusSurface(onClick = { open = !open }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp).testTag(tag), container = Color.Transparent, shape = Tokens.RowShape) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
+    // Minimalist: a compact row with the title at body size.
+    val minimal = Tokens.minimal
+    FocusSurface(onClick = { open = !open }, modifier = Modifier.fillMaxWidth().padding(top = if (minimal) 4.dp else 8.dp).heightIn(min = rowMinHeight()).testTag(tag), container = Color.Transparent, shape = Tokens.RowShape) {
+        Row(rowCentre().fillMaxWidth().padding(horizontal = Tokens.RowPadH, vertical = if (minimal) Tokens.RowPadV else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = if (minimal) Tokens.BodySize else 17.sp, fontWeight = if (minimal) FontWeight.SemiBold else FontWeight.Bold))
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = Tokens.TextSecondary)
         }
     }
@@ -1605,17 +1902,17 @@ private fun AppIconPicker() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val shown = remember { app.tiviate.AppIcons.current(context) }
     var picked by remember { mutableStateOf(app.tiviate.AppIcons.pending(context) ?: shown) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.Gap), verticalArrangement = Arrangement.spacedBy(Tokens.Gap)) {
         app.tiviate.AppIcons.all.forEach { c ->
             val selected = c == picked
             FocusSurface(
                 onClick = { app.tiviate.AppIcons.choose(context, c); picked = c },
                 modifier = Modifier.testTag("app_icon_${c.key}")
-                    .then(if (selected) Modifier.border(1.5.dp, Tokens.Cyan, Tokens.SmallShape) else Modifier),
+                    .then(if (selected) Modifier.border(if (Tokens.minimal) 1.dp else 1.5.dp, Tokens.Cyan, Tokens.SmallShape) else Modifier),
                 container = if (selected) Tokens.Selected else Tokens.Surface,
                 shape = Tokens.SmallShape,
             ) {
-                Column(Modifier.width(96.dp).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.width(96.dp).padding(if (Tokens.minimal) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(c.preview), contentDescription = null, modifier = Modifier.size(64.dp))
                     Text(
                         t(c.label), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1636,6 +1933,15 @@ private fun AppearanceSection() {
     fun update(transform: (AppSettings) -> AppSettings) = scope.launch { graph.settings.update(transform) }
     SectionColumn {
         ValueRow(t("Accent colour"), settings.accent.label, "setting_accent", swatch = androidx.compose.ui.graphics.Color(settings.accent.argb)) { update { it.copy(accent = app.tiviate.data.AccentColor.entries.after(it.accent)) } }
+        // Classic keeps the app as it was; Minimalist is the compact, plain look. Applied at once, everywhere.
+        // The whole screen restyles: the focus is put back on this row once the new style is in (it fell to the sections).
+        val styleRow = remember { FocusRequester() }
+        var styleChanged by remember { mutableStateOf(false) }
+        LaunchedEffect(settings.uiStyle) { if (styleChanged) { styleChanged = false; focusSoon(styleRow) } }
+        ValueRow(t("Style"), settings.uiStyle.label, "setting_ui_style", modifier = Modifier.focusRequester(styleRow)) {
+            styleChanged = true
+            update { it.copy(uiStyle = app.tiviate.data.UiStyle.entries.after(it.uiStyle)) }
+        }
         ValueRow(t("Background"), settings.backgroundTheme.label, "setting_background") { update { it.copy(backgroundTheme = app.tiviate.data.BackgroundTheme.entries.after(it.backgroundTheme)) } }
         ValueRow(t("Font size"), settings.fontSize.label, "setting_font_size") { update { it.copy(fontSize = app.tiviate.data.FontSize.entries.after(it.fontSize)) } }
         // Reddit (dberthia): the guide's text apart from the rest of the app.
@@ -1665,6 +1971,7 @@ private fun AppearanceSection() {
             { runCatching { folderPicker.launch(null) }.onFailure { folderNote = t("This device can't pick a folder.") } },
             tag = "setting_logo_folder",
             caption = folderNote ?: t("Pictures named like a channel (for example \"BBC One.png\") replace its logo."),
+            inlineCaption = folderNote != null,
         )
         if (settings.logoFolder != null) NavRow(t("Stop using the folder"), { update { it.copy(logoFolder = null) } }, tag = "setting_logo_folder_off")
         // Logos and posters load again from the provider: for pictures that changed or broke.
@@ -1782,6 +2089,7 @@ private fun AboutSection() {
         NavRow(
             t("Send logs"), { scope.launch { if (!app.tiviate.data.Logs.share(context)) logNote = t("No app on this device can receive the log.") } }, tag = "about_send_logs",
             caption = logNote ?: t("Shares Tiviate's recent log as a text file for a bug report. Links are cut down to their server name and logins are taken out."),
+            inlineCaption = logNote != null,
         )
         // Owner (4 Dec 2026): a report straight to the developer, also from a TV with no app to share to (GitHub #31).
         if (app.tiviate.data.Reports.available) {
@@ -1799,7 +2107,7 @@ private fun AboutSection() {
         // Google Play builds: no donation links in the app (Play's payments policy), and the privacy policy linked.
         if (!BuildConfig.PLAY) SupportRows() else PrivacyRow()
         Heading(t("Legal"))
-        Column(Modifier.fillMaxWidth().reachableByRemote().background(Tokens.Surface, AboutPanel).padding(horizontal = 20.dp, vertical = 18.dp).testTag("about_legal"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().reachableByRemote().infoPanel().padding(horizontal = if (Tokens.minimal) Tokens.RowPadH else 20.dp, vertical = if (Tokens.minimal) 12.dp else 18.dp).testTag("about_legal"), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 10.dp)) {
             LegalText(t("Tiviate is a player only. It does not provide, host or store any channels, playlists or streams."))
             LegalText(t("You add your own subscription from your own provider, and you are responsible for having the right to watch it."))
             // Not in the Play build: naming another app there invites a trademark flag, and the lines above already say it.
@@ -1828,7 +2136,9 @@ private fun Modifier.reachableByRemote(): Modifier {
     var focused by remember { mutableStateOf(false) }
     return onFocusChanged { focused = it.isFocused }
         .focusable()
-        .then(if (focused) Modifier.border(Tokens.FocusBorder, Tokens.Cyan, AboutPanel) else Modifier)
+        // Minimalist: the rows' focused fill under the ring too.
+        .then(if (focused && Tokens.minimal) Modifier.background(Tokens.Focused, Tokens.Shape) else Modifier)
+        .then(if (focused) Modifier.border(Tokens.FocusBorder, Tokens.Cyan, if (Tokens.minimal) Tokens.Shape else AboutPanel) else Modifier)
 }
 
 @Composable
@@ -1837,26 +2147,28 @@ private fun LegalText(text: String) = Text(text, style = TextStyle(color = Token
 /** About's header (design A): the app with its version and what it is, then who made it. */
 @Composable
 private fun AboutHero() {
-    Column(Modifier.fillMaxWidth().background(Tokens.Surface, AboutPanel).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // Minimalist: no panel, a smaller logo and name, the version as plain accent text and a plain round avatar.
+    val minimal = Tokens.minimal
+    Column(Modifier.fillMaxWidth().then(if (minimal) Modifier.padding(horizontal = Tokens.RowPadH, vertical = 8.dp) else Modifier.background(Tokens.Surface, AboutPanel).padding(20.dp)), verticalArrangement = Arrangement.spacedBy(if (minimal) 12.dp else 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             // The logo layer of the adaptive icon (as on the welcome screen); the Play build's resources give TVphile's.
-            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.tiviate.R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(84.dp))
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.tiviate.R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(if (minimal) 60.dp else 84.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(app.tiviate.APP_NAME, style = TextStyle(color = Tokens.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp))
+                    Text(app.tiviate.APP_NAME, style = if (minimal) TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold) else TextStyle(color = Tokens.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp))
                     Text(
                         BuildConfig.VERSION_NAME,
-                        Modifier.background(Tokens.Cyan.copy(alpha = 0.16f).compositeOver(Tokens.Surface), Tokens.PillShape).padding(horizontal = 12.dp, vertical = 4.dp),
-                        style = TextStyle(color = Tokens.Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                        if (minimal) Modifier else Modifier.background(Tokens.Cyan.copy(alpha = 0.16f).compositeOver(Tokens.Surface), Tokens.PillShape).padding(horizontal = 12.dp, vertical = 4.dp),
+                        style = TextStyle(color = Tokens.Cyan, fontSize = 14.sp, fontWeight = if (minimal) FontWeight.SemiBold else FontWeight.Bold),
                     )
                 }
                 Text(t("A player for your own IPTV playlists. Tiviate doesn't provide any channels or content."), style = TextStyle(color = Tokens.TextSecondary, fontSize = 14.sp, lineHeight = 20.sp))
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Tokens.Background))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(if (minimal) Tokens.Outline else Tokens.Background))
         // Who made it.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(48.dp).background(Tokens.BrandGradient, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(if (minimal) 40.dp else 48.dp).then(if (minimal) Modifier.background(Tokens.Raised, CircleShape) else Modifier.background(Tokens.BrandGradient, CircleShape)), contentAlignment = Alignment.Center) {
                 Text("AK", style = TextStyle(color = Tokens.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1885,7 +2197,7 @@ private fun SupportRows() {
     Heading(t("Support Tiviate"))
     Caption(t("Tiviate is free. If you like it, you can support it with PayPal or UPI."))
     if (LocalFormFactor.current == FormFactor.TV) {
-        Row(Modifier.fillMaxWidth().reachableByRemote().background(Tokens.Surface, AboutPanel).padding(20.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+        Row(Modifier.fillMaxWidth().reachableByRemote().infoPanel().padding(if (Tokens.minimal) Tokens.RowPadH else 20.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             for ((label, uri, shown, tag) in listOf(
                 listOf("PayPal", DONATE_URL, DONATE_URL.removePrefix("https://"), "support_paypal"),
                 listOf("UPI", UPI_URI, UPI_ID, "support_upi"),
@@ -1918,7 +2230,7 @@ const val PROJECT_URL = "github.com/Amitk2108/tiviate"
 private fun PrivacyRow() {
     val context = androidx.compose.ui.platform.LocalContext.current
     if (LocalFormFactor.current == FormFactor.TV) {
-        Row(Modifier.fillMaxWidth().reachableByRemote().background(Tokens.Surface, AboutPanel).padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().reachableByRemote().infoPanel().padding(if (Tokens.minimal) Tokens.RowPadH else 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             app.tiviate.ui.components.QrImage(PRIVACY_URL, 96.dp, Modifier.testTag("about_privacy"))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(t("Privacy policy"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
@@ -1957,7 +2269,9 @@ private fun UpdateRows() {
                     else -> t("You have the latest version")
                 }
             }
-        }, tag = "about_check_updates", caption = result)
+        }, tag = "about_check_updates", caption = result,
+        // The result ("You have the latest version") is information: it stays under the name in Minimalist too, as logNote does.
+        inlineCaption = result != null)
     ToggleRow(t("Check for updates automatically"), settings.checkUpdates, { scope.launch { graph.settings.update { it.copy(checkUpdates = !it.checkUpdates) } } }, tag = "setting_check_updates")
     ToggleRow(t("Test builds"), settings.testBuilds, { scope.launch { graph.settings.update { it.copy(testBuilds = !it.testBuilds) } } }, tag = "setting_test_builds", caption = t("Early versions with the newest fixes, before the release. They can have new bugs; the next release replaces them."))
 }
@@ -2010,7 +2324,7 @@ internal fun RestoreBackupDialog(uri: android.net.Uri, onClose: () -> Unit) {
             },
         )
         if (!busy) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 10.dp)) {
                 ActionButton(t("Restore"), {
                     val a = activity ?: return@ActionButton
                     busy = true
@@ -2042,7 +2356,7 @@ private fun ReportDialog(onClose: () -> Unit) {
             TvTextField(t("How can I reach you? (optional: an email, or a Reddit or GitHub name)"), contact, { contact = it }, Modifier.fillMaxWidth(), tag = "report_contact", keyboardType = androidx.compose.ui.text.input.KeyboardType.Email)
         }
         Caption(status ?: t("Sends what Tiviate did lately (what played, errors), the Tiviate version and the device model to the developer. Logins and links are taken out."))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 10.dp)) {
             if (!sent) ActionButton(if (busy) t("Sending…") else t("Send"), {
                 if (busy) return@ActionButton
                 busy = true
@@ -2124,10 +2438,10 @@ private fun BackupRows() {
     }
     status?.let { Caption(it) }
     confirm?.let { uri ->
-        Column(Modifier.fillMaxWidth().background(Tokens.Surface, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(t("Restore this backup?"), style = TextStyle(color = Tokens.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold))
+        Column(Modifier.fillMaxWidth().background(Tokens.Surface, if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(24.dp)).padding(if (Tokens.minimal) 16.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 12.dp)) {
+            Text(t("Restore this backup?"), style = TextStyle(color = Tokens.Text, fontSize = if (Tokens.minimal) Tokens.HeadingSize else 18.sp, fontWeight = if (Tokens.minimal) FontWeight.SemiBold else FontWeight.Bold))
             Caption(t("It replaces the playlists, favourites and settings on this TV."))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 10.dp)) {
                 ActionButton(t("Restore"), { confirm = null; restore(uri) }, primary = true, tag = "backup_confirm")
                 // One of the backups listed here (not a file picked elsewhere): it can be deleted too (Reddit).
                 if (backups.any { it.uri == uri }) ActionButton(t("Delete"), {

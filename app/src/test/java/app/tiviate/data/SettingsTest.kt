@@ -287,4 +287,16 @@ class SettingsTest {
         store.update { it.copy(programmeHistory = history) }
         assertEquals(history, store.settings.first().programmeHistory)
     }
+
+    /** Settings → Appearance → Style: Classic until the viewer picks Minimalist; the choice is kept, and a value this version doesn't know is Classic. */
+    @Test
+    fun theStyleIsClassicUntilChosenAndIsKept() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val store = SettingsStore.forFile(File(context.filesDir, "settings-style-${System.nanoTime()}.preferences_pb"))
+        assertEquals("a new install", UiStyle.CLASSIC, store.settings.first().uiStyle)
+        store.update { it.copy(uiStyle = UiStyle.MINIMALIST) }
+        assertEquals("kept", UiStyle.MINIMALIST, store.settings.first().uiStyle)
+        store.importRaw(mapOf("ui_style" to "A_LATER_STYLE"))
+        assertEquals("an unknown style", UiStyle.CLASSIC, store.settings.first().uiStyle)
+    }
 }

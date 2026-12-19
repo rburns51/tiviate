@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,6 +40,7 @@ import app.tiviate.ui.player.focusSoon
 import app.tiviate.ui.t
 import app.tiviate.ui.tf
 import app.tiviate.ui.theme.Tokens
+import androidx.compose.ui.unit.sp
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -56,25 +59,36 @@ fun RecordingsScreen() {
         nav.push(Screen.VodPlayer(VodPlay(r.playlistId, "recording:${r.id}", "${r.title} · ${r.channelName}", null, File(path).toURI().toString())))
     }
 
-    Column(Modifier.fillMaxSize().padding(Tokens.SafeMargin).testTag("recordings_screen"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(t("Recordings"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.TitleSize, fontWeight = FontWeight.SemiBold))
+    Column(Modifier.fillMaxSize().padding(Tokens.SafeMargin).testTag("recordings_screen"), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap * 1.5f else 14.dp)) {
+        Text(t("Recordings"), style = TextStyle(color = Tokens.Text, fontSize = if (Tokens.minimal) 22.sp else Tokens.TitleSize, fontWeight = if (Tokens.minimal) FontWeight.Bold else FontWeight.SemiBold))
         if (recordings.isEmpty()) {
-            Text(
-                t("Nothing recorded yet. In the TV guide, long-press OK on a programme and pick Record; while watching, open the options and pick Record."),
-                style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize),
-            )
-            ActionButton(t("Back"), { nav.back() }, Modifier.focusRequester(first))
+            // Minimalist: the message block sits in the middle of the screen.
+            val min = Tokens.minimal
+            Column(
+                if (min) Modifier.fillMaxWidth().weight(1f) else Modifier,
+                verticalArrangement = if (min) Arrangement.spacedBy(Tokens.Gap, Alignment.CenterVertically) else Arrangement.spacedBy(14.dp),
+                horizontalAlignment = if (min) Alignment.CenterHorizontally else Alignment.Start,
+            ) {
+                Text(
+                    t("Nothing recorded yet. In the TV guide, long-press OK on a programme and pick Record; while watching, open the options and pick Record."),
+                    style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, textAlign = if (min) TextAlign.Center else TextAlign.Unspecified),
+                    modifier = if (min) Modifier.widthIn(max = 520.dp) else Modifier,
+                )
+                // Minimalist: 12 dp between the message and the button (the column's own gap is 6 dp).
+                ActionButton(t("Back"), { nav.back() }, (if (min) Modifier.padding(top = 12.dp - Tokens.Gap) else Modifier).focusRequester(first))
+            }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = ListFocusRoom) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp), contentPadding = ListFocusRoom) {
             itemsIndexed(recordings, key = { _, r -> r.id }) { i, r ->
-                Column(Modifier.fillMaxWidth().testTag("recording_$i"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.fillMaxWidth().testTag("recording_$i"), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 3.dp else 6.dp)) {
                     Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium))
                     val time = android.text.format.DateFormat.getMediumDateFormat(context).format(java.util.Date(r.startMs)) + " " +
                         android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(r.startMs))
                     val size = if (r.bytes > 0) "  ·  " + android.text.format.Formatter.formatShortFileSize(context, r.bytes) else ""
                     Text("${r.channelName}  ·  $time${if (r.url == null) "  ·  " + clock(r.stopMs - r.startMs) else ""}$size", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
                     Text(statusLabel(r), style = TextStyle(color = if (r.status == RecordingStatus.FAILED) Tokens.Danger else Tokens.Cyan, fontSize = Tokens.CaptionSize))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Minimalist: the status line keeps Tokens.Gap * 2 from the buttons (the column's own gap is 3 dp).
+                    Row(if (Tokens.minimal) Modifier.padding(top = Tokens.Gap * 2 - 3.dp) else Modifier, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         val firstModifier = if (i == 0) Modifier.focusRequester(first) else Modifier
                         when (r.status) {
                             RecordingStatus.DONE -> ActionButton(t("Play"), { play(r) }, firstModifier, primary = true, tag = "recording_play_$i")

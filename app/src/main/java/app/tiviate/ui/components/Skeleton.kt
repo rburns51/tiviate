@@ -58,11 +58,11 @@ fun SkeletonBlock(modifier: Modifier, shape: Shape = Tokens.PillShape) {
 @Composable
 fun SkeletonCardRow(count: Int = 3, width: Dp = 290.dp, height: Dp = 132.dp) {
     val loading = t("Loading…")
-    Row(Modifier.testTag("skeleton_cards").semantics { contentDescription = loading }, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.testTag("skeleton_cards").semantics { contentDescription = loading }, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 14.dp)) {
         repeat(count) {
             Column(
-                Modifier.width(width).height(height).background(Tokens.Surface, RoundedCornerShape(18.dp)).padding(horizontal = 15.dp, vertical = 15.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.width(width).height(height).background(Tokens.Surface, if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(18.dp)).padding(if (Tokens.minimal) 12.dp else 15.dp),
+                verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp),
             ) {
                 SkeletonBlock(Modifier.width(width * 0.35f).height(11.dp))
                 repeat(2) {
@@ -80,7 +80,7 @@ fun SkeletonCardRow(count: Int = 3, width: Dp = 290.dp, height: Dp = 132.dp) {
 /** A section still loading: a placeholder for its title, then a row of loading cards. */
 @Composable
 fun SkeletonSection(count: Int = 3, width: Dp = 290.dp, height: Dp = 132.dp) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 12.dp)) {
         SkeletonBlock(Modifier.padding(top = 4.dp).width(130.dp).height(16.dp))
         SkeletonCardRow(count, width, height)
     }

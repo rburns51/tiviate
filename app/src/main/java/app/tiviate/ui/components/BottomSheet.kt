@@ -65,7 +65,8 @@ fun BottomSheet(onDismiss: (() -> Unit)?, tag: String, content: @Composable Colu
             Column(
                 Modifier.fillMaxWidth().heightIn(max = maxSheet)
                     .offset { IntOffset(0, drag.roundToInt()) }
-                    .background(Tokens.Surface, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    // Minimalist: the top corners follow its square-ish cards.
+                    .background(Tokens.Surface, if (Tokens.minimal) RoundedCornerShape(topStart = Tokens.Radius, topEnd = Tokens.Radius) else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     .pointerInput(Unit) { detectTapGestures { } } // a tap on the sheet itself doesn't close it
                     .padding(horizontal = 16.dp)
                     // Sheets drawn over every screen (the update prompt, the PIN pad) sit outside the screens' own room for

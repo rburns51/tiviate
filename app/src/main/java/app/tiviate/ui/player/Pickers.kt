@@ -29,11 +29,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import app.tiviate.player.PlaybackEngine
 import app.tiviate.player.PlaybackStats
 import app.tiviate.ui.components.FocusSurface
+import app.tiviate.ui.components.coverWindow
 import app.tiviate.ui.theme.Tokens
 import kotlinx.coroutines.delay
 import app.tiviate.ui.t
@@ -51,6 +53,8 @@ fun ChoiceDialog(
     message: String? = null,
     /** Phones: a tap above the sheet or dragging it down closes it (Back is the owner's, as on TV). */
     onDismiss: (() -> Unit)? = null,
+    /** Minimalist: a thin line above this choice, between two kinds of choices (multi-view: actions, then channels). */
+    dividerBefore: Int = -1,
 ) {
     val first = remember { FocusRequester() }
     val start = choices.indexOfFirst { it.selected }.coerceAtLeast(0)
@@ -67,20 +71,30 @@ fun ChoiceDialog(
             Text(title, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
             message?.let { Text(it, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize)) }
             if (choices.isEmpty() && empty != null) Text(empty, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
-            LazyColumn(listModifier, state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = ListFocusRoom) {
+            LazyColumn(listModifier, state = listState, verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 2.dp else 6.dp), contentPadding = ListFocusRoom) {
                 itemsIndexed(choices, key = { i, c -> "$i-${c.label}" }) { i, c ->
-                    ChoiceRow(c.label, c.selected, (if (i == start) Modifier.focusRequester(first) else Modifier).testTag("choice_${c.label}"), c.onClick)
+                    val divider = Tokens.minimal && i > 0 && i == dividerBefore
+                    ChoiceRow(
+                        c.label, c.selected,
+                        (if (divider) Modifier.drawBehind { drawLine(Tokens.Outline, androidx.compose.ui.geometry.Offset(Tokens.RowPadH.toPx(), 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }.padding(top = 6.dp) else Modifier)
+                            .then(if (i == start) Modifier.focusRequester(first) else Modifier).testTag("choice_${c.label}"),
+                        c.onClick,
+                    )
                 }
             }
             toggle?.let { t ->
                 var checked by remember(t.checked) { mutableStateOf(t.checked) }
                 FocusSurface(
                     onClick = { checked = !checked; t.onToggle(checked) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).then(if (choices.isEmpty()) Modifier.focusRequester(first) else Modifier).testTag("picker_toggle"),
-                    container = Tokens.Raised,
+                    // Minimalist: a plain row like the choices, under a thin line (no filled panel) that starts at the text.
+                    modifier = Modifier.fillMaxWidth()
+                        .then(if (Tokens.minimal) Modifier.drawBehind { drawLine(Tokens.Outline, androidx.compose.ui.geometry.Offset(Tokens.RowPadH.toPx(), 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) } else Modifier)
+                        .padding(top = 6.dp).then(if (choices.isEmpty()) Modifier.focusRequester(first) else Modifier).testTag("picker_toggle"),
+                    container = if (Tokens.minimal) androidx.compose.ui.graphics.Color.Transparent else Tokens.Raised,
                     scale = 1.02f,
+                    shape = if (Tokens.minimal) Tokens.RowShape else Tokens.Shape,
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().then(minimalRow()), verticalAlignment = Alignment.CenterVertically) {
                         Text(t.label, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))
                         Text(if (checked) t("On") else t("Off"), style = TextStyle(color = if (checked) Tokens.Cyan else Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
                     }
@@ -89,7 +103,7 @@ fun ChoiceDialog(
     }
     if (app.tiviate.ui.components.usesBottomSheets()) {
         app.tiviate.ui.components.BottomSheet(onDismiss, tag) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { body(Modifier.weight(1f, fill = false)) }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp)) { body(Modifier.weight(1f, fill = false)) }
         }
         return
     }
@@ -102,9 +116,11 @@ fun ChoiceDialog(
             if (!holdsFocus && (choices.isNotEmpty() || toggle != null)) runCatching { first.requestFocus() }
         }
     }
-    Box(Modifier.fillMaxSize().background(Tokens.ScrimSoft).testTag(tag), contentAlignment = Alignment.Center) {
+    // Minimalist: the scrim covers the whole screen also when the dialog opens from a pane (Settings), and the list is
+    // centred on the screen, inside its safe area.
+    Box(Modifier.fillMaxSize().then(if (Tokens.minimal) Modifier.coverWindow() else Modifier).background(Tokens.ScrimSoft).testTag(tag), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(560.dp).background(Tokens.Surface, Tokens.Shape).padding(24.dp)
+            Modifier.width(560.dp).background(Tokens.Surface, Tokens.Shape).padding(if (Tokens.minimal) 16.dp else 24.dp)
                 .onFocusChanged { holdsFocus = it.hasFocus }
                 // The arrows stay in the list (Reddit: Left took the focus out, onto the screen behind); OK and Back close it.
                 .focusProperties {
@@ -115,7 +131,7 @@ fun ChoiceDialog(
                     }
                 }
                 .focusGroup(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp),
         ) {
             body(Modifier.heightIn(max = 420.dp))
         }
@@ -124,13 +140,26 @@ fun ChoiceDialog(
 
 @Composable
 private fun ChoiceRow(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, modifier = modifier.fillMaxWidth(), scale = 1.02f) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))
-            if (selected) Text("✓", style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.Bold))
+    val minimal = Tokens.minimal
+    FocusSurface(onClick = onClick, modifier = modifier.fillMaxWidth(), scale = 1.02f, shape = if (minimal) Tokens.RowShape else Tokens.Shape) {
+        Row(Modifier.fillMaxWidth().then(minimalRow()), verticalAlignment = Alignment.CenterVertically) {
+            // Minimalist: the chosen one also reads in the accent colour, beside its tick.
+            Text(label, modifier = Modifier.weight(1f), style = TextStyle(color = if (minimal && selected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.BodySize))
+            if (selected) Text("✓", style = TextStyle(color = Tokens.Cyan, fontSize = if (minimal) Tokens.BodySize else Tokens.HeadingSize, fontWeight = FontWeight.Bold))
         }
     }
 }
+
+/**
+ * A list row's inner padding. Classic: 16 × 12 as before. Minimalist: the compact Tokens row (40 dp on TV; at least
+ * 48 dp on phones and tablets so it stays easy to tap).
+ */
+@Composable
+internal fun minimalRow(classicH: androidx.compose.ui.unit.Dp = 16.dp, classicV: androidx.compose.ui.unit.Dp = 12.dp): Modifier =
+    if (!Tokens.minimal) Modifier.padding(horizontal = classicH, vertical = classicV)
+    else Modifier
+        .heightIn(min = if (app.tiviate.ui.LocalFormFactor.current == app.tiviate.ui.FormFactor.TV) Tokens.RowMinHeight else 48.dp)
+        .padding(horizontal = Tokens.RowPadH, vertical = Tokens.RowPadV)
 
 /** Live numbers about the stream, top left; refreshed once a second while shown. */
 @Composable
@@ -143,7 +172,7 @@ fun StatsOverlay(engine: PlaybackEngine) {
         }
     }
     Box(Modifier.fillMaxSize().padding(Tokens.SafeMargin), contentAlignment = Alignment.TopStart) {
-        Column(Modifier.background(Tokens.Scrim, Tokens.Shape).padding(16.dp).testTag("stats_overlay"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.background(Tokens.Scrim, Tokens.Shape).padding(if (Tokens.minimal) 12.dp else 16.dp).testTag("stats_overlay"), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 2.dp else 4.dp)) {
             statsLines(stats).forEach { (k, v) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(k, modifier = Modifier.width(120.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))

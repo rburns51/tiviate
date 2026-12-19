@@ -4,6 +4,9 @@ import app.tiviate.ui.player.tryFocus
 import androidx.compose.foundation.layout.isImeVisible
 import app.tiviate.ui.components.roomForFocus
 import app.tiviate.ui.components.FocusRoom
+import androidx.compose.ui.layout.layout
+import app.tiviate.ui.components.verticalEdgeFade
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -387,13 +390,14 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
         Column(
             Modifier.width(290.dp).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(start = Tokens.SafeMargin, top = Tokens.SafeMargin, bottom = Tokens.SafeMargin),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp),
         ) {
             Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(44.dp).background(Tokens.Cyan.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                // Minimalist: no tonal icon badge in front of the title.
+                if (Tokens.RowIcons) Box(Modifier.size(44.dp).background(Tokens.Cyan.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                     androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.Rounded.SportsSoccer, contentDescription = null, tint = Tokens.Cyan, modifier = Modifier.size(24.dp))
                 }
-                Text(t("Sports"), style = TextStyle(color = Tokens.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp))
+                Text(t("Sports"), style = if (Tokens.minimal) TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold) else TextStyle(color = Tokens.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp))
             }
             if (withBoard) DayTabs(day, todayTab) { if (it != day) { day = it; board = null; leagueFilter = null } }
             // Reddit (flchamp89): "Live events only" leaves out what starts later; the choice is kept.
@@ -424,11 +428,11 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
         // No game from the scores (still loading, none that day): the guide's first sport on now, so the top is never empty.
         val hit = focusedHit ?: if (big == null) games?.onNow?.firstOrNull()?.let { ProgrammeHit(it.programme, it.channels.first()) } else null
         if (big == null && hit == null && current == null) return
-        Row(Modifier.fillMaxWidth().padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = Tokens.SafeMargin).height(166.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = Tokens.SafeMargin).height(166.dp), horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 10.dp else 16.dp)) {
             when {
                 // Reddit (flchamp89): a programme from the guide's rows has its details here.
                 hit != null -> Column(
-                    Modifier.weight(1f).fillMaxHeight().background(Tokens.Surface, androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).padding(horizontal = 20.dp, vertical = 14.dp).testTag("sports_details"),
+                    Modifier.weight(1f).fillMaxHeight().background(Tokens.Surface, if (Tokens.minimal) Tokens.Shape else androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).padding(horizontal = if (Tokens.minimal) 14.dp else 20.dp, vertical = if (Tokens.minimal) 10.dp else 14.dp).testTag("sports_details"),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(hit.channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
@@ -438,12 +442,12 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
                 }
                 big != null -> BigGame(big, hidden(big), Modifier.weight(1f).fillMaxHeight())
                 // Still loading (or nothing at all): a panel in its place, not a gap beside the preview.
-                else -> Box(Modifier.weight(1f).fillMaxHeight().background(Tokens.Surface, androidx.compose.foundation.shape.RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
+                else -> Box(Modifier.weight(1f).fillMaxHeight().background(Tokens.Surface, if (Tokens.minimal) Tokens.Shape else androidx.compose.foundation.shape.RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
                     // A big game's skeleton: two round badges with the score between, a line for where it's on.
                     if (b == null || games == null) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                             app.tiviate.ui.components.SkeletonBlock(Modifier.size(46.dp), androidx.compose.foundation.shape.CircleShape)
-                            app.tiviate.ui.components.SkeletonBlock(Modifier.width(96.dp).height(38.dp), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            app.tiviate.ui.components.SkeletonBlock(Modifier.width(96.dp).height(38.dp), if (Tokens.minimal) Tokens.SmallShape else androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                             app.tiviate.ui.components.SkeletonBlock(Modifier.size(46.dp), androidx.compose.foundation.shape.CircleShape)
                         }
                         app.tiviate.ui.components.SkeletonBlock(Modifier.width(180.dp).height(12.dp))
@@ -466,17 +470,18 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
     }
     // The title and the field stay put while the results scroll beneath them: after a search scrolled
     // down, typing again needed scrolling all the way back up to reach the field.
-    if (!tvSports && !tvRadar) Column(Modifier.fillMaxWidth().padding(Tokens.SafeMargin), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    if (!tvSports && !tvRadar) Column(Modifier.fillMaxWidth().padding(Tokens.SafeMargin), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 10.dp else 16.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.size(46.dp).background(Tokens.Cyan.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    // Minimalist: no tonal icon badge in front of the title.
+                    if (Tokens.RowIcons) Box(Modifier.size(46.dp).background(Tokens.Cyan.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                         androidx.tv.material3.Icon(
                             if (sports) androidx.compose.material.icons.Icons.Rounded.SportsSoccer else if (radar) androidx.compose.material.icons.Icons.Rounded.Radar else androidx.compose.material.icons.Icons.Rounded.Search,
                             contentDescription = null, tint = Tokens.Cyan, modifier = Modifier.size(24.dp),
                         )
                     }
-                    Text(if (sports) t("Sports") else if (radar) t("Radar") else t("Search"), style = TextStyle(color = Tokens.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp))
+                    Text(if (sports) t("Sports") else if (radar) t("Radar") else t("Search"), style = if (Tokens.minimal) TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold) else TextStyle(color = Tokens.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp))
                 }
             }
             if (!phone && current != null) Preview(320.dp)
@@ -484,8 +489,14 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
         if (!sports && !radar) {
             // One rounded bar, the microphone inside its end (a button of its own beside the field, so Right reaches it).
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                // Minimalist on TV: while typing, the focus is on the text inside the bar, not the bar, so the bar lost its
+                // accent border; it keeps it while anything in it has the focus.
+                var fieldFocus by remember { mutableStateOf(false) }
+                val ringField = Tokens.minimal && fieldFocus && app.tiviate.ui.LocalFormFactor.current == app.tiviate.ui.FormFactor.TV
                 TvTextField(
-                    "", text, { text = it }, Modifier.fillMaxWidth().focusRequester(field),
+                    "", text, { text = it }, Modifier.fillMaxWidth().focusRequester(field)
+                        .then(if (Tokens.minimal) Modifier.onFocusChanged { fieldFocus = it.hasFocus } else Modifier)
+                        .then(if (ringField) Modifier.border(Tokens.FocusBorder, Tokens.Cyan, Tokens.PillShape) else Modifier),
                     tag = "search_field", hint = t("Channel or programme"), keyboardType = KeyboardType.Text,
                     onSearch = { }, clearable = true, pill = true, leadingIcon = androidx.compose.material.icons.Icons.Rounded.Search,
                     endRoom = if (canSpeak) 56.dp else 0.dp,
@@ -504,11 +515,12 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
             }
         }
     }
-    val bodyColumn: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = { Column(
+    val bodyColumn: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = { val bodyScroll = androidx.compose.foundation.rememberScrollState(); Column(
         // Room on top: the scrolling page cut off the top of a focused chip in its first row (Radar's kinds).
-        Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Tokens.SafeMargin).padding(top = 6.dp, bottom = Tokens.SafeMargin)
+        // Minimalist: rows cut by the page's edges fade out instead of ending mid-letter.
+        Modifier.weight(1f).fillMaxWidth().then(if (Tokens.minimal) Modifier.verticalEdgeFade(bodyScroll) else Modifier).verticalScroll(bodyScroll).padding(horizontal = Tokens.SafeMargin).padding(top = 6.dp, bottom = Tokens.SafeMargin)
             .focusRequester(body).focusRestorer().focusGroup(),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 14.dp else 24.dp),
     ) {
         // Recent searches under the empty field: OK fills it in.
         // Phones reach Radar from here (a TV from its side menu).
@@ -517,7 +529,7 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
         }
         if (!sports && !radar && text.isBlank() && searchSettings.searchHistoryOn && searchSettings.recentSearches.isNotEmpty()) {
             Section(t("Recent searches")) {
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) {
                     searchSettings.recentSearches.forEachIndexed { i, q -> app.tiviate.ui.components.ActionButton(q, { text = q }, tag = "recent_search_$i", icon = androidx.compose.material.icons.Icons.Rounded.History) }
                     app.tiviate.ui.components.ActionButton(t("Clear searches"), {
                         graph.appScope.launch { graph.settings.update { it.copy(recentSearches = emptyList()) } }
@@ -529,13 +541,14 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
         val watched = if (!sports && !radar && text.isBlank() && searchSettings.programmeHistoryOn) searchSettings.programmeHistory.mapNotNull(app.tiviate.data.WatchedProgramme::decode).take(10) else emptyList()
         if (watched.isNotEmpty()) {
             Section(t("Programmes you watched"), watched.size) {
-                LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                val tallest = rememberRowHeight(watched)
+                LazyRow(Modifier.resultRow(), contentPadding = resultRowPadding(), horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 14.dp)) {
                     val nowMs = System.currentTimeMillis()
                     itemsIndexed(watched) { i, w ->
                         // The channel for its logo (the list keeps only its key).
                         val channel by androidx.compose.runtime.produceState<app.tiviate.data.db.ChannelEntity?>(null, w) { value = graph.channels.byKey(w.playlistId, w.key) }
                         ProgrammeCard(
-                            channel, w.channel, w.title, app.tiviate.ui.guide.dayLabel(w.startMs, nowMs) + " · " + formatTime(w.startMs), "watched_programme_$i",
+                            channel, w.channel, w.title, app.tiviate.ui.guide.dayLabel(w.startMs, nowMs) + " · " + formatTime(w.startMs), "watched_programme_$i", tallest = tallest,
                         ) {
                             graph.appScope.launch {
                                 val c = graph.channels.byKey(w.playlistId, w.key) ?: return@launch
@@ -577,13 +590,13 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
                         }
                         // The provider's event channels: the game is in the channel's name, mostly without a guide.
                         if (found.events.isNotEmpty()) Section(t("Events")) {
-                            androidx.compose.foundation.lazy.LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            androidx.compose.foundation.lazy.LazyRow(Modifier.resultRow(), contentPadding = resultRowPadding(), horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 14.dp)) {
                                 itemsIndexed(found.events, key = { _, c -> c.id }) { i, c ->
                                     FocusSurface(
                                         onClick = { play(c) },
                                         modifier = (if (i == 0 && onNow.isEmpty()) Modifier.focusRequester(firstGame) else Modifier).width(300.dp).testTag("sports_event_$i"),
                                     ) {
-                                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(Modifier.padding(if (Tokens.minimal) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                             ChannelLogo(c, 32.dp)
                                             Text(c.name, maxLines = 3, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium))
                                         }
@@ -618,20 +631,20 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
             Section(t("Channels"), result.channels.size) {
                 // Columns of three, not one long row (GitHub #46); at most 50 are found, so no lazy list is needed.
                 Row(
-                    Modifier.roomForFocus().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(FocusRoom),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    Modifier.resultRow().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(resultRowPadding()),
+                    horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 14.dp),
                 ) {
                     // GitHub #52: Down from a column's last channel goes on to the next column's first, so Down reaches them all.
                     val stops = List(result.channels.size) { FocusRequester() }
                     result.channels.withIndex().chunked(3).forEach { column ->
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp)) {
                             column.forEach { (i, c) ->
                                 val step = Modifier.focusRequester(stops[i]).focusProperties {
                                     if (i % 3 == 2 && i + 1 < stops.size) down = stops[i + 1]
                                     if (i % 3 == 0 && i > 0) up = stops[i - 1]
                                 }
                                 FocusSurface(onClick = { lastOpened = "search_channel_$i"; play(c) }, modifier = Modifier.width(240.dp).then(step).reopenAt("search_channel_$i", reopen).testTag("search_channel_$i"), shape = Tokens.RowShape) {
-                                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(Modifier.padding(horizontal = if (Tokens.minimal) 10.dp else 12.dp, vertical = if (Tokens.minimal) Tokens.RowPadV else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 10.dp else 12.dp)) {
                                         ChannelLogo(c, 40.dp)
                                         Column {
                                             // GitHub #124 (trmdi): the channel playing gets the guide's green bars, and what's on now its progress.
@@ -666,14 +679,15 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
         ProgrammeSection(t("Catch-up"), result.archive, "search_archive", withDay = true, reopen = reopen, onClick = ::playArchive)
         if (titles.isNotEmpty()) {
             Section(t("Movies & Series"), titles.size) {
-                LazyRow(Modifier.roomForFocus(), state = rowAtOpened("search_title_"), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                val tallest = rememberRowHeight(titles)
+                LazyRow(Modifier.resultRow(), state = rowAtOpened("search_title_"), contentPadding = resultRowPadding(), horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 14.dp)) {
                     itemsIndexed(titles, key = { i, _ -> i }) { i, (name, kind, screen) ->
                         FocusSurface(onClick = {
                             lastOpened = "search_title_$i"
                             if (searchSettings.searchHistoryOn) { val q = text; graph.appScope.launch { graph.settings.update { it.copy(recentSearches = app.tiviate.data.rememberSearch(it.recentSearches, q)) } } }
                             nav.push(screen)
-                        }, modifier = Modifier.width(220.dp).reopenAt("search_title_$i", reopen).testTag("search_title_$i"), shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        }, modifier = Modifier.width(220.dp).reopenAt("search_title_$i", reopen).testTag("search_title_$i"), shape = if (Tokens.minimal) Tokens.Shape else androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+                            Column(Modifier.shareHeight(tallest).padding(if (Tokens.minimal) 8.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 2.dp else 4.dp)) {
                                 Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium))
                                 Text(kind, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
                             }
@@ -706,8 +720,8 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
             RadarSide(radarKind, radarNow, radarFirst) { radarKind = it }
             timeline(Modifier.padding(start = 20.dp, top = Tokens.SafeMargin - 8.dp).width(380.dp).fillMaxHeight())
             Column(
-                Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp, top = Tokens.SafeMargin, end = Tokens.SafeMargin, bottom = Tokens.SafeMargin),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                Modifier.weight(1f).fillMaxHeight().padding(start = if (Tokens.minimal) 16.dp else 24.dp, top = Tokens.SafeMargin, end = Tokens.SafeMargin, bottom = Tokens.SafeMargin),
+                verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 14.dp),
             ) {
                 if (current != null) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) { Preview(maxWidth) }
                 // The show with the focus; before the list has it, the one it will open on.
@@ -721,7 +735,7 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
                 )
             }
         }
-        radar -> Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Tokens.SafeMargin), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        radar -> Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Tokens.SafeMargin), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) {
             RadarKindChips(radarKind, radarNow, radarFirst) { radarKind = it }
             timeline(Modifier.weight(1f).fillMaxWidth())
         }
@@ -797,7 +811,8 @@ private fun ProgrammeSection(
     if (hits.isEmpty()) return
     val now = System.currentTimeMillis()
     Section(title, hits.size) {
-        LazyRow(Modifier.roomForFocus(), state = rowAtOpened("${tag}_"), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        val tallest = rememberRowHeight(hits)
+        LazyRow(Modifier.resultRow(), state = rowAtOpened("${tag}_"), contentPadding = resultRowPadding(), horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 14.dp)) {
             itemsIndexed(hits, key = { _, h -> h.programme.id }) { i, hit ->
                 val p = hit.programme
                 val live = p.startMs <= now && now < p.stopMs
@@ -812,12 +827,53 @@ private fun ProgrammeSection(
                     hit.channel, hit.channel.name, p.title, whenText, "${tag}_$i",
                     modifier = (if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier).reopenAt("${tag}_$i", reopen).onFocusChanged { if (it.isFocused) onFocus(hit) },
                     played = if (live) ((now - p.startMs).toFloat() / (p.stopMs - p.startMs).coerceAtLeast(1)).coerceIn(0f, 1f) else null,
-                    bell = reminds && p.startMs > now,
+                    bell = reminds && p.startMs > now, tallest = tallest,
                 ) { lastOpened = "${tag}_$i"; onClick(hit) }
             }
         }
     }
 }
+
+/**
+ * Minimalist on phones: a row of results runs to the screen's edges, its side margin scrolling with it, instead of
+ * being cut off short of the edge. Elsewhere (and in Classic) the usual room for the focus ring. Pair with [resultRowPadding].
+ */
+@Composable
+private fun Modifier.resultRow(): Modifier =
+    if (!edgeToEdgeRows()) roomForFocus()
+    else layout { measurable, constraints ->
+        val extra = Tokens.SafeMargin.roundToPx()
+        val wide = if (constraints.hasBoundedWidth) constraints.copy(minWidth = constraints.minWidth + 2 * extra, maxWidth = constraints.maxWidth + 2 * extra) else constraints
+        val p = measurable.measure(wide)
+        layout((p.width - 2 * extra).coerceAtLeast(0), p.height) { p.place(-extra, 0) }
+    }
+
+/** A row of results' padding inside its scrolling: the screen's margin with [resultRow] on phones, else [FocusRoom]. */
+@Composable
+private fun resultRowPadding(): androidx.compose.foundation.layout.PaddingValues =
+    if (edgeToEdgeRows()) androidx.compose.foundation.layout.PaddingValues(horizontal = Tokens.SafeMargin) else FocusRoom
+
+@Composable
+private fun edgeToEdgeRows(): Boolean = Tokens.minimal && app.tiviate.ui.components.usesBottomSheets()
+
+/**
+ * Minimalist on phones and tablets: the height of a row's tallest card, shared by all its cards (a one-line title
+ * left its card shorter than its neighbours). Null on a TV and in Classic: each card keeps its own height.
+ */
+@Composable
+private fun rememberRowHeight(key: Any?): androidx.compose.runtime.MutableIntState? {
+    val tallest = remember(key) { mutableIntStateOf(0) }
+    return tallest.takeIf { Tokens.minimal && app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV }
+}
+
+/** A card's content at least as tall as the row's [tallest] card (it notes its own height there); nothing when null. */
+private fun Modifier.shareHeight(tallest: androidx.compose.runtime.MutableIntState?): Modifier =
+    if (tallest == null) this
+    else layout { measurable, constraints ->
+        val p = measurable.measure(constraints)
+        if (p.height > tallest.intValue) tallest.intValue = p.height
+        layout(p.width, maxOf(p.height, tallest.intValue).coerceAtMost(constraints.maxHeight)) { p.place(0, 0) }
+    }
 
 /** [reopen] on the result [tag] when it is the one opened last. */
 private fun Modifier.reopenAt(tag: String, reopen: FocusRequester?): Modifier =
@@ -833,10 +889,13 @@ private fun rowAtOpened(prefix: String) = androidx.compose.foundation.lazy.remem
 @Composable
 private fun ProgrammeCard(
     channel: app.tiviate.data.db.ChannelEntity?, channelName: String, title: String, whenText: String, tag: String,
-    modifier: Modifier = Modifier, played: Float? = null, bell: Boolean = false, onClick: () -> Unit,
+    modifier: Modifier = Modifier, played: Float? = null, bell: Boolean = false,
+    /** The row's tallest card ([rememberRowHeight]): every card in it takes that height. */
+    tallest: androidx.compose.runtime.MutableIntState? = null,
+    onClick: () -> Unit,
 ) {
-    FocusSurface(onClick = onClick, modifier = modifier.width(290.dp).testTag(tag), shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(horizontal = 15.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    FocusSurface(onClick = onClick, modifier = modifier.width(290.dp).testTag(tag), shape = if (Tokens.minimal) Tokens.Shape else androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+        Column(Modifier.shareHeight(tallest).padding(horizontal = if (Tokens.minimal) 10.dp else 15.dp, vertical = if (Tokens.minimal) 8.dp else 13.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 3.dp else 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 channel?.let { ChannelLogo(it, 30.dp) }
                 Text(channelName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
@@ -847,8 +906,9 @@ private fun ProgrammeCard(
                 Text(whenText, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
             }
             played?.let { f ->
-                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).background(Tokens.Outline, Tokens.PillShape)) {
-                    Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Tokens.Cyan, Tokens.PillShape))
+                // A progress bar stays round in both styles.
+                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(if (Tokens.minimal) 2.dp else 4.dp).background(Tokens.Outline, Tokens.RoundShape)) {
+                    Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Tokens.Cyan, Tokens.RoundShape))
                 }
             }
         }
@@ -858,14 +918,15 @@ private fun ProgrammeCard(
 /** A section: its title in bold, as in Settings, with [count] in a small pill (results found). */
 @Composable
 internal fun Section(title: String, count: Int? = null, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
+            Text(title, style = if (Tokens.minimal) TextStyle(color = Tokens.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) else TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
             count?.let {
-                Text("$it", modifier = Modifier.background(Tokens.Outline, Tokens.PillShape).padding(horizontal = 9.dp, vertical = 1.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold))
+                // Minimalist: the count as plain secondary text, not a badge.
+                Text("$it", modifier = if (Tokens.minimal) Modifier else Modifier.background(Tokens.Outline, Tokens.PillShape).padding(horizontal = 9.dp, vertical = 1.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold))
             }
         }
         content()
-        androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+        if (!Tokens.minimal) androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
     }
 }

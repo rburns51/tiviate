@@ -9,6 +9,7 @@ import app.tiviate.ui.components.ListFocusRoom
 import app.tiviate.ui.components.roomForFocus
 import app.tiviate.ui.components.FocusRoom
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import app.tiviate.data.db.SeriesEntity
 import app.tiviate.data.db.VodSort
 import app.tiviate.ui.FormFactor
 import app.tiviate.ui.LocalFormFactor
+import app.tiviate.ui.minimalTouchTarget
 import app.tiviate.ui.LocalGraph
 import app.tiviate.ui.LocalNavigator
 import app.tiviate.ui.Screen
@@ -100,9 +102,10 @@ fun LibraryAllScreen(series: Boolean, category: String?, all: Boolean, newestFir
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusSoon(first) }
     Column(Modifier.fillMaxSize().testTag("library_all_screen")) {
-        Column(Modifier.weight(1f).padding(horizontal = Tokens.SafeMargin).padding(top = Tokens.SafeMargin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = Tokens.SafeMargin).padding(top = Tokens.SafeMargin), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (!phone) Box(Modifier.size(46.dp).background(Tokens.Cyan.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                // Minimalist: no tonal icon badge in front of the title.
+                if (!phone && Tokens.RowIcons) Box(Modifier.size(46.dp).background(Tokens.Cyan.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                     androidx.tv.material3.Icon(
                         if (series) androidx.compose.material.icons.Icons.Rounded.Tv else androidx.compose.material.icons.Icons.Rounded.Movie,
                         contentDescription = null, tint = Tokens.Cyan, modifier = Modifier.size(24.dp),
@@ -111,10 +114,10 @@ fun LibraryAllScreen(series: Boolean, category: String?, all: Boolean, newestFir
                 Text(
                     if (everything) (if (series) t("Series") else t("Movies")) else chosen ?: t("Other"),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = Tokens.Text, fontSize = if (phone) Tokens.TitleSize else 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
+                    style = if (Tokens.minimal) TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold) else TextStyle(color = Tokens.Text, fontSize = if (phone) Tokens.TitleSize else 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
                 )
             }
-            LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 8.dp)) {
                 item(key = "sort") { Chip(tf("Sort: %s", sortNames[sort]), sort != VodSort.PROVIDER, "library_sort") { sort = (sort + 1) % sortNames.size } }
                 item(key = "all") {
                     Chip(t("All"), everything && sort != VodSort.NEWEST, "library_cat_all", Modifier.focusRequester(first)) {
@@ -128,7 +131,7 @@ fun LibraryAllScreen(series: Boolean, category: String?, all: Boolean, newestFir
                 }
             }
             if (series && genres.isNotEmpty()) {
-                LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 8.dp)) {
                     item(key = "any") { Chip(t("Every genre"), genre == null, "library_genre_any") { genre = null } }
                     items(genres, key = { "g:$it" }) { g -> Chip(g, genre == g, "library_genre_$g") { genre = if (genre == g) null else g } }
                 }
@@ -163,18 +166,18 @@ internal fun LibraryGrid(
         filmDetails[id] = graph.library.movieDetails(playlist, id)
     }
     fun focusOn(item: Any?) = { focused: Boolean -> if (focused) highlighted = item else if (highlighted == item) highlighted = null }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp)) {
         if ((if (series) shows.itemCount else movies.itemCount) == 0) {
             val empty = if (search.isNotEmpty()) t("No titles match this search.") else t("Nothing here yet. Movies and series load after the channels; check again in a minute.")
             Text(empty, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
         }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 16.dp else 24.dp)) {
             LazyVerticalGrid(
                 // Posters stay shorter than the grid, so a highlighted one never needs to scroll itself into view.
                 columns = GridCells.Adaptive(if (phone) 104.dp else 130.dp),
                 modifier = Modifier.weight(1f).testTag("library_grid"),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 14.dp),
                 contentPadding = ListFocusRoom,
             ) {
                 if (series) {
@@ -219,7 +222,8 @@ private fun InfoPanel(item: Any?, film: XtreamDetails?) {
 internal fun TitleInfo(name: String, parts: List<String>, rating: String?, plot: String?, plotLines: Int, big: Boolean = false) {
     Text(
         name, maxLines = 2, overflow = TextOverflow.Ellipsis,
-        style = if (big) TextStyle(color = Tokens.Text, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 42.sp, letterSpacing = (-0.3).sp)
+        style = if (big && Tokens.minimal) TextStyle(color = Tokens.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
+        else if (big) TextStyle(color = Tokens.Text, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 42.sp, letterSpacing = (-0.3).sp)
         else TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold),
     )
     MetaLine(parts, rating)
@@ -232,18 +236,20 @@ internal fun MetaLine(parts: List<String>, rating: String?, badges: List<Pair<St
     val shownRating = rating?.trim()?.takeIf { r -> r.isNotEmpty() && r.toDoubleOrNull()?.let { it > 0 } != false }
     if (parts.isEmpty() && shownRating == null && badges.isEmpty()) return
     // Wrapping onto a second line where the room ends (a phone's card): a squeezed pill broke its "★ 6.1" in two.
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+    // Minimalist: the rating and the IMDb / Rotten Tomatoes values are plain text, not pills.
+    val pill = if (Tokens.minimal) Modifier else Modifier.background(Tokens.Raised, Tokens.PillShape).padding(horizontal = 10.dp, vertical = 3.dp)
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 12.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 4.dp else 6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         parts.forEach { Text(it, maxLines = 1, softWrap = false, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium)) }
         shownRating?.let {
             Text(
-                "★ $it", Modifier.background(Tokens.Raised, Tokens.PillShape).padding(horizontal = 10.dp, vertical = 3.dp), maxLines = 1, softWrap = false,
+                "★ $it", pill, maxLines = 1, softWrap = false,
                 style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold),
             )
         }
         // IMDb / Rotten Tomatoes (with the viewer's keys).
         badges.forEach { (tag, text) ->
             Text(
-                text, Modifier.testTag(tag).background(Tokens.Raised, Tokens.PillShape).padding(horizontal = 10.dp, vertical = 3.dp), maxLines = 1, softWrap = false,
+                text, Modifier.testTag(tag).then(pill), maxLines = 1, softWrap = false,
                 style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold),
             )
         }
@@ -259,11 +265,15 @@ internal fun seriesParts(s: SeriesEntity) = listOfNotNull(s.year, s.genre)
 
 @Composable
 internal fun Chip(label: String, selected: Boolean, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // Minimalist: a thin-outlined square chip (accent outline when chosen) on the plain background.
+    val min = Tokens.minimal
     FocusSurface(
-        onClick = onClick, modifier = modifier.testTag(tag), shape = Tokens.PillShape, scale = 1.04f,
-        container = if (selected) Tokens.Selected else Tokens.Surface,
+        onClick = onClick,
+        modifier = modifier.testTag(tag).then(if (min) Modifier.border(1.dp, if (selected) Tokens.Cyan else Tokens.Outline, Tokens.SmallShape) else Modifier).minimalTouchTarget(),
+        shape = if (min) Tokens.SmallShape else Tokens.PillShape, scale = 1.04f,
+        container = if (min) androidx.compose.ui.graphics.Color.Transparent else if (selected) Tokens.Selected else Tokens.Surface,
     ) {
-        Text(label, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp), maxLines = 1, style = TextStyle(color = if (selected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium))
+        Text(label, modifier = (if (min) Modifier.align(Alignment.Center) else Modifier).padding(horizontal = if (min) 12.dp else 16.dp, vertical = if (min) 6.dp else 9.dp), maxLines = 1, style = TextStyle(color = if (selected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium))
     }
 }
 
@@ -275,7 +285,7 @@ internal fun PosterCard(
 ) {
     FocusSurface(
         onClick = onClick, modifier = (if (width != null) Modifier.width(width) else Modifier).testTag(tag).onFocusChanged { onFocus(it.hasFocus) },
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), scale = 1.05f,
+        shape = if (Tokens.minimal) Tokens.Shape else androidx.compose.foundation.shape.RoundedCornerShape(14.dp), scale = 1.05f,
     ) {
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Tokens.Raised), contentAlignment = Alignment.Center) {
@@ -292,14 +302,14 @@ internal fun PosterCard(
                 if (newTag != null) {
                     Text(
                         t("New episodes"),
-                        Modifier.align(Alignment.TopStart).padding(6.dp).background(Tokens.Cyan, Tokens.PillShape).padding(horizontal = 8.dp, vertical = 3.dp).testTag(newTag),
+                        Modifier.align(Alignment.TopStart).padding(6.dp).background(Tokens.Cyan, if (Tokens.minimal) Tokens.SmallShape else Tokens.PillShape).padding(horizontal = if (Tokens.minimal) 6.dp else 8.dp, vertical = if (Tokens.minimal) 2.dp else 3.dp).testTag(newTag),
                         style = TextStyle(color = Tokens.Background, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold),
                     )
                 }
             }
             Text(
                 title, maxLines = if (width != null) 1 else 2, minLines = if (width != null) 1 else 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp), style = TextStyle(color = Tokens.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                modifier = Modifier.padding(horizontal = if (Tokens.minimal) 7.dp else 9.dp, vertical = if (Tokens.minimal) 5.dp else 8.dp), style = TextStyle(color = Tokens.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium),
             )
         }
     }

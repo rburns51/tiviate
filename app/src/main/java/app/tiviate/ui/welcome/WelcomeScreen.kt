@@ -1,5 +1,6 @@
 package app.tiviate.ui.welcome
 
+import app.tiviate.ui.minimalTouchTarget
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -85,15 +86,15 @@ fun WelcomeScreen() {
     }
     val restore: @Composable () -> Unit = {
         latest?.let { f ->
-            ActionButton(t("Restore") + ": " + f.name.removePrefix("tiviate-backup-").removeSuffix(".json"), { graph.restoreRequest.value = f.uri }, tag = "welcome_restore_latest", icon = Icons.Rounded.Restore)
+            ActionButton(t("Restore") + ": " + f.name.removePrefix("tiviate-backup-").removeSuffix(".json"), { graph.restoreRequest.value = f.uri }, tag = "welcome_restore_latest", icon = Icons.Rounded.Restore, modifier = Modifier.minimalTouchTarget())
         }
         ActionButton(t("Restore a backup"), {
             runCatching { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { note = t("This device can't pick a file.") }
-        }, tag = "welcome_restore", icon = Icons.Rounded.Restore)
+        }, tag = "welcome_restore", icon = Icons.Rounded.Restore, modifier = Modifier.minimalTouchTarget())
     }
     val caption = note ?: t("New device or a reinstall? Your playlists and settings come back.")
     val sources: @Composable (Dp, Boolean) -> Unit = { height, phone ->
-        val gap = if (phone) 12.dp else 16.dp
+        val gap = if (Tokens.minimal) (if (phone) 8.dp else 10.dp) else if (phone) 12.dp else 16.dp
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             // Both cards of a row grow together when a title wraps (narrow tablets, phones held sideways).
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -120,7 +121,7 @@ fun WelcomeScreen() {
                     Headline(40.sp, Modifier.padding(top = 12.dp))
                     Text(t("Add the playlist from your TV provider to start watching. Tiviate is a player only and includes no channels."), Modifier.padding(top = 14.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = 14.5.sp, lineHeight = 21.sp))
                     Text(t("Add your playlist"), Modifier.padding(top = 28.dp, bottom = 10.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium))
-                    sources(136.dp, true)
+                    sources(if (Tokens.minimal) 104.dp else 136.dp, true)
                 }
                 Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     restore()
@@ -141,7 +142,7 @@ fun WelcomeScreen() {
                     Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { restore() }
                     Text(caption, Modifier.padding(top = 10.dp, start = 4.dp).widthIn(max = 320.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = 12.5.sp, lineHeight = 18.sp))
                 }
-                Box(Modifier.weight(1.3f)) { sources(160.dp, false) }
+                Box(Modifier.weight(1.3f)) { sources(if (Tokens.minimal) 120.dp else 160.dp, false) }
             }
         }
     }
@@ -160,6 +161,12 @@ private fun Headline(fontSize: TextUnit, modifier: Modifier) {
     val styled = buildAnnotatedString {
         append(text)
         if (nameAt >= 0) addStyle(SpanStyle(color = Tokens.Cyan), nameAt, nameAt + APP_NAME.length)
+    }
+    if (Tokens.minimal) {
+        // Minimalist: smaller (40/46 -> 32/36.8 sp, the two sizes in proportion), Bold, no tightened letters.
+        val size = fontSize * 0.8f
+        Text(styled, modifier, style = TextStyle(color = Tokens.Text, fontSize = size, lineHeight = size * 1.1f, fontWeight = FontWeight.Bold))
+        return
     }
     Text(styled, modifier, style = TextStyle(color = Tokens.Text, fontSize = fontSize, lineHeight = fontSize * 1.04f, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.025).em))
 }
@@ -182,16 +189,19 @@ private fun SourceCard(icon: ImageVector, title: String, subtitle: String, modif
     var focused by remember { mutableStateOf(false) }
     val lit = if (touch) primary else focused
     val badge = if (phone) 44.dp else 52.dp
+    val minimal = Tokens.minimal
     FocusSurface(
         onClick = onClick,
         modifier = modifier.heightIn(min = height).fillMaxHeight().onFocusChanged { focused = it.isFocused },
-        shape = RoundedCornerShape(if (phone) 20.dp else 22.dp),
+        shape = if (minimal) Tokens.Shape else RoundedCornerShape(if (phone) 20.dp else 22.dp),
         container = if (lit) Tokens.Focused else Tokens.Surface,
         scale = if (Tokens.FocusScale > 1f) 1.04f else 1f,
     ) {
-        Column(Modifier.fillMaxHeight().fillMaxWidth().padding(if (phone) 16.dp else 20.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxHeight().fillMaxWidth().padding(if (minimal) 14.dp else if (phone) 16.dp else 20.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Box(
+                // Minimalist: the source's icon alone, in the accent, without a badge.
+                if (minimal) Icon(icon, contentDescription = null, tint = Tokens.Cyan, modifier = Modifier.size(24.dp))
+                else Box(
                     Modifier.size(badge).background(
                         if (lit) Tokens.Cyan else Tokens.Cyan.copy(alpha = 0.16f).compositeOver(Tokens.Surface),
                         if (lit) CircleShape else RoundedCornerShape(if (phone) 14.dp else 16.dp),

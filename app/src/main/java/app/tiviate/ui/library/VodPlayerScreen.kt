@@ -226,7 +226,7 @@ fun VodPlayerScreen(item: VodPlay) {
         VideoSlot(settings.displayModeFor(VOD_DISPLAY), settings.zoomPercent, Modifier.fillMaxSize())
         sideLevel?.let { (zone, level) -> app.tiviate.ui.player.SideLevelIndicator(zone, level, Modifier.align(if (zone < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 48.dp).testTag("vod_side_level")) }
         when {
-            playback.issue != null -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            playback.issue != null -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp)) {
                 Text(t(playback.issue!!.title), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))
                 ActionButton(t("Try again"), { engine.retryNow() }, tag = "vod_retry")
             }
@@ -234,11 +234,11 @@ fun VodPlayerScreen(item: VodPlay) {
         }
         if (controls) {
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Tokens.Scrim).padding(horizontal = Tokens.SafeMargin, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Tokens.Scrim).padding(horizontal = Tokens.SafeMargin, vertical = if (Tokens.minimal) 10.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp),
             ) {
                 Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     ActionButton(if (playback.isPaused) t("Play") else t("Pause"), { engine.togglePause(); touched() }, Modifier.focusRequester(pause), primary = true, tag = "vod_pause")
                     ActionButton(t("Audio"), { picker = "audio" }, tag = "vod_audio")
                     ActionButton(t("Subtitles"), { picker = "subtitles" }, tag = "vod_subtitles")

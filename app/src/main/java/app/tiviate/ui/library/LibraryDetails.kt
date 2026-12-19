@@ -84,6 +84,7 @@ import app.tiviate.data.db.SeriesEntity
 import app.tiviate.data.db.WatchProgressEntity
 import app.tiviate.ui.FormFactor
 import app.tiviate.ui.LocalFormFactor
+import app.tiviate.ui.minimalTouchTarget
 import app.tiviate.ui.LocalGraph
 import app.tiviate.ui.LocalNavigator
 import app.tiviate.ui.Screen
@@ -141,7 +142,7 @@ fun MovieDetailsScreen(playlistId: Long, streamId: Long) {
         actions = { first ->
             // Phones: Play across the width, in the thumb's reach.
             val phone = LocalFormFactor.current == FormFactor.PHONE
-            Row(if (phone) Modifier.fillMaxWidth() else Modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(if (phone) Modifier.fillMaxWidth() else Modifier, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp)) {
                 val share = if (phone) Modifier.weight(1f) else Modifier
                 if (resumeAt != null) {
                     ActionButton(tf("Resume from %s", clock(resumeAt)), { nav.push(Screen.VodPlayer(graph.library.moviePlay(p, m, resumeAt))) }, first.then(share), primary = true, tag = "movie_resume", icon = Icons.Rounded.PlayArrow)
@@ -281,24 +282,24 @@ private fun ratingBadges(r: Ratings?) = listOfNotNull(r?.imdb?.let { "details_im
 /** A section's name over its row, as in Search and Settings. */
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, style = TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
+    Text(text, style = if (Tokens.minimal) TextStyle(color = Tokens.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) else TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
 }
 
 /** The cast: portrait photos with the name and the part; OK opens a person's page. */
 @Composable
 private fun CastRow(cast: List<TmdbCast>, onPerson: (Long) -> Unit) {
     val graph = LocalGraph.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) {
         SectionTitle(t("Cast"))
-        LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 14.dp)) {
             itemsIndexed(cast.take(15), key = { _, c -> c.id }) { i, c ->
-                FocusSurface(onClick = { onPerson(c.id) }, modifier = Modifier.width(112.dp).testTag("details_cast_$i"), shape = RoundedCornerShape(14.dp), scale = 1.05f) {
+                FocusSurface(onClick = { onPerson(c.id) }, modifier = Modifier.width(112.dp).testTag("details_cast_$i"), shape = if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(14.dp), scale = 1.05f) {
                     Column {
                         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Tokens.Raised), contentAlignment = Alignment.Center) {
                             Text(c.name.take(1), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.TitleSize))
                             RemoteImage(graph.meta.image(c.photo, "w185"), Modifier.fillMaxSize())
                         }
-                        Column(Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+                        Column(Modifier.padding(horizontal = if (Tokens.minimal) 7.dp else 8.dp, vertical = if (Tokens.minimal) 5.dp else 7.dp)) {
                             Text(c.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
                             c.character?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize)) }
                         }
@@ -313,9 +314,9 @@ private fun CastRow(cast: List<TmdbCast>, onPerson: (Long) -> Unit) {
 @Composable
 private fun MoreRow(titles: List<Any>, onOpen: (Any) -> Unit) {
     if (titles.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) {
         SectionTitle(t("More like this"))
-        LazyRow(Modifier.roomForFocus().testTag("details_more"), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyRow(Modifier.roomForFocus().testTag("details_more"), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 14.dp)) {
             itemsIndexed(titles, key = { _, it -> if (it is MovieEntity) "m${it.streamId}" else "s${(it as SeriesEntity).seriesId}" }) { i, item ->
                 val (name, art) = if (item is MovieEntity) item.name to item.poster else (item as SeriesEntity).name to item.cover
                 PosterCard(name, art, "details_more_$i", width = 112.dp) { onOpen(item) }
@@ -346,7 +347,7 @@ private fun ExtraButtons(playlistId: Long, itemKey: String, trailer: String?, ti
         }
         return
     }
-    LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) {
         if (trailer != null) item { ActionButton(t("Trailer"), { Trailer.open(context, trailer, title) }, tag = "details_trailer", icon = Icons.Rounded.Movie) }
         item {
             ActionButton(
@@ -367,7 +368,7 @@ private fun ExtraButtons(playlistId: Long, itemKey: String, trailer: String?, ti
 /** A phone's action: its icon over its name, a wide touch target. */
 @Composable
 private fun IconAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, modifier = Modifier.widthIn(min = 72.dp, max = 96.dp).testTag(tag), container = androidx.compose.ui.graphics.Color.Transparent, shape = RoundedCornerShape(14.dp), scale = 1f) {
+    FocusSurface(onClick = onClick, modifier = Modifier.widthIn(min = 72.dp, max = 96.dp).testTag(tag), container = androidx.compose.ui.graphics.Color.Transparent, shape = if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(14.dp), scale = 1f) {
         Column(Modifier.align(Alignment.Center).padding(vertical = 8.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(26.dp))
             Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium))
@@ -417,19 +418,19 @@ private fun Episodes(p: PlaylistEntity, s: SeriesEntity, episodes: List<XtreamEp
         if (inSeason.size > 30) ActionButton(t("Go to episode"), { asking = true }, tag = "series_goto", icon = Icons.Rounded.Search)
     }
     if (tv) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp)) {
             // The season's actions beside the title: after the tabs, a long series (25 seasons) had them out of sight.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) {
                 Box(Modifier.weight(1f)) { SectionTitle(t("Episodes")) }
                 seasonActions()
             }
-            if (seasons.size > 1) LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (seasons.size > 1) LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) {
                 items(seasons, key = { "s$it" }) { n ->
                     // Moving through the seasons shows each one's episodes.
                     SeasonTab(n, episodes.count { it.season == n }, n == season, Modifier.onFocusChanged { if (it.hasFocus) season = n }) { season = n }
                 }
             }
-            LazyRow(state = row, modifier = Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            LazyRow(state = row, modifier = Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 16.dp)) {
                 itemsIndexed(inSeason, key = { _, e -> e.id }) { i, e ->
                     val prog = byKey[LibraryRepository.episodeKey(e.id)]
                     val at = prog?.takeIf { !it.finished && it.positionMs > 0 }?.positionMs ?: 0
@@ -438,14 +439,14 @@ private fun Episodes(p: PlaylistEntity, s: SeriesEntity, episodes: List<XtreamEp
             }
         }
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp)) {
             SectionTitle(t("Episodes"))
             if (seasons.size > 1) {
-                LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 8.dp)) {
                     items(seasons, key = { it }) { n -> Chip(tf("Season %d", n), n == season, "series_season_$n") { season = n } }
                 }
             }
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { seasonActions() }
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) { seasonActions() }
             inSeason.forEachIndexed { i, e ->
                 val prog = byKey[LibraryRepository.episodeKey(e.id)]
                 val at = prog?.takeIf { !it.finished && it.positionMs > 0 }?.positionMs ?: 0
@@ -483,11 +484,15 @@ private fun Episodes(p: PlaylistEntity, s: SeriesEntity, episodes: List<XtreamEp
 /** A season's tab: its number and how many episodes; the one shown is filled. */
 @Composable
 private fun SeasonTab(n: Int, count: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    // Minimalist: a thin-outlined square tab (accent outline on the one shown), the count as plain secondary text.
+    val min = Tokens.minimal
     FocusSurface(
-        onClick = onClick, modifier = modifier.testTag("series_season_$n"), shape = Tokens.PillShape, scale = 1.04f,
-        container = if (selected) Tokens.Selected else Tokens.Surface,
+        onClick = onClick,
+        modifier = modifier.testTag("series_season_$n").then(if (min) Modifier.border(1.dp, if (selected) Tokens.Cyan else Tokens.Outline, Tokens.SmallShape) else Modifier).minimalTouchTarget(),
+        shape = if (min) Tokens.SmallShape else Tokens.PillShape, scale = 1.04f,
+        container = if (min) androidx.compose.ui.graphics.Color.Transparent else if (selected) Tokens.Selected else Tokens.Surface,
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row((if (min) Modifier.align(Alignment.Center) else Modifier).padding(horizontal = if (min) 12.dp else 16.dp, vertical = if (min) 6.dp else 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tf("Season %d", n), maxLines = 1, style = TextStyle(color = if (selected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
             Text("$count", maxLines = 1, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold))
         }
@@ -501,7 +506,7 @@ private fun EpisodeCard(e: XtreamEpisode, prog: WatchProgressEntity?, at: Long, 
     FocusSurface(
         onClick = onClick, onLongClick = onLongClick,
         modifier = modifier.width(272.dp).zIndex(if (focused) 1f else 0f).onFocusChanged { focused = it.isFocused },
-        shape = RoundedCornerShape(16.dp), scale = 1.04f,
+        shape = if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(16.dp), scale = 1.04f,
     ) {
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Tokens.Raised), contentAlignment = Alignment.Center) {
@@ -513,7 +518,7 @@ private fun EpisodeCard(e: XtreamEpisode, prog: WatchProgressEntity?, at: Long, 
                 ) { Icon(Icons.Rounded.Check, contentDescription = t("Watched"), tint = Tokens.Cyan, modifier = Modifier.size(16.dp)) }
                 if (at > 0 && prog != null) ProgressLine((at.toFloat() / prog.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f), Modifier.align(Alignment.BottomStart))
             }
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.padding(horizontal = if (Tokens.minimal) 8.dp else 12.dp, vertical = if (Tokens.minimal) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 2.dp else 3.dp)) {
                 Text("${e.episode}. ${e.title}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
                 val facts = listOfNotNull(
                     e.airDate,
@@ -533,9 +538,9 @@ private fun EpisodeCard(e: XtreamEpisode, prog: WatchProgressEntity?, at: Long, 
 /** An episode on a phone: its picture (with how far it was watched, or a tick), number and title, length, the start of its story. */
 @Composable
 private fun EpisodeRow(e: XtreamEpisode, prog: WatchProgressEntity?, at: Long, fallback: String?, modifier: Modifier, onLongClick: (() -> Unit)?, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, onLongClick = onLongClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), scale = 1f) {
-        Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Tokens.Raised), contentAlignment = Alignment.Center) {
+    FocusSurface(onClick = onClick, onLongClick = onLongClick, modifier = modifier.fillMaxWidth(), shape = if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(16.dp), scale = 1f) {
+        Row(Modifier.padding(if (Tokens.minimal) 6.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 10.dp else 12.dp)) {
+            Box(Modifier.width(if (Tokens.minimal) 112.dp else 132.dp).aspectRatio(16f / 9f).clip(if (Tokens.minimal) Tokens.SmallShape else RoundedCornerShape(10.dp)).background(Tokens.Raised), contentAlignment = Alignment.Center) {
                 Text("E${e.episode}", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.Bold))
                 RemoteImage(e.image ?: fallback, Modifier.fillMaxSize())
                 if (prog?.finished == true) Box(
@@ -544,7 +549,7 @@ private fun EpisodeRow(e: XtreamEpisode, prog: WatchProgressEntity?, at: Long, f
                 ) { Icon(Icons.Rounded.Check, contentDescription = t("Watched"), tint = Tokens.Cyan, modifier = Modifier.size(14.dp)) }
                 if (at > 0 && prog != null) ProgressLine((at.toFloat() / prog.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f), Modifier.align(Alignment.BottomStart))
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 2.dp else 3.dp)) {
                 Text("${e.episode}. ${e.title}", maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
                 val facts = listOfNotNull(
                     when {
@@ -564,9 +569,10 @@ private fun EpisodeRow(e: XtreamEpisode, prog: WatchProgressEntity?, at: Long, f
 /** The poster beside the details, rounded, with the title's first letter until (or without) the picture. */
 @Composable
 private fun PosterArt(poster: String?, title: String, width: Dp) {
+    val shape = if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(18.dp)
     Box(
-        Modifier.width(width).aspectRatio(2f / 3f).clip(RoundedCornerShape(18.dp)).background(Tokens.Raised)
-            .border(1.dp, Tokens.Outline, RoundedCornerShape(18.dp)).testTag("details_poster"),
+        Modifier.width(width).aspectRatio(2f / 3f).clip(shape).background(Tokens.Raised)
+            .border(1.dp, Tokens.Outline, shape).testTag("details_poster"),
         contentAlignment = Alignment.Center,
     ) {
         Text(title.take(1), style = TextStyle(color = Tokens.TextSecondary, fontSize = 48.sp, fontWeight = FontWeight.Bold))
@@ -607,7 +613,7 @@ private fun DetailsLayout(
             kicker?.takeIf { k -> k.isNotBlank() && parts.none { it.equals(k, ignoreCase = true) } }?.let {
                 Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold))
             }
-            Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = if (narrow) Tokens.TitleSize else 34.sp, fontWeight = FontWeight.ExtraBold, lineHeight = if (narrow) 30.sp else 40.sp, letterSpacing = (-0.3).sp))
+            Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = if (Tokens.minimal) TextStyle(color = Tokens.Text, fontSize = if (narrow) Tokens.TitleSize else 26.sp, fontWeight = FontWeight.Bold, lineHeight = if (narrow) 30.sp else 32.sp) else TextStyle(color = Tokens.Text, fontSize = if (narrow) Tokens.TitleSize else 34.sp, fontWeight = FontWeight.ExtraBold, lineHeight = if (narrow) 30.sp else 40.sp, letterSpacing = (-0.3).sp))
             MetaLine(parts, if (badges.any { it.first == "details_imdb" }) null else rating, badges)
         }
         val body = @Composable {
@@ -620,7 +626,7 @@ private fun DetailsLayout(
                     Text(left, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
                 }
             }
-            Box(Modifier.padding(top = 4.dp)) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(firstAction) } }
+            Box(Modifier.padding(top = 4.dp)) { Column(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 8.dp)) { actions(firstAction) } }
             // TMDB was there all along but hard to find (sofiane, 11 Dec): without a key, say what it adds and go there.
             if (noTmdb) FocusSurface(
                 onClick = { app.tiviate.ui.settings.settingsOnApiKeys(); nav.push(Screen.Settings) },
@@ -653,14 +659,14 @@ private fun DetailsLayout(
                         modifier = Modifier.padding(12.dp).size(44.dp).testTag("details_back").semantics { contentDescription = back },
                         container = Tokens.Background.copy(alpha = 0.65f), shape = CircleShape, scale = 1f,
                     ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = Tokens.Text, modifier = Modifier.align(Alignment.Center).size(22.dp)) }
-                    Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
+                    Row(Modifier.align(Alignment.BottomStart).padding(horizontal = if (Tokens.minimal) 14.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
                         PosterArt(poster, title, 112.dp)
                         Column(Modifier.weight(1f).padding(bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { heading() }
                     }
                 }
-                Column(Modifier.padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.padding(horizontal = if (Tokens.minimal) 14.dp else 20.dp).padding(top = 18.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp)) {
                     body()
-                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) { extras() }
+                    Column(Modifier.padding(top = if (Tokens.minimal) 8.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 16.dp else 24.dp)) { extras() }
                 }
             }
             return@BoxWithConstraints
@@ -674,16 +680,16 @@ private fun DetailsLayout(
         val side = (maxWidth * 0.2f).coerceIn(150.dp, 230.dp)
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
+            contentPadding = PaddingValues(horizontal = if (Tokens.minimal) 32.dp else 40.dp, vertical = if (Tokens.minimal) 24.dp else 36.dp),
+            verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 18.dp else 28.dp),
         ) {
             item(key = "head") {
-                Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 24.dp else 32.dp)) {
                     PosterArt(poster, title, side)
-                    Column(Modifier.weight(1f).widthIn(max = 680.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { text() }
+                    Column(Modifier.weight(1f).widthIn(max = 680.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) { text() }
                 }
             }
-            item(key = "extras") { Column(verticalArrangement = Arrangement.spacedBy(28.dp)) { extras() } }
+            item(key = "extras") { Column(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 18.dp else 28.dp)) { extras() } }
         }
     }
 }

@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.layout.Arrangement
@@ -228,11 +229,12 @@ fun GroupsColumn(
     val browse = app.tiviate.ui.player.rememberSettledBrowse(onBrowse)
     Column(
         Modifier
-            .width(268.dp)
+            // Minimalist: a narrower column with square-ish corners.
+            .width(if (Tokens.minimal) 240.dp else 268.dp)
             .fillMaxHeight()
             // Full height, with the right-hand corners rounded; a shade lighter than the side menu beside it.
-            .background(Tokens.Raised, RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
-            .padding(top = 20.dp, start = 12.dp, end = 12.dp)
+            .background(Tokens.Raised, panelShape())
+            .padding(top = if (Tokens.minimal) 16.dp else 20.dp, start = if (Tokens.minimal) 8.dp else 12.dp, end = if (Tokens.minimal) 8.dp else 12.dp)
             .onPreviewKeyEvent { e ->
                 if (e.key != Key.DirectionLeft || playlistsAt < 0) return@onPreviewKeyEvent false
                 when (leftPress.onKey(e.nativeKeyEvent)) {
@@ -244,22 +246,23 @@ fun GroupsColumn(
             }
             .leftRight(onLeft) { browse.flush(); onRight() }
             .testTag("guide_groups"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 4.dp else 6.dp),
     ) {
         // Heading: the playlist these groups belong to (the sections name their own), and what kind it is.
         playlistName?.takeIf { !tree }?.let {
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(38.dp).background(Tokens.BrandGradient, CircleShape), contentAlignment = Alignment.Center) {
+                // Minimalist: no gradient badge, the name alone.
+                if (Tokens.RowIcons) Box(Modifier.size(38.dp).background(Tokens.BrandGradient, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.PlaylistPlay, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(20.dp))
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold))
+                    Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = if (Tokens.minimal) Tokens.HeadingSize else 18.sp, fontWeight = if (Tokens.minimal) FontWeight.Bold else FontWeight.ExtraBold))
                     playlistKind?.let { kind -> Text(kind, maxLines = 1, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize)) }
                 }
             }
         }
         // Room inside the list for the focused row's zoom and ring, which the list's clip would cut flat.
-        LazyColumn(state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        LazyColumn(state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(top = if (Tokens.minimal) 4.dp else 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 1.dp else 3.dp)) {
             items(shown.size) { i ->
                 val e = shown[i]
                 if (e is GroupEntry.Header && e.playlist == null) {
@@ -328,7 +331,7 @@ internal fun groupIcon(c: Category): ImageVector = when (c) {
 }
 
 /** The container of a group row: the group on screen is tinted. */
-internal fun groupRowColor(selected: Boolean): Color = if (selected) Tokens.Cyan.copy(alpha = 0.14f).compositeOver(Tokens.Raised) else Color.Transparent
+internal fun groupRowColor(selected: Boolean): Color = if (!selected) Color.Transparent else if (Tokens.minimal) Tokens.Selected else Tokens.Cyan.copy(alpha = 0.14f).compositeOver(Tokens.Raised)
 
 /**
  * A group row's look, in the guide's groups and the player's list: an icon badge (a filled circle for the group on
@@ -336,6 +339,10 @@ internal fun groupRowColor(selected: Boolean): Color = if (selected) Tokens.Cyan
  */
 @Composable
 internal fun GroupRowContent(icon: ImageVector, label: String, selected: Boolean, count: Int?, expand: Boolean? = null) {
+    if (Tokens.minimal) {
+        MinimalGroupRow(icon, label, selected, count, expand)
+        return
+    }
     Row(
         Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -363,6 +370,36 @@ internal fun GroupRowContent(icon: ImageVector, label: String, selected: Boolean
         }
     }
 }
+
+/**
+ * Minimalist group row: a bare icon where it says something (favourites, recent, catch-up…), none for the provider's
+ * folders (the space is kept so the names line up), the name, and the count as plain secondary text.
+ */
+@Composable
+private fun MinimalGroupRow(icon: ImageVector, label: String, selected: Boolean, count: Int?, expand: Boolean?) {
+    val touch = app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV
+    Row(
+        Modifier.fillMaxWidth().then(if (touch) Modifier.heightIn(min = 48.dp) else Modifier)
+            .padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+            if (icon != Icons.Rounded.Folder) Icon(icon, contentDescription = null, tint = if (selected) Tokens.Cyan else Tokens.TextSecondary, modifier = Modifier.size(16.dp))
+        }
+        Text(
+            label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = TextStyle(color = if (selected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+        )
+        if (expand != null) Icon(if (expand) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = Tokens.TextSecondary, modifier = Modifier.size(18.dp))
+        count?.let {
+            Text("$it", modifier = Modifier.testTag("group_count"), style = TextStyle(color = if (selected) Tokens.Cyan else Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
+        }
+    }
+}
+
+/** The side panels' shape: the right-hand corners rounded (Minimalist: the small radius). */
+private fun panelShape() = if (Tokens.minimal) RoundedCornerShape(topEnd = Tokens.Radius, bottomEnd = Tokens.Radius) else RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
 
 /** The side menu's entries a screen can be on. */
 enum class RailItem { TV, LIBRARY }
@@ -427,18 +464,20 @@ fun NavRail(
     Column(
         Modifier
             // With the groups beside it, 212 + 268 dp as the menu and groups took before: the guide keeps its room.
-            .width(212.dp)
+            .width(if (Tokens.minimal) 188.dp else 212.dp)
             .fillMaxHeight()
-            .background(Tokens.Surface, RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
-            .padding(top = 20.dp, bottom = 16.dp, start = 12.dp, end = 12.dp)
+            .background(Tokens.Surface, panelShape())
+            .padding(top = if (Tokens.minimal) 16.dp else 20.dp, bottom = if (Tokens.minimal) 12.dp else 16.dp, start = if (Tokens.minimal) 8.dp else 12.dp, end = if (Tokens.minimal) 8.dp else 12.dp)
             .leftRight(onLeft = {}, onRight = onRight)
             .testTag("guide_rail"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 2.dp else 4.dp),
     ) {
-        Row(Modifier.padding(start = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(start = 6.dp, bottom = if (Tokens.minimal) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // The logo layer of the adaptive icon (as on the welcome screen); the Play build's resources give TVphile's.
-            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.tiviate.R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(40.dp))
-            Text(t("Tiviate"), maxLines = 1, style = TextStyle(color = Tokens.Text, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp))
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.tiviate.R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(if (Tokens.minimal) 30.dp else 40.dp))
+            // Minimalist: a smaller brand for the narrower rail, ellipsised rather than clipped at large fonts.
+            if (Tokens.minimal) Text(t("Tiviate"), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold))
+            else Text(t("Tiviate"), maxLines = 1, style = TextStyle(color = Tokens.Text, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp))
         }
         top.forEach { Entry(it) }
         Spacer(Modifier.weight(1f))
@@ -450,6 +489,27 @@ fun NavRail(
 @Composable
 private fun RailRow(icon: ImageVector, label: String, tag: String, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false, avatar: String? = null) {
     FocusSurface(onClick = onClick, modifier = modifier.fillMaxWidth().testTag(tag), container = if (selected) Tokens.Selected else Color.Transparent, shape = Tokens.PillShape, scale = 1.03f) {
+        if (Tokens.minimal) {
+            // Minimalist: a bare icon (the profile's letter in a small plain circle), the name; the screen it is on in the accent.
+            val touch = app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV
+            Row(
+                Modifier.then(if (touch) Modifier.heightIn(min = 48.dp) else Modifier).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (avatar != null) {
+                    Box(Modifier.size(20.dp).background(Tokens.Cyan.copy(alpha = 0.24f).compositeOver(Tokens.Surface), Tokens.RoundShape), contentAlignment = Alignment.Center) {
+                        Text(avatar, style = TextStyle(color = Tokens.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                    }
+                } else {
+                    Icon(icon, contentDescription = null, tint = if (selected) Tokens.Cyan else Tokens.TextSecondary, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(color = if (selected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+                )
+            }
+            return@FocusSurface
+        }
         Row(Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (avatar != null) {
                 Box(Modifier.size(32.dp).background(Tokens.BrandGradient, CircleShape), contentAlignment = Alignment.Center) {

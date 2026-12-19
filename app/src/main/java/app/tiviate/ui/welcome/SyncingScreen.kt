@@ -1,5 +1,6 @@
 package app.tiviate.ui.welcome
 
+import app.tiviate.ui.minimalTouchTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,14 +75,14 @@ fun SyncingScreen(playlistId: Long, isEdit: Boolean = false) {
             Text(if (channels > 0) tf("%d channels so far", channels) else t("Connecting to your provider"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize), modifier = Modifier.padding(top = 10.dp))
         } else {
             Text(t("Couldn't load the playlist"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.TitleSize, fontWeight = FontWeight.SemiBold))
-            Text(f, style = TextStyle(color = Tokens.Danger, fontSize = Tokens.BodySize), modifier = Modifier.padding(top = 10.dp, bottom = 24.dp).testTag("sync_error"))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                ActionButton(t("Try again"), onClick = { attempt++ }, primary = true)
+            Text(f, style = TextStyle(color = Tokens.Danger, fontSize = Tokens.BodySize), modifier = Modifier.padding(top = 10.dp, bottom = if (Tokens.minimal) 18.dp else 24.dp).testTag("sync_error"))
+            Row(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 16.dp)) {
+                ActionButton(t("Try again"), onClick = { attempt++ }, primary = true, modifier = Modifier.minimalTouchTarget())
                 ActionButton(t("Change details"), onClick = {
                     // Only a playlist just being added is removed; an edited one keeps its channels and set-up.
                     if (!isEdit) graph.appScope.launch { graph.playlists.delete(playlistId) }
                     nav.back()
-                })
+                }, modifier = Modifier.minimalTouchTarget())
             }
         }
     }

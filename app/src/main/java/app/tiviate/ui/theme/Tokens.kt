@@ -21,6 +21,9 @@ import app.tiviate.data.BackgroundTheme
 import app.tiviate.data.ClockSize
 import app.tiviate.data.LogoStyle
 
+/** Tests only (like forcedFormFactor): the whole test suite can run in one style, whatever is saved. */
+@Volatile var forcedUiStyle: app.tiviate.data.UiStyle? = null
+
 /**
  * Appearance chosen in Settings → Appearance. Compose state, so anything reading [Tokens] redraws
  * when the viewer changes a colour, transparency or style — no restart needed.
@@ -41,11 +44,17 @@ object ThemeState {
     var loadingSpinner by mutableStateOf(true)
     var guideLogosFirst by mutableStateOf(false)
     var bigLogos by mutableStateOf(false)
+    /** Settings → Appearance → Style: Minimalist. Read through [Tokens.minimal]. */
+    var minimal by mutableStateOf(false)
+    /** Settings → Appearance → Font size (1 = Medium). Read by Minimalist's row heights only. */
+    var fontScale by mutableStateOf(1f)
 
     fun apply(s: AppSettings) {
         loadingSpinner = s.loadingSpinner
         guideLogosFirst = s.guideLogosFirst
         bigLogos = s.bigLogos
+        minimal = (forcedUiStyle ?: s.uiStyle) == app.tiviate.data.UiStyle.MINIMALIST
+        fontScale = s.fontSize.scale
         accent = Color(s.accent.argb)
         background = s.backgroundTheme
         transparency = s.panelTransparency.coerceIn(0, 60)
@@ -106,15 +115,41 @@ object Tokens {
 
     /** TVs draw Tiviate at 960 × 540 dp (2× on a 1080p panel), so margins stay small: 24 dp = 48 px. */
     val SafeMargin = 24.dp
-    val Radius = 14.dp
-    val Shape = RoundedCornerShape(Radius)
-    val SmallShape = RoundedCornerShape(10.dp)
+    /**
+     * The Minimalist style (Settings → Appearance → Style). Classic is the default and stays exactly as it was:
+     * every Minimalist value below is behind this flag. Screens read it for what the shared values cannot express
+     * (hiding a decoration, a tighter layout).
+     */
+    val minimal: Boolean get() = ThemeState.minimal
+
+    private val ClassicShape = RoundedCornerShape(14.dp)
+    private val ClassicSmallShape = RoundedCornerShape(10.dp)
+    private val ClassicRowShape = RoundedCornerShape(18.dp)
+    private val MinimalShape = RoundedCornerShape(6.dp)
+    private val MinimalSmallShape = RoundedCornerShape(4.dp)
+
+    val Radius get() = if (minimal) 6.dp else 14.dp
+    val Shape: Shape get() = if (minimal) MinimalShape else ClassicShape
+    val SmallShape: Shape get() = if (minimal) MinimalSmallShape else ClassicSmallShape
     /** Settings rows and other list rows (Expressive look: rounder than cards' content). */
-    val RowShape = RoundedCornerShape(18.dp)
-    val PillShape = RoundedCornerShape(50)
+    val RowShape: Shape get() = if (minimal) MinimalShape else ClassicRowShape
+    /** Buttons, chips and value labels. Minimalist squares them off; use [RoundShape] for what must stay round. */
+    val PillShape: Shape get() = if (minimal) MinimalShape else RoundShape
+    /** Always fully round, in both styles: switches, dots, progress bars, round icon buttons. */
+    val RoundShape = RoundedCornerShape(50)
+
+    /** A list row's least height and its padding above and below. */
+    /** Minimalist: 40 dp at Medium, taller with a larger font size (text stays clear of the lines between rows). */
+    val RowMinHeight get() = if (minimal) 40.dp * ThemeState.fontScale.coerceAtLeast(1f) else 56.dp
+    val RowPadV get() = if (minimal) 6.dp else 12.dp
+    val RowPadH get() = if (minimal) 14.dp else 16.dp
+    /** Space between stacked cards, rows and sections; Minimalist packs them closer. */
+    val Gap get() = if (minimal) 6.dp else 12.dp
+    /** Tonal icon badges in front of rows and menu entries: Classic only. */
+    val RowIcons: Boolean get() = !minimal
 
     /** Focused rows and cards: a glow of the accent over the raised surface (white text stays readable). */
-    val Focused: Color get() = Cyan.copy(alpha = 0.38f).compositeOver(Raised)
+    val Focused: Color get() = Cyan.copy(alpha = if (minimal) 0.24f else 0.38f).compositeOver(Raised)
     /** The selected (current) item when not focused: a faint accent tint. */
     val Selected: Color get() = Cyan.copy(alpha = 0.12f).compositeOver(Surface)
 
@@ -125,7 +160,7 @@ object Tokens {
     }
 
     /** Focused items grow slightly; "Animations" off keeps them still. */
-    val FocusScale: Float get() = if (ThemeState.animations) 1.03f else 1f
+    val FocusScale: Float get() = if (ThemeState.animations && !minimal) 1.03f else 1f
     val FocusBorder = 2.dp
 
     /** All UI motion stays short and simple so TV GPUs never drop frames. */

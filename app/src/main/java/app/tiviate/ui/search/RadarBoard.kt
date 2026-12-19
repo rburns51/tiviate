@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import app.tiviate.ui.components.verticalEdgeFade
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -83,13 +84,14 @@ internal fun RadarSide(kind: ProgrammeKind?, found: RadarNow?, first: FocusReque
     Column(
         Modifier.width(270.dp).fillMaxHeight().verticalScroll(rememberScrollState())
             .padding(start = Tokens.SafeMargin, top = Tokens.SafeMargin, bottom = Tokens.SafeMargin),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(44.dp).background(Tokens.Cyan.copy(alpha = 0.16f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+            // Minimalist: no tonal icon badge in front of the title.
+            if (Tokens.RowIcons) Box(Modifier.size(44.dp).background(Tokens.Cyan.copy(alpha = 0.16f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Radar, contentDescription = null, tint = Tokens.Cyan, modifier = Modifier.size(24.dp))
             }
-            Text(t("Radar"), style = TextStyle(color = Tokens.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp))
+            Text(t("Radar"), style = if (Tokens.minimal) TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold) else TextStyle(color = Tokens.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp))
         }
         Text(
             t("What started in the last half hour and what starts in the next two hours, from your TV guide."),
@@ -106,7 +108,9 @@ internal fun RadarSide(kind: ProgrammeKind?, found: RadarNow?, first: FocusReque
 @Composable
 internal fun RadarKindChips(kind: ProgrammeKind?, found: RadarNow?, first: FocusRequester, onKind: (ProgrammeKind?) -> Unit) {
     val kinds = radarKinds()
-    LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Minimalist: the chips are drawn (and hit) over the list under them. A row of the list scrolled half out of view
+    // reached up over the chips' lower part, and Movies and Series were left 30 dp to tap instead of 48.
+    LazyRow(Modifier.roomForFocus().then(if (Tokens.minimal) Modifier.zIndex(1f) else Modifier), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) {
         itemsIndexed(kinds) { i, (k, label, _) ->
             val count = found?.count(k)?.let { "  $it" }.orEmpty()
             app.tiviate.ui.library.Chip(label + count, k == kind, "radar_kind_$i", if (i == 0) Modifier.focusRequester(first) else Modifier) { onKind(k) }
@@ -128,11 +132,11 @@ internal fun RadarTimeline(
 ) {
     when {
         // Loading: rows of placeholders with a shimmer, where the shows will be.
-        found == null -> Column(modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        found == null -> Column(modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 4.dp else 10.dp)) {
             repeat(6) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(TIME_COLUMN)) { if (it % 3 == 0) SkeletonBlock(Modifier.width(52.dp).height(14.dp)) }
-                    SkeletonBlock(Modifier.fillMaxWidth().height(58.dp), RoundedCornerShape(16.dp))
+                    SkeletonBlock(Modifier.fillMaxWidth().height(if (Tokens.minimal) 46.dp else 58.dp), if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(16.dp))
                 }
             }
         }
@@ -143,7 +147,8 @@ internal fun RadarTimeline(
         )
         else -> {
             val started = remember(found) { found.started.asReversed() }
-            LazyColumn(modifier, state = state, contentPadding = PaddingValues(top = 8.dp, bottom = Tokens.SafeMargin), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Minimalist: rows cut by the list's edges fade out instead of ending mid-letter.
+            LazyColumn(modifier.then(if (Tokens.minimal) Modifier.verticalEdgeFade(state) else Modifier), state = state, contentPadding = PaddingValues(top = 8.dp, bottom = Tokens.SafeMargin), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 4.dp else 8.dp)) {
                 itemsIndexed(started, key = { _, h -> h.programme.id }) { i, hit ->
                     val newest = started.size - 1 - i
                     RadarRow(
@@ -171,8 +176,9 @@ private fun NowMarker(now: Long) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("radar_now"), verticalAlignment = Alignment.CenterVertically) {
         Text(
             t("Now") + " · " + formatTime(now), maxLines = 1,
-            modifier = Modifier.background(Tokens.Cyan, Tokens.PillShape).padding(horizontal = 12.dp, vertical = 4.dp),
-            style = TextStyle(color = Tokens.Background, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold),
+            // Minimalist: plain accent text before the line, not a filled pill.
+            modifier = if (Tokens.minimal) Modifier.padding(end = 8.dp) else Modifier.background(Tokens.Cyan, Tokens.PillShape).padding(horizontal = 12.dp, vertical = 4.dp),
+            style = TextStyle(color = if (Tokens.minimal) Tokens.Cyan else Tokens.Background, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold),
         )
         Box(Modifier.weight(1f).height(2.dp).background(Tokens.Cyan))
     }
@@ -188,24 +194,24 @@ private fun RadarRow(
     var focused by remember { mutableStateOf(false) }
     // The focused row draws over its neighbours: a later row would cover the bottom of its focus ring.
     Row(Modifier.fillMaxWidth().zIndex(if (focused) 1f else 0f).padding(top = if (showTime) 4.dp else 0.dp)) {
-        Box(Modifier.width(TIME_COLUMN).padding(top = 12.dp)) {
+        Box(Modifier.width(TIME_COLUMN).padding(top = if (Tokens.minimal) 8.dp else 12.dp)) {
             if (showTime) Text(formatTime(p.startMs), maxLines = 1, style = TextStyle(color = Tokens.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold))
         }
         FocusSurface(
             onClick = { onOk(hit) },
             modifier = modifier.weight(1f).testTag(tag).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(hit) },
-            shape = RoundedCornerShape(16.dp), scale = 1.02f,
+            shape = if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(16.dp), scale = 1.02f,
         ) {
             Column {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ChannelLogo(hit.channel, 36.dp)
+                Row(Modifier.padding(horizontal = if (Tokens.minimal) 10.dp else 12.dp, vertical = if (Tokens.minimal) Tokens.RowPadV else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 10.dp else 12.dp)) {
+                    ChannelLogo(hit.channel, if (Tokens.minimal) 30.dp else 36.dp)
                     Column(Modifier.weight(1f)) {
                         Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold))
                         Text(hit.channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
                     }
                     if (reminded) Icon(Icons.Rounded.Notifications, contentDescription = t("Reminder set"), tint = Tokens.Cyan, modifier = Modifier.size(18.dp))
                 }
-                if (p.startMs <= now) Progress(p.startMs, p.stopMs, now, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
+                if (p.startMs <= now) Progress(p.startMs, p.stopMs, now, Modifier.padding(start = if (Tokens.minimal) 10.dp else 12.dp, end = if (Tokens.minimal) 10.dp else 12.dp, bottom = if (Tokens.minimal) 6.dp else 8.dp))
             }
         }
     }
@@ -214,8 +220,9 @@ private fun RadarRow(
 @Composable
 private fun Progress(startMs: Long, stopMs: Long, now: Long, modifier: Modifier) {
     val f = ((now - startMs).toFloat() / (stopMs - startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
-    Box(modifier.fillMaxWidth().height(3.dp).background(Tokens.Outline, Tokens.PillShape)) {
-        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Tokens.Cyan, Tokens.PillShape))
+    // A progress bar stays round in both styles.
+    Box(modifier.fillMaxWidth().height(if (Tokens.minimal) 2.dp else 3.dp).background(Tokens.Outline, Tokens.RoundShape)) {
+        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Tokens.Cyan, Tokens.RoundShape))
     }
 }
 
@@ -226,8 +233,8 @@ private fun Progress(startMs: Long, stopMs: Long, now: Long, modifier: Modifier)
 @Composable
 internal fun RadarDetails(hit: ProgrammeHit?, now: Long, playing: Boolean, reminded: Boolean, canRecord: Boolean, modifier: Modifier) {
     Column(
-        modifier.background(Tokens.Surface, RoundedCornerShape(22.dp)).padding(18.dp).testTag("radar_details"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.background(Tokens.Surface, if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(22.dp)).padding(if (Tokens.minimal) 12.dp else 18.dp).testTag("radar_details"),
+        verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 8.dp),
     ) {
         if (hit == null) {
             SkeletonBlock(Modifier.width(120.dp).height(14.dp))
@@ -261,7 +268,7 @@ internal fun RadarDetails(hit: ProgrammeHit?, now: Long, playing: Boolean, remin
         // What OK does here: a show on air plays (fullscreen when it already does); one to come offers the guide's choices.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "OK", maxLines = 1, modifier = Modifier.border(1.dp, Tokens.Outline, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+                "OK", maxLines = 1, modifier = Modifier.border(1.dp, Tokens.Outline, if (Tokens.minimal) Tokens.SmallShape else RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
                 style = TextStyle(color = Tokens.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold),
             )
             Text(

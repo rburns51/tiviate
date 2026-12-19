@@ -53,15 +53,24 @@ fun ZapBanner(
 ) {
     LaunchedEffect(channel.epgRef) { channel.epgRef?.let(requestInfo) }
     val now = rememberNow()
+    val minimal = Tokens.minimal
     Box(
-        modifier
+        if (minimal) {
+            // Minimalist: one flat bar with square-ish corners, no fade; compact padding.
+            modifier
+                .fillMaxWidth()
+                .padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = 16.dp, bottom = Tokens.SafeMargin)
+                .background(if (app.tiviate.ui.theme.ThemeState.solidInfoBar) Color.Black else Tokens.Scrim, Tokens.Shape)
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .testTag("zap_banner")
+        } else modifier
             .fillMaxWidth()
             .background(if (app.tiviate.ui.theme.ThemeState.solidInfoBar) Brush.verticalGradient(listOf(Color.Black, Color.Black)) else Brush.verticalGradient(0f to Color.Transparent, 0.3f to Tokens.Scrim, 1f to Tokens.Scrim))
             // ↑ Dark behind all the words, fading only above them: the even fade left the channel name on its faintest part (Reddit, Tokyotree).
             .padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = 64.dp, bottom = 36.dp)
             .testTag("zap_banner"),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (minimal) 8.dp else 12.dp)) {
             above()
             ChannelInfo(channel, info, playback, showNumber, now, source, catchup, number)
         }
@@ -71,9 +80,10 @@ fun ZapBanner(
 /** Logo, number and name, stream badges, programme on now with progress, next programme and the clock. */
 @Composable
 fun ChannelInfo(channel: ChannelEntity, info: NowNext?, playback: PlaybackState, showNumber: Boolean, now: Long, source: String? = null, catchup: app.tiviate.player.PlayerController.CatchupPlay? = null, number: Int? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        ChannelLogo(channel, 88.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val minimal = Tokens.minimal
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (minimal) 14.dp else 20.dp)) {
+        ChannelLogo(channel, if (minimal) 64.dp else 88.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (minimal) 2.dp else 4.dp)) {
             // "Show playlist and group name"
             source?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize)) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -94,7 +104,8 @@ fun ChannelInfo(channel: ChannelEntity, info: NowNext?, playback: PlaybackState,
                     Text(current.title, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ProgressLine(progressOf(current.startMs, current.stopMs, now), Modifier.width(520.dp))
+                    if (minimal) ProgressLine(progressOf(current.startMs, current.stopMs, now), Modifier.width(520.dp), height = 2.dp)
+                    else ProgressLine(progressOf(current.startMs, current.stopMs, now), Modifier.width(520.dp))
                     Text(tf("%d min left", minutesLeft(current.stopMs, now)), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
                 }
                 info.next?.let { next ->
@@ -115,12 +126,14 @@ private fun Badges(p: PlaybackState) {
         p.frameRate?.let { add("${"%.0f".format(it)} fps") }
         p.audioLabel?.let { add(it) }
     }
-    Row(Modifier.testTag("stream_badges"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val minimal = Tokens.minimal
+    Row(Modifier.testTag("stream_badges"), horizontalArrangement = Arrangement.spacedBy(if (minimal) 10.dp else 6.dp)) {
         labels.forEach {
             Text(
                 it,
                 style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium),
-                modifier = Modifier.background(Tokens.Raised, Tokens.SmallShape).padding(horizontal = 8.dp, vertical = 2.dp),
+                // Minimalist: plain secondary text, no filled badge.
+                modifier = if (minimal) Modifier else Modifier.background(Tokens.Raised, Tokens.SmallShape).padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
     }

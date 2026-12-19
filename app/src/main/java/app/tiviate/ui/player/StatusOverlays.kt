@@ -54,7 +54,7 @@ fun BufferingIndicator(retrying: Int, notice: String? = null) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Spinner()
             if (notice != null) {
-                Text(t(notice), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, textAlign = TextAlign.Center), modifier = Modifier.width(520.dp).background(Tokens.Scrim, Tokens.Shape).padding(12.dp))
+                Text(t(notice), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, textAlign = TextAlign.Center), modifier = Modifier.width(520.dp).background(Tokens.Scrim, Tokens.Shape).padding(if (Tokens.minimal) 10.dp else 12.dp))
             } else if (retrying > 0) {
                 Text(tf("Reconnecting… (%d)", retrying), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize), modifier = Modifier.background(Tokens.Scrim, Tokens.Shape).padding(horizontal = 12.dp, vertical = 6.dp))
             }
@@ -65,21 +65,21 @@ fun BufferingIndicator(retrying: Int, notice: String? = null) {
 @Composable
 fun PausedBadge() {
     Box(Modifier.fillMaxSize().padding(Tokens.SafeMargin).testTag("paused_badge"), contentAlignment = Alignment.TopStart) {
-        Text("❚❚  Paused", style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold), modifier = Modifier.background(Tokens.Scrim, Tokens.Shape).padding(horizontal = 18.dp, vertical = 10.dp))
+        Text("❚❚  Paused", style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold), modifier = Modifier.background(Tokens.Scrim, Tokens.Shape).padding(horizontal = if (Tokens.minimal) 14.dp else 18.dp, vertical = if (Tokens.minimal) 6.dp else 10.dp))
     }
 }
 
 @Composable
 fun NumberBadge(text: String) {
     Box(Modifier.fillMaxSize().padding(Tokens.SafeMargin), contentAlignment = Alignment.TopEnd) {
-        Text(text, style = TextStyle(color = Tokens.Cyan, fontSize = 56.sp, fontWeight = FontWeight.Bold), modifier = Modifier.background(Tokens.Scrim, Tokens.Shape).padding(horizontal = 24.dp, vertical = 8.dp).testTag("number_entry"))
+        Text(text, style = TextStyle(color = Tokens.Cyan, fontSize = 56.sp, fontWeight = FontWeight.Bold), modifier = Modifier.background(Tokens.Scrim, Tokens.Shape).padding(horizontal = if (Tokens.minimal) 18.dp else 24.dp, vertical = if (Tokens.minimal) 4.dp else 8.dp).testTag("number_entry"))
     }
 }
 
 @Composable
 fun Toast(text: String) {
     Box(Modifier.fillMaxSize().padding(bottom = 64.dp), contentAlignment = Alignment.BottomCenter) {
-        Text(text, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize), modifier = Modifier.background(Tokens.Raised, Tokens.Shape).padding(horizontal = 20.dp, vertical = 12.dp))
+        Text(text, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize), modifier = Modifier.background(Tokens.Raised, Tokens.Shape).padding(horizontal = if (Tokens.minimal) 16.dp else 20.dp, vertical = if (Tokens.minimal) 8.dp else 12.dp))
     }
 }
 
@@ -104,9 +104,9 @@ fun ErrorCard(
                 .focusGroup()
                 .background(Tokens.Surface, Tokens.Shape)
                 .border(1.dp, Tokens.Outline, Tokens.Shape)
-                .padding(horizontal = 36.dp, vertical = 32.dp),
+                .then(if (Tokens.minimal) Modifier.padding(horizontal = 24.dp, vertical = 20.dp) else Modifier.padding(horizontal = 36.dp, vertical = 32.dp)),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp),
         ) {
             IssueIcon(issue)
             channel?.let {
@@ -118,11 +118,12 @@ fun ErrorCard(
                 Text(
                     tf("Details: %s", it),
                     style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize),
-                    modifier = Modifier.background(Tokens.Raised, Tokens.SmallShape).padding(horizontal = 10.dp, vertical = 4.dp).testTag("error_detail"),
+                    // Minimalist: plain secondary text, no filled chip.
+                    modifier = (if (Tokens.minimal) Modifier else Modifier.background(Tokens.Raised, Tokens.SmallShape).padding(horizontal = 10.dp, vertical = 4.dp)).testTag("error_detail"),
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Spacer(Modifier.height(if (Tokens.minimal) 4.dp else 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp)) {
                 ActionButton(t("Try again"), onRetry, Modifier.focusRequester(first), primary = true, tag = "error_retry")
                 ActionButton(t("Next channel"), onNext, tag = "error_next")
                 ActionButton(t("Other player"), onExternal, tag = "error_external")
@@ -134,12 +135,14 @@ fun ErrorCard(
 /** A small line icon per issue on a brand-gradient ring, drawn with Canvas (no image assets). */
 @Composable
 private fun IssueIcon(issue: PlaybackIssue) {
-    Canvas(Modifier.size(84.dp)) {
+    Canvas(Modifier.size(if (Tokens.minimal) 60.dp else 84.dp)) {
         val w = size.minDimension
         val c = center
         val stroke = Stroke(width = w * 0.045f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         drawCircle(Tokens.Raised, radius = w / 2)
-        drawCircle(Tokens.BrandGradient, radius = w / 2 - stroke.width / 2, style = Stroke(stroke.width))
+        // Minimalist: a plain accent ring, no gradient.
+        if (Tokens.minimal) drawCircle(Tokens.Cyan, radius = w / 2 - stroke.width / 2, style = Stroke(stroke.width))
+        else drawCircle(Tokens.BrandGradient, radius = w / 2 - stroke.width / 2, style = Stroke(stroke.width))
         val ink = Tokens.Text
         val u = w / 10f
         when (issue) {

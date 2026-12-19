@@ -39,6 +39,7 @@ import app.tiviate.ui.components.RemoteImage
 import app.tiviate.ui.player.focusSoon
 import app.tiviate.ui.t
 import app.tiviate.ui.theme.Tokens
+import androidx.compose.ui.unit.sp
 
 /** Someone from a title's cast (TMDB): photo, name, a short biography and their films and series in the playlist. */
 @Composable
@@ -51,17 +52,17 @@ fun PersonScreen(playlistId: Long, personId: Long) {
     val first = remember { FocusRequester() }
     LaunchedEffect(inPlaylist.isNotEmpty()) { if (inPlaylist.isNotEmpty()) focusSoon(first) }
     val p = person
-    Column(Modifier.fillMaxSize().padding(Tokens.SafeMargin).testTag("person_screen"), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(Modifier.fillMaxSize().padding(Tokens.SafeMargin).testTag("person_screen"), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 10.dp else 18.dp)) {
         if (p == null) {
             Text(t("Loading…"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
             return@Column
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 16.dp else 24.dp)) {
             Box(Modifier.width(if (phone) 96.dp else 140.dp).aspectRatio(2f / 3f).background(Tokens.Raised, Tokens.SmallShape)) {
                 RemoteImage(graph.meta.image(p.photo, "w185"), Modifier.fillMaxSize())
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(p.name, style = TextStyle(color = Tokens.Text, fontSize = Tokens.TitleSize, fontWeight = FontWeight.SemiBold))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp)) {
+                Text(p.name, style = TextStyle(color = Tokens.Text, fontSize = if (Tokens.minimal) 22.sp else Tokens.TitleSize, fontWeight = if (Tokens.minimal) FontWeight.Bold else FontWeight.SemiBold))
                 p.biography?.let { Text(it, maxLines = 6, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize)) }
             }
         }
@@ -69,7 +70,7 @@ fun PersonScreen(playlistId: Long, personId: Long) {
         if (inPlaylist.isEmpty()) {
             Text(t("None of their films or series are in this playlist."), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
         }
-        LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(Modifier.roomForFocus(), contentPadding = FocusRoom, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp)) {
             itemsIndexed(inPlaylist) { i, item ->
                 val modifier = if (i == 0) Modifier.focusRequester(first) else Modifier
                 Box(modifier) {

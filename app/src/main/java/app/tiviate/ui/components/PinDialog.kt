@@ -108,7 +108,8 @@ fun PinDialog(title: String, onPin: (String) -> Boolean, onCancel: () -> Unit) {
         return
     }
     Box(
-        Modifier.fillMaxSize().background(Tokens.Scrim).testTag("pin_dialog")
+        // Minimalist: over the whole screen also when opened from a pane (Settings → Parental control).
+        Modifier.fillMaxSize().then(if (Tokens.minimal) Modifier.coverWindow() else Modifier).background(Tokens.Scrim).testTag("pin_dialog")
             .focusProperties { onExit = { cancelFocusChange() } }
             .focusGroup()
             .onPreviewKeyEvent { e ->
@@ -123,14 +124,19 @@ fun PinDialog(title: String, onPin: (String) -> Boolean, onCancel: () -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Column(Modifier.background(Tokens.Surface, Tokens.Shape).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { pad() }
+        Column(Modifier.background(Tokens.Surface, Tokens.Shape).padding(if (Tokens.minimal) 16.dp else 24.dp), horizontalAlignment = Alignment.CenterHorizontally) { pad() }
     }
 }
 
 /** Title, the dots, and the 3 × 4 keypad. */
 @Composable
 private fun PinPad(title: String, entered: Int, message: String, first: FocusRequester, onCancel: () -> Unit, onDelete: () -> Unit, onDigit: (Char) -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    // Minimalist: tighter gaps and smaller keys (still 48 dp tall on a touch screen).
+    val minimal = Tokens.minimal
+    val touch = app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV
+    val keyWidth = if (minimal) 76.dp else 84.dp
+    val keyHeight = if (!minimal) 52.dp else if (touch) 48.dp else 44.dp
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (minimal) Tokens.Gap else 14.dp)) {
         Text(title, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.testTag("pin_dots")) {
             repeat(Parental.PIN_LENGTH) { i ->
@@ -151,11 +157,18 @@ private fun PinPad(title: String, entered: Int, message: String, first: FocusReq
                                 else -> onDigit(k[0])
                             }
                         },
-                        modifier = (if (k == "1") Modifier.focusRequester(first) else Modifier).size(width = 84.dp, height = 52.dp).testTag("pin_$k"),
+                        modifier = (if (k == "1") Modifier.focusRequester(first) else Modifier).size(width = keyWidth, height = keyHeight).testTag("pin_$k"),
                         shape = Tokens.SmallShape,
                     ) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(label, style = TextStyle(color = Tokens.Text, fontSize = if (k.length == 1) Tokens.HeadingSize else Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
+                            // Minimalist: Cancel at the body size and ⌫ at the digits' size (both were tiny beside the digits).
+                            val size = when {
+                                k.length == 1 -> Tokens.HeadingSize
+                                !minimal -> Tokens.CaptionSize
+                                k == "delete" -> Tokens.HeadingSize
+                                else -> Tokens.BodySize
+                            }
+                            Text(label, style = TextStyle(color = Tokens.Text, fontSize = size, fontWeight = FontWeight.SemiBold))
                         }
                     }
                 }

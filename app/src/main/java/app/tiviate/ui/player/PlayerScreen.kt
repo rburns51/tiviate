@@ -555,10 +555,11 @@ fun PlayerScreen() {
         val holdingLastFrame = settings.videoTextureView && !settings.blackOnSwitch &&
             playback.retrying == 0 && playback.notice == null && ChannelSwitch.holdingRecent()
         if (playback.isBuffering && !playback.isPaused && playback.error == null && !holdingLastFrame) BufferingIndicator(playback.retrying, playback.notice)
-        if (playback.isPaused) PausedBadge()
+        // Not under the channel list: its see-through panel let the badge show behind the group's name.
+        if (playback.isPaused && overlay !is Overlay.Panel) PausedBadge()
         if (recordingNow != null && inFullscreen) {
             androidx.tv.material3.Text(
-                "● REC", modifier = Modifier.align(Alignment.TopStart).padding(28.dp).testTag("rec_badge"),
+                "● REC", modifier = Modifier.align(Alignment.TopStart).padding(if (Tokens.minimal) Tokens.SafeMargin else 28.dp).testTag("rec_badge"),
                 style = androidx.compose.ui.text.TextStyle(color = Tokens.Danger, fontSize = Tokens.CaptionSize, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
             )
         }
@@ -567,8 +568,8 @@ fun PlayerScreen() {
         if (catchup != null && inFullscreen) {
             androidx.tv.material3.Text(
                 // On a dark backing: grey text alone vanished on bright pictures (checked on screen).
-                t("Catch-up"), modifier = Modifier.align(Alignment.TopEnd).padding(28.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), Tokens.SmallShape).padding(horizontal = 10.dp, vertical = 4.dp).testTag("catchup_badge"),
+                t("Catch-up"), modifier = Modifier.align(Alignment.TopEnd).padding(if (Tokens.minimal) Tokens.SafeMargin else 28.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), Tokens.SmallShape).padding(horizontal = if (Tokens.minimal) 8.dp else 10.dp, vertical = if (Tokens.minimal) 3.dp else 4.dp).testTag("catchup_badge"),
                 style = androidx.compose.ui.text.TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
             )
         }
@@ -876,10 +877,10 @@ fun PlayerScreen() {
                 app.tiviate.data.ClockCorner.BOTTOM_LEFT -> Alignment.BottomStart
                 else -> Alignment.BottomEnd
             }
-            Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = align) {
+            Box(Modifier.fillMaxSize().padding(if (Tokens.minimal) Tokens.SafeMargin else 28.dp), contentAlignment = align) {
                 app.tiviate.ui.components.Clock(
                     androidx.compose.ui.text.TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
-                    Modifier.background(Tokens.Scrim, Tokens.SmallShape).padding(horizontal = 12.dp, vertical = 6.dp),
+                    Modifier.background(Tokens.Scrim, Tokens.SmallShape).padding(horizontal = if (Tokens.minimal) 10.dp else 12.dp, vertical = if (Tokens.minimal) 4.dp else 6.dp),
                 )
             }
         }
@@ -911,13 +912,14 @@ internal fun SideLevelIndicator(zone: Int, level: Float, modifier: Modifier) {
         else -> androidx.compose.material.icons.Icons.AutoMirrored.Rounded.VolumeUp
     }
     androidx.compose.foundation.layout.Column(
-        modifier.background(Tokens.Scrim, Tokens.Shape).padding(horizontal = 14.dp, vertical = 16.dp).testTag("side_level"),
+        modifier.background(Tokens.Scrim, Tokens.Shape).padding(horizontal = if (Tokens.minimal) 10.dp else 14.dp, vertical = if (Tokens.minimal) 12.dp else 16.dp).testTag("side_level"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 10.dp),
     ) {
         androidx.tv.material3.Icon(icon, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(26.dp))
-        Box(Modifier.width(6.dp).height(140.dp).background(Tokens.Raised, Tokens.PillShape), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.fillMaxWidth().fillMaxHeight(level.coerceIn(0f, 1f)).background(Tokens.Cyan, Tokens.PillShape))
+        // A level bar: round in both styles; Minimalist draws it thinner.
+        Box(Modifier.width(if (Tokens.minimal) 4.dp else 6.dp).height(140.dp).background(Tokens.Raised, Tokens.RoundShape), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.fillMaxWidth().fillMaxHeight(level.coerceIn(0f, 1f)).background(Tokens.Cyan, Tokens.RoundShape))
         }
         androidx.tv.material3.Text("${(level * 100).roundToInt()}%", style = androidx.compose.ui.text.TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize))
     }

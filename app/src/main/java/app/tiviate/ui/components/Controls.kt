@@ -248,9 +248,11 @@ fun ActionButton(
         danger -> Tokens.Danger
         else -> Tokens.Text
     }
+    // Minimalist buttons are shorter; on a touch screen they keep a 48 dp target.
+    val touchMin = Tokens.minimal && app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV
     FocusSurface(
         onClick = onClick,
-        modifier = modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        modifier = modifier.then(if (touchMin) Modifier.heightIn(min = 48.dp) else Modifier).then(if (tag != null) Modifier.testTag(tag) else Modifier),
         shape = Tokens.PillShape,
         container = if (primary) Tokens.Cyan else Tokens.Raised,
         focusedContainer = when {
@@ -261,7 +263,7 @@ fun ActionButton(
     ) {
         Row(
             // Centred: a button stretched to the full width (a phone's Play) keeps its words in the middle.
-            Modifier.align(Alignment.Center).padding(horizontal = if (icon != null) 16.dp else 20.dp, vertical = 9.dp),
+            Modifier.align(Alignment.Center).padding(horizontal = if (icon != null) 16.dp else 20.dp, vertical = if (Tokens.minimal) 7.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -271,11 +273,26 @@ fun ActionButton(
     }
 }
 
+/** A list row's least height: [Tokens.RowMinHeight], but never under 48 dp on a touch screen (Minimalist rows are 40 dp on a TV). */
+@Composable
+fun touchRowHeight(): androidx.compose.ui.unit.Dp {
+    val touch = app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV
+    return if (touch && Tokens.RowMinHeight < 48.dp) 48.dp else Tokens.RowMinHeight
+}
+
+/**
+ * Minimalist: a row's content in the middle of its [FocusSurface]'s least height (40 dp on a TV, 48 dp on touch), so a
+ * one-line label is not left at the top with the spare room under it. Classic: nothing (unchanged).
+ */
+fun androidx.compose.foundation.layout.BoxScope.rowCentre(): Modifier =
+    if (Tokens.minimal) Modifier.align(Alignment.CenterStart) else Modifier
+
 /** A small rounded info chip: an icon and a short text (channels, last update, account state). */
 @Composable
 fun InfoChip(icon: ImageVector, text: String, tint: Color = Tokens.TextSecondary) {
     Row(
-        Modifier.background(Tokens.Raised, Tokens.PillShape).padding(horizontal = 12.dp, vertical = 6.dp),
+        // Minimalist: plain icon and text, no filled chip.
+        if (Tokens.minimal) Modifier else Modifier.background(Tokens.Raised, Tokens.PillShape).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -285,12 +302,22 @@ fun InfoChip(icon: ImageVector, text: String, tint: Color = Tokens.TextSecondary
 }
 
 @Composable
-fun ToggleRow(label: String, checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, tag: String? = null, caption: String? = null, icon: ImageVector? = null) {
-    val badge = icon ?: LocalRowIcon.current(tag)
-    FocusSurface(onClick = onToggle, modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).layoutId(GroupedRow).then(if (tag != null) Modifier.testTag(tag) else Modifier), shape = Tokens.RowShape, scale = 1.01f) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+fun ToggleRow(
+    label: String, checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, tag: String? = null, caption: String? = null, icon: ImageVector? = null,
+    /** The caption is information (a link, a time), not help: always drawn under the name, never sent to [LocalRowHelp]'s bar. */
+    inlineCaption: Boolean = false,
+) {
+    val badge = if (Tokens.RowIcons) icon ?: LocalRowIcon.current(tag) else null
+    FocusSurface(
+        onClick = onToggle,
+        modifier = modifier.fillMaxWidth().heightIn(min = touchRowHeight()).layoutId(GroupedRow).rowHelp(if (inlineCaption) null else caption).then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        shape = Tokens.RowShape,
+        container = LocalRowContainer.current ?: Tokens.Surface,
+        scale = 1.01f,
+    ) {
+        Row(rowCentre().fillMaxWidth().padding(horizontal = Tokens.RowPadH, vertical = Tokens.RowPadV), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             badge?.let { RowIcon(it) }
-            RowText(label, caption, Modifier.weight(1f))
+            RowText(label, caption, Modifier.weight(1f), inlineCaption = inlineCaption)
             Switch(checked, Modifier.semantics { stateDescription = if (checked) t("On") else t("Off") })
         }
     }
@@ -301,6 +328,12 @@ fun ToggleRow(label: String, checked: Boolean, onToggle: () -> Unit, modifier: M
  * (design A). Elsewhere it changes nothing.
  */
 object GroupedRow
+
+/**
+ * A list row's unfocused fill where the list sets one (Minimalist Settings: transparent, so the rows stand flat on the
+ * screen instead of each being its own tile). Null: the row keeps its own default.
+ */
+val LocalRowContainer = androidx.compose.runtime.compositionLocalOf<Color?> { null }
 
 /** The icon a row shows for its test tag (Settings gives each setting one); none elsewhere. */
 val LocalRowIcon = androidx.compose.runtime.staticCompositionLocalOf<(String?) -> ImageVector?> { { null } }
@@ -314,25 +347,66 @@ fun RowIcon(icon: ImageVector, danger: Boolean = false) {
     }
 }
 
-/** A setting's name, with its help line under it in the same row. */
+/**
+ * Minimalist style on a TV: where a list shows the focused row's help line (Settings draws it in one bar under the
+ * list). Null everywhere else, and then every row keeps its help line under its name, as in Classic.
+ */
+val LocalRowHelp = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.MutableState<String?>?> { null }
+
+/**
+ * Reports this row's help line to [LocalRowHelp] while the row (or something in it) has the focus, also when the line
+ * changes under the focus (a result such as "You have the latest version"), and takes it away when the focus leaves the
+ * row or the row leaves the screen while its line is shown.
+ */
 @Composable
-fun RowText(label: String, caption: String?, modifier: Modifier = Modifier, color: Color = Tokens.Text) {
+fun Modifier.rowHelp(caption: String?): Modifier {
+    val help = LocalRowHelp.current ?: return this
+    var focused by remember { mutableStateOf(false) }
+    // Who wrote the bar's text last: a row clears it only while it is still its own, so two rows with the same help
+    // line can't blank the bar for each other, whichever of them hears about the focus first.
+    val token = remember { Any() }
+    fun show(text: String?) { help.value = text; RowHelpOwner[help] = token }
+    fun clear() { if (RowHelpOwner[help] === token) { help.value = null; RowHelpOwner.remove(help) } }
+    if (focused) LaunchedEffect(caption) { show(caption) }
+    androidx.compose.runtime.DisposableEffect(help) { onDispose { clear() } }
+    // Cleared on the way out, so a row without a help line (a field, a button) never shows the last row's.
+    return onFocusChanged {
+        if (it.hasFocus) show(caption) else if (focused) clear()
+        focused = it.hasFocus
+    }
+}
+
+/** The row whose line each [LocalRowHelp] bar shows (see [rowHelp]); weak, so a bar gone with its screen is dropped. */
+private val RowHelpOwner = java.util.WeakHashMap<androidx.compose.runtime.MutableState<String?>, Any>()
+
+/** A setting's name, with its help line under it in the same row (Minimalist on a TV: the help line is in [LocalRowHelp]'s bar). */
+@Composable
+fun RowText(label: String, caption: String?, modifier: Modifier = Modifier, color: Color = Tokens.Text, inlineCaption: Boolean = false) {
+    val inline = inlineCaption || LocalRowHelp.current == null
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(label, style = TextStyle(color = color, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium))
-        caption?.let { Text(it, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, lineHeight = 17.sp)) }
+        Text(label, style = TextStyle(color = color, fontSize = Tokens.BodySize, fontWeight = if (Tokens.minimal) FontWeight.Normal else FontWeight.Medium))
+        if (inline) caption?.let { Text(it, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, lineHeight = 17.sp)) }
     }
 }
 
 /** A switch in the Material 3 shape: an outlined track and small knob when off; accent track and a knob with a tick when on. */
 @Composable
 fun Switch(checked: Boolean, modifier: Modifier = Modifier) {
+    if (Tokens.minimal) {
+        // Minimalist: a small filled track and a plain knob, no outline and no tick.
+        val x by androidx.compose.animation.core.animateDpAsState(if (checked) 18.dp else 2.dp, Tokens.motion(), label = "switch")
+        Box(modifier.size(width = 36.dp, height = 20.dp).background(if (checked) Tokens.Cyan else Tokens.Outline, Tokens.RoundShape), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.offset(x = x).size(16.dp).background(if (checked) Tokens.Background else Tokens.TextSecondary, androidx.compose.foundation.shape.CircleShape))
+        }
+        return
+    }
     val knobX by androidx.compose.animation.core.animateDpAsState(if (checked) 24.dp else 6.dp, Tokens.motion(), label = "switch")
     val knob by androidx.compose.animation.core.animateDpAsState(if (checked) 24.dp else 16.dp, Tokens.motion(), label = "switchKnob")
     Box(
         modifier
             .size(width = 52.dp, height = 32.dp)
-            .background(if (checked) Tokens.Cyan else Tokens.Raised, Tokens.PillShape)
-            .then(if (checked) Modifier else Modifier.border(2.dp, Tokens.Outline, Tokens.PillShape)),
+            .background(if (checked) Tokens.Cyan else Tokens.Raised, Tokens.RoundShape)
+            .then(if (checked) Modifier else Modifier.border(2.dp, Tokens.Outline, Tokens.RoundShape)),
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(

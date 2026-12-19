@@ -58,7 +58,7 @@ fun UpdateDialog(release: Release, onClose: () -> Unit) {
     val body = @Composable {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = Tokens.Cyan)
-                Text(tf("Version %s is available", release.version), style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.Bold))
+                Text(tf("Version %s is available", release.version), style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = if (Tokens.minimal) FontWeight.SemiBold else FontWeight.Bold))
             }
             if (release.notes.isNotBlank()) {
                 Text(plainNotes(release.notes), maxLines = 8, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
@@ -68,7 +68,7 @@ fun UpdateDialog(release: Release, onClose: () -> Unit) {
                 ProgressLine(p / 100f, Modifier.fillMaxWidth())
             }
             message?.let { Text(it, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp)) {
                 ActionButton(t("Install"), {
                     if (progress != null && progress!! < 100) return@ActionButton
                     scope.launch {
@@ -89,11 +89,11 @@ fun UpdateDialog(release: Release, onClose: () -> Unit) {
             }
     }
     if (usesBottomSheets()) {
-        BottomSheet(onClose, "update_dialog") { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) { body() } }
+        BottomSheet(onClose, "update_dialog") { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 14.dp)) { body() } }
         return
     }
     Box(Modifier.fillMaxSize().background(Tokens.Scrim).testTag("update_dialog"), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(620.dp).background(Tokens.Surface, Tokens.Shape).padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { body() }
+        Column(Modifier.width(620.dp).background(Tokens.Surface, Tokens.Shape).padding(if (Tokens.minimal) 16.dp else 28.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 14.dp)) { body() }
     }
 }
 

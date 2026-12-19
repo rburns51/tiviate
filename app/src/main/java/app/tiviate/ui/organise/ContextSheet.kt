@@ -78,6 +78,8 @@ import app.tiviate.ui.Screen
 import app.tiviate.ui.components.ChannelLogo
 import app.tiviate.ui.components.FocusSurface
 import app.tiviate.ui.components.RowIcon
+import app.tiviate.ui.components.rowCentre
+import app.tiviate.ui.components.verticalEdgeFade
 import app.tiviate.ui.components.formatTime
 import app.tiviate.ui.components.minutesLeft
 import app.tiviate.ui.player.categoryLabel
@@ -386,7 +388,9 @@ fun ChannelSheet(
 
     val list: @Composable (Modifier) -> Unit = { listModifier ->
         // The padding is inside the list, so a focused row's ring and scale are never cut at its edges.
-        LazyColumn(listModifier, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp)) {
+        val sheetList = androidx.compose.foundation.lazy.rememberLazyListState()
+        // Minimalist: a soft fade where the list can still scroll, so a row is never cut mid-letter.
+        LazyColumn(if (Tokens.minimal) listModifier.verticalEdgeFade({ sheetList.canScrollBackward }, { sheetList.canScrollForward }, { Tokens.Surface }) else listModifier, state = sheetList, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp)) {
             val firstRow = rows.indexOfFirst { it is SheetItem.Row && (ch == null || it.tag == "sheet_favorite") }.coerceAtLeast(0)
             items(rows.size) { i ->
                 when (val item = rows[i]) {
@@ -425,7 +429,7 @@ private sealed interface SheetItem {
 @Composable
 private fun SheetTop(top: SheetItem.Top) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(t("Options"), Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold))
+        Text(t("Options"), Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = if (Tokens.minimal) FontWeight.Bold else FontWeight.ExtraBold))
         RoundButton(Icons.Rounded.Search, top.search)
         RoundButton(Icons.Rounded.Settings, top.settings)
     }
@@ -444,8 +448,10 @@ private fun RoundButton(icon: ImageVector, row: SheetItem.Row) {
 
 @Composable
 private fun SheetHeader(header: SheetItem.Header, spaced: Boolean) {
+    // Minimalist on touch screens: the title (and logo) start where the rows' text does (5 + 10 dp in [SheetRow]).
+    val side = if (Tokens.minimal && app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV) 15.dp else 6.dp
     Row(
-        Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = if (spaced) 18.dp else 0.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = side, end = side, top = if (spaced) (if (Tokens.minimal) 12.dp else 18.dp) else 0.dp, bottom = if (Tokens.minimal) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         header.channel?.let { ChannelLogo(it, 30.dp) }
@@ -456,24 +462,31 @@ private fun SheetHeader(header: SheetItem.Header, spaced: Boolean) {
 
 @Composable
 private fun SheetRow(item: SheetItem.Row, first: Boolean, last: Boolean, modifier: Modifier) {
-    val r = 20.dp
+    val minimal = Tokens.minimal
+    // Minimalist: a square-ish panel, compact rows (48 dp on touch screens), no icon badges, the value as plain text.
+    val touch = app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV
+    val r = if (minimal) Tokens.Radius else 20.dp
     val panel = RoundedCornerShape(topStart = if (first) r else 0.dp, topEnd = if (first) r else 0.dp, bottomStart = if (last) r else 0.dp, bottomEnd = if (last) r else 0.dp)
     val danger = item.tag in DANGER_ROWS
     // The list draws each row over the one before: the focused row comes to the front, or the next row would cover the
     // bottom of its ring and its slightly larger size.
     var focused by remember { mutableStateOf(false) }
-    Column(Modifier.zIndex(if (focused) 1f else 0f).fillMaxWidth().background(Tokens.Raised, panel).padding(start = 5.dp, end = 5.dp, top = if (first) 5.dp else 0.dp, bottom = if (last) 5.dp else 0.dp)) {
-        if (!first) Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(1.dp).background(Tokens.Background))
+    // A tapped row keeps the focus without any fill on a touch screen: its value stays in the accent colour there.
+    val touched = touch && androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Touch
+    Column(Modifier.zIndex(if (focused) 1f else 0f).fillMaxWidth().then(if (minimal) Modifier else Modifier.background(Tokens.Raised, panel)).padding(start = 5.dp, end = 5.dp, top = if (first) 5.dp else 0.dp, bottom = if (last) 5.dp else 0.dp)) {
+        // Minimalist: no panel under the rows (a card in the sheet's card); the line starts where the text does.
+        if (!first) Box(Modifier.padding(horizontal = if (minimal) 10.dp else 14.dp).fillMaxWidth().height(1.dp).background(if (minimal) Tokens.Outline else Tokens.Background))
         FocusSurface(
             onClick = item.onClick,
-            modifier = modifier.onFocusChanged { focused = it.isFocused }.fillMaxWidth().heightIn(min = 50.dp).testTag(item.tag),
-            shape = RoundedCornerShape(16.dp), container = Color.Transparent, scale = 1.02f,
+            modifier = modifier.onFocusChanged { focused = it.isFocused }.fillMaxWidth().heightIn(min = if (!minimal) 50.dp else if (touch) 48.dp else Tokens.RowMinHeight).testTag(item.tag),
+            shape = if (minimal) Tokens.SmallShape else RoundedCornerShape(16.dp), container = Color.Transparent, scale = 1.02f,
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SHEET_ICONS[item.tag]?.let { RowIcon(it, danger) }
-                Text(item.label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = if (danger) Tokens.Danger else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium))
+            Row(rowCentre().fillMaxWidth().padding(horizontal = 10.dp, vertical = if (minimal) 4.dp else 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (Tokens.RowIcons) SHEET_ICONS[item.tag]?.let { RowIcon(it, danger) }
+                Text(item.label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = if (danger) Tokens.Danger else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = if (minimal) FontWeight.Normal else FontWeight.Medium))
                 item.value?.let {
-                    Text(it, maxLines = 1, modifier = Modifier.background(Tokens.Outline, Tokens.PillShape).padding(horizontal = 10.dp, vertical = 2.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
+                    if (minimal) Text(it, maxLines = 1, style = TextStyle(color = if (focused && !touched) Tokens.Text else Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
+                    else Text(it, maxLines = 1, modifier = Modifier.background(Tokens.Outline, Tokens.PillShape).padding(horizontal = 10.dp, vertical = 2.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
                 }
                 // Rows that open a screen of their own.
                 if (item.tag in OPENS_SCREEN) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Tokens.TextSecondary, modifier = Modifier.size(22.dp))

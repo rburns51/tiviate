@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.foundation.background
@@ -213,8 +214,9 @@ fun PlaylistSwitcher(name: String, onClick: () -> Unit) {
     // First in the row of views (owner, 15 Dec): a chip like them, the name kept short.
     FocusSurface(
         onClick = onClick,
-        modifier = Modifier.height(48.dp).widthIn(max = 150.dp).testTag("phone_playlist_chip"),
-        container = Tokens.Surface, shape = Tokens.PillShape, scale = 1f,
+        // Minimalist: an outlined chip like the views beside it, no fill.
+        modifier = Modifier.height(48.dp).widthIn(max = 150.dp).then(if (Tokens.minimal) Modifier.border(1.dp, Tokens.Outline, Tokens.PillShape) else Modifier).testTag("phone_playlist_chip"),
+        container = if (Tokens.minimal) Color.Transparent else Tokens.Surface, shape = Tokens.PillShape, scale = 1f,
     ) {
         Row(Modifier.align(Alignment.Center).padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Rounded.PlaylistPlay, contentDescription = null, tint = Tokens.Cyan, modifier = Modifier.size(18.dp))
@@ -234,20 +236,24 @@ fun PlaylistPicker(playlists: List<PlaylistEntity>, activeId: Long?, onPick: (Pl
     )
 }
 
-/** A chip; the selected one is filled. */
+/** A chip; the selected one is filled (Minimalist: outlined in the accent, its words in the accent). */
 @Composable
 private fun Pill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val minimal = Tokens.minimal
     FocusSurface(
         onClick = onClick,
-        modifier = modifier.height(48.dp).then(if (selected) Modifier else Modifier.border(1.dp, Tokens.Raised, Tokens.PillShape)), // 48 dp: the touch-target minimum
-        container = if (selected) Tokens.Cyan else Color.Transparent,
+        modifier = modifier.height(48.dp).then(
+            if (minimal) Modifier.border(1.dp, if (selected) Tokens.Cyan else Tokens.Outline, Tokens.PillShape)
+            else if (selected) Modifier else Modifier.border(1.dp, Tokens.Raised, Tokens.PillShape),
+        ), // 48 dp: the touch-target minimum
+        container = if (selected && !minimal) Tokens.Cyan else Color.Transparent,
         shape = Tokens.PillShape,
         scale = 1f,
     ) {
         Text(
             label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
-            style = TextStyle(color = if (selected) Tokens.Background else Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = if (minimal) 12.dp else 16.dp),
+            style = TextStyle(color = if (selected && minimal) Tokens.Cyan else if (selected) Tokens.Background else Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold),
         )
     }
 }
@@ -262,7 +268,7 @@ fun ViewChips(selected: PhoneView, guide: Boolean = true, leading: (@Composable 
         Row(Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((view, label, tag) in listOf(
                 Triple(PhoneView.CHANNELS, t("Channels"), "phone_view_channels"),
-                Triple(PhoneView.PROGRAMMES, t("This channel"), "phone_view_programmes"),
+                Triple(PhoneView.PROGRAMMES, t("Channel schedule"), "phone_view_programmes"),
                 Triple(PhoneView.GUIDE, t("TV guide"), "phone_view_guide").takeIf { guide || selected == PhoneView.GUIDE },
             ).filterNotNull()) {
                 // The view on screen slides into sight: TV guide, picked, sat past the edge where nobody saw it.
@@ -326,31 +332,37 @@ private fun GroupsSheet(
     // Its own window over the whole screen: drawn in the list below the video, it covered only half the screen.
     androidx.compose.ui.window.Dialog(onDismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     app.tiviate.ui.components.BottomSheet(onDismiss, "phone_groups_dialog") {
+        // Minimalist: the title, the search field and the "All playlists" title start where the rows' text does.
+        val textStart = if (Tokens.minimal) Tokens.RowPadH else 0.dp
         Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = textStart), verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Groups"), modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
                 onManage?.let { manage ->
-                    FocusSurface(onClick = manage, container = Color.Transparent, shape = Tokens.SmallShape, scale = 1f, modifier = Modifier.testTag("phone_groups_manage")) {
-                        Text(t("Manage groups"), modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
+                    FocusSurface(onClick = manage, container = Color.Transparent, shape = Tokens.SmallShape, scale = 1f, modifier = Modifier.then(if (Tokens.minimal) Modifier.heightIn(min = 48.dp) else Modifier).testTag("phone_groups_manage")) {
+                        Text(t("Manage groups"), modifier = Modifier.then(if (Tokens.minimal) Modifier.align(Alignment.Center) else Modifier).padding(horizontal = 10.dp, vertical = 8.dp), style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
                     }
                 }
             }
             app.tiviate.ui.components.TvTextField(
                 t("Search"), query, { query = it }, tag = "phone_groups_search",
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Text, imeAction = androidx.compose.ui.text.input.ImeAction.Search, clearable = true,
+                modifier = if (Tokens.minimal) Modifier.padding(horizontal = textStart) else Modifier,
             )
             if (shown.isEmpty()) Text(tf("Nothing found for “%s”", query.trim()), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 2.dp else 4.dp)) {
                 items(shown.size) { i ->
                     val e = shown[i]
                     if (e is GroupEntry.Header && e.playlist == null) {
-                        Text(label(e), modifier = Modifier.padding(start = 16.dp, top = 6.dp).testTag("phone_groups_header_all"),
+                        Text(label(e), modifier = Modifier.padding(start = if (Tokens.minimal) Tokens.RowPadH else 16.dp, top = 6.dp).testTag("phone_groups_header_all"),
                             style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
                         return@items
                     }
                     val isSelected = e is GroupEntry.Pick && e.category == selected
                     val count = (e as? GroupEntry.Pick)?.count?.takeIf { counts }
                     val section = tree && query.isBlank() && e !is GroupEntry.Pick
+                    // Minimalist: a thin line between rows, from the text to the row's end (as in the long-press menu).
+                    val prev = shown.getOrNull(i - 1)
+                    val divider = Tokens.minimal && prev != null && !(prev is GroupEntry.Header && prev.playlist == null)
                     FocusSurface(
                         onClick = {
                             when (e) {
@@ -361,10 +373,14 @@ private fun GroupsSheet(
                         },
                         // A section's groups sit a little in from its title.
                         modifier = Modifier.padding(start = if (tree && query.isBlank() && e is GroupEntry.Pick) 16.dp else 0.dp).fillMaxWidth()
+                            // Minimalist: compact square-ish rows, still 48 dp tall for a finger.
+                            .then(if (Tokens.minimal) Modifier.heightIn(min = 48.dp) else Modifier)
+                            .then(if (divider) Modifier.drawBehind { val y = -1.dp.toPx(); drawLine(Tokens.Outline, androidx.compose.ui.geometry.Offset(Tokens.RowPadH.toPx(), y), androidx.compose.ui.geometry.Offset(size.width - Tokens.RowPadH.toPx(), y), 1.dp.toPx()) } else Modifier)
                             .testTag(if (e is GroupEntry.Header) "phone_groups_header_${e.playlist?.id}" else "choice_${label(e)}"),
+                        shape = if (Tokens.minimal) Tokens.RowShape else Tokens.Shape,
                         scale = 1f,
                     ) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().then(if (Tokens.minimal) Modifier.align(Alignment.CenterStart) else Modifier).padding(horizontal = if (Tokens.minimal) Tokens.RowPadH else 16.dp, vertical = if (Tokens.minimal) Tokens.RowPadV else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(label(e), modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 style = TextStyle(color = if (isSelected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = if (isSelected || section) FontWeight.SemiBold else FontWeight.Normal))
                             count?.let { Text("$it", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize)) }

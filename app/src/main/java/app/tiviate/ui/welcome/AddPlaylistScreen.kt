@@ -1,5 +1,6 @@
 package app.tiviate.ui.welcome
 
+import app.tiviate.ui.minimalTouchTarget
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -16,6 +17,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import app.tiviate.ui.components.verticalEdgeFade
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -208,12 +213,14 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
     val header = @Composable { compact: Boolean ->
         Column(verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(if (compact) 44.dp else 52.dp).background(Tokens.Cyan.copy(alpha = 0.16f), RoundedCornerShape(if (compact) 14.dp else 16.dp)), contentAlignment = Alignment.Center) {
+                // Minimalist: the icon alone, no tonal badge behind it.
+                if (Tokens.minimal) Icon(typeIcon(type), contentDescription = null, tint = Tokens.Cyan, modifier = Modifier.size(if (compact) 24.dp else 28.dp))
+                else Box(Modifier.size(if (compact) 44.dp else 52.dp).background(Tokens.Cyan.copy(alpha = 0.16f), RoundedCornerShape(if (compact) 14.dp else 16.dp)), contentAlignment = Alignment.Center) {
                     Icon(typeIcon(type), contentDescription = null, tint = Tokens.Cyan, modifier = Modifier.size(if (compact) 24.dp else 28.dp))
                 }
                 Text(
                     if (editId != null) t("Edit playlist") else title(type),
-                    style = TextStyle(color = Tokens.Text, fontSize = if (compact) 26.sp else 30.sp, lineHeight = if (compact) 30.sp else 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
+                    style = if (Tokens.minimal) TextStyle(color = Tokens.Text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold) else TextStyle(color = Tokens.Text, fontSize = if (compact) 26.sp else 30.sp, lineHeight = if (compact) 30.sp else 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
                 )
             }
             Text(help(type), style = TextStyle(color = Tokens.TextSecondary, fontSize = if (compact) Tokens.CaptionSize else Tokens.BodySize, lineHeight = if (compact) 18.sp else 21.sp))
@@ -222,7 +229,7 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
     // Two big tiles, as on the welcome screen: the system's file picker, or Tiviate's own folders.
     @Composable
     fun FileTiles() {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp)) {
             ChoiceTile(
                 Icons.Rounded.Description,
                 fileUri?.let { t("File: ") + Uri.decode(it).substringAfterLast('/') } ?: t("Choose a playlist file"),
@@ -344,9 +351,9 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
     val buttons = @Composable {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             error?.let { Text(it, modifier = Modifier.padding(horizontal = 4.dp), style = TextStyle(color = Tokens.Danger, fontSize = Tokens.BodySize)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ActionButton(if (editId != null) t("Save changes") else t("Add playlist"), onClick = ::save, modifier = Modifier.focusRequester(saveButton), primary = true, tag = "save_playlist")
-                ActionButton(t("Cancel"), onClick = { nav.back() })
+            Row(horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 12.dp)) {
+                ActionButton(if (editId != null) t("Save changes") else t("Add playlist"), onClick = ::save, modifier = Modifier.focusRequester(saveButton).minimalTouchTarget(), primary = true, tag = "save_playlist")
+                ActionButton(t("Cancel"), onClick = { nav.back() }, modifier = Modifier.minimalTouchTarget())
             }
         }
     }
@@ -359,18 +366,18 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
                 val back = t("Back")
                 FocusSurface(
                     onClick = { nav.back() },
-                    modifier = Modifier.padding(top = 12.dp).size(44.dp).testTag("add_playlist_back").semantics { contentDescription = back },
+                    modifier = Modifier.padding(top = 12.dp).size(if (Tokens.minimal) 48.dp else 44.dp).testTag("add_playlist_back").semantics { contentDescription = back },
                     shape = CircleShape, container = Tokens.Surface, scale = 1.05f,
                 ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = Tokens.Text, modifier = Modifier.align(Alignment.Center).size(22.dp)) }
                 Column(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 10.dp else 14.dp),
                 ) { header(true); phoneForm() }
                 Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     error?.let { Text(it, modifier = Modifier.padding(horizontal = 4.dp).testTag("add_playlist_error"), style = TextStyle(color = Tokens.Danger, fontSize = Tokens.BodySize)) }
                     FocusSurface(
                         onClick = ::save,
-                        modifier = Modifier.fillMaxWidth().height(54.dp).focusRequester(saveButton).testTag("save_playlist"),
+                        modifier = Modifier.fillMaxWidth().height(if (Tokens.minimal) 48.dp else 54.dp).focusRequester(saveButton).testTag("save_playlist"),
                         shape = Tokens.PillShape, container = Tokens.Cyan, focusedContainer = Tokens.Text, scale = 1.02f,
                     ) {
                         Text(
@@ -384,17 +391,23 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                 Column(
                     Modifier.width(370.dp).verticalScroll(rememberScrollState()).padding(vertical = Tokens.SafeMargin),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 12.dp else 18.dp),
                 ) {
                     header(false)
                     if (phoneHelp) PhonePanel(PhoneLink.Form.PLAYLIST, ::fromPhone, Modifier.fillMaxWidth())
                 }
                 // The fields scroll; Add playlist and Cancel stay in view below them.
                 Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = Tokens.SafeMargin)) {
+                    val formScroll = rememberScrollState()
                     Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = Tokens.SafeMargin, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        // Minimalist: fields cut by the area's edges fade out, more room after the last one, and a gap
+                        // above the buttons (the last label touched them).
+                        Modifier.weight(1f).fillMaxWidth()
+                            .then(if (Tokens.minimal) Modifier.verticalEdgeFade(formScroll) else Modifier)
+                            .verticalScroll(formScroll).padding(top = Tokens.SafeMargin, bottom = if (Tokens.minimal) 18.dp else 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 10.dp else 14.dp),
                     ) { form() }
+                    if (Tokens.minimal) Spacer(Modifier.height(8.dp))
                     buttons()
                 }
             }
@@ -406,8 +419,15 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
 /** A rounded panel of fields, as Settings groups its rows; [title] over the ones that can stay empty. */
 @Composable
 private fun FormPanel(title: String? = null, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Tokens.Surface, RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        title?.let { Text(it, modifier = Modifier.padding(start = 2.dp), style = TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)) }
+    // Minimalist: no panel (a card holding filled fields was a card inside a card): only the fields are filled; a titled
+    // group gets a thin line above its title.
+    val minimal = Tokens.minimal
+    Column(
+        if (minimal) Modifier.fillMaxWidth().then(if (title != null) Modifier.drawBehind { drawLine(Tokens.Outline, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }.padding(top = 10.dp) else Modifier)
+        else Modifier.fillMaxWidth().background(Tokens.Surface, RoundedCornerShape(24.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (minimal) 10.dp else 12.dp),
+    ) {
+        title?.let { Text(it, modifier = Modifier.padding(start = 2.dp), style = if (minimal) TextStyle(color = Tokens.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) else TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)) }
         content()
     }
 }
@@ -418,26 +438,41 @@ private fun FormPanel(title: String? = null, content: @Composable () -> Unit) {
  */
 @Composable
 private fun AdvancedPanel(fields: List<String>, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Tokens.Surface, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 6.dp)) {
+    val minimal = Tokens.minimal
+    // Minimalist: flat like [FormPanel], a thin line above it instead of a filled panel.
+    Column(
+        if (minimal) Modifier.fillMaxWidth().drawBehind { drawLine(Tokens.Outline, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }.padding(vertical = 4.dp)
+        else Modifier.fillMaxWidth().background(Tokens.Surface, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
         FocusSurface(
-            onClick = onToggle, modifier = Modifier.fillMaxWidth().testTag("form_advanced"),
-            container = androidx.compose.ui.graphics.Color.Transparent, shape = RoundedCornerShape(16.dp), scale = 1f,
+            onClick = onToggle, modifier = Modifier.fillMaxWidth().then(if (minimal) Modifier.heightIn(min = 48.dp) else Modifier).testTag("form_advanced"),
+            container = androidx.compose.ui.graphics.Color.Transparent, shape = if (minimal) Tokens.SmallShape else RoundedCornerShape(16.dp), scale = 1f,
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(t("Advanced"), style = TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
+                    Text(t("Advanced"), style = if (minimal) TextStyle(color = Tokens.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) else TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
                     if (!open) Text(fields.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
                 }
                 Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = Tokens.TextSecondary, modifier = Modifier.size(24.dp))
             }
         }
-        if (open) Column(Modifier.padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+        if (open) Column(Modifier.padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(if (minimal) 10.dp else 12.dp)) { content() }
     }
 }
 
 /** A big tile, as on the welcome screen: an icon over its words; [chosen] (a file picked) fills the badge with a tick. */
 @Composable
 private fun ChoiceTile(icon: ImageVector, text: String, modifier: Modifier = Modifier, chosen: Boolean = false, tag: String, onClick: () -> Unit) {
+    if (Tokens.minimal) {
+        // Minimalist: a flat square-ish tile, the icon without its badge (a tick in the accent once a file is chosen).
+        FocusSurface(onClick = onClick, modifier = modifier.heightIn(min = 88.dp).testTag(tag), shape = Tokens.Shape, container = Tokens.Surface, scale = 1.03f) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(if (chosen) Icons.Rounded.Check else icon, contentDescription = null, tint = Tokens.Cyan, modifier = Modifier.size(24.dp))
+                Text(text, maxLines = 3, overflow = TextOverflow.Ellipsis, style = TextStyle(color = if (chosen) Tokens.Cyan else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+            }
+        }
+        return
+    }
     FocusSurface(onClick = onClick, modifier = modifier.heightIn(min = 124.dp).testTag(tag), shape = RoundedCornerShape(22.dp), container = Tokens.Surface, scale = 1.03f) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(44.dp).background(if (chosen) Tokens.Cyan else Tokens.Cyan.copy(alpha = 0.16f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {

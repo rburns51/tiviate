@@ -1,5 +1,6 @@
 package app.tiviate.ui.phone
 
+import app.tiviate.ui.minimalTouchTarget
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -257,7 +258,7 @@ private fun PhoneGuideBody(modifier: Modifier, embedded: Boolean) {
                     if (nowGone) {
                         app.tiviate.ui.components.FocusSurface(
                             onClick = { state.backToNow(System.currentTimeMillis(), emptyList()); viewStart = state.viewStartMs },
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).height(44.dp).testTag("phone_guide_now"),
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).height(if (Tokens.minimal) 48.dp else 44.dp).testTag("phone_guide_now"),
                             container = Tokens.Cyan, shape = Tokens.PillShape, scale = 1f,
                         ) {
                             Row(Modifier.align(Alignment.Center).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -371,15 +372,15 @@ private fun ProgrammeSheet(
             }
             p?.description?.let { Text(it, maxLines = 6, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize)) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ActionButton(t("Watch"), onWatch, primary = true, tag = "phone_watch")
+                ActionButton(t("Watch"), onWatch, primary = true, tag = "phone_watch", modifier = Modifier.minimalTouchTarget())
                 // Still to come: a reminder shortly before it starts.
                 if (p != null && p.startMs > System.currentTimeMillis() && reminded != null) {
-                    ActionButton(if (reminded) t("Cancel reminder") else t("Remind me"), { onRemind(p) }, tag = "phone_remind")
+                    ActionButton(if (reminded) t("Cancel reminder") else t("Remind me"), { onRemind(p) }, tag = "phone_remind", modifier = Modifier.minimalTouchTarget())
                 }
-                if (p != null && onRecord != null && p.stopMs > System.currentTimeMillis()) ActionButton(if (recording) t("Cancel recording") else t("Record"), { onRecord(p) }, tag = "phone_record")
-                ActionButton(t("Close"), onClose)
+                if (p != null && onRecord != null && p.stopMs > System.currentTimeMillis()) ActionButton(if (recording) t("Cancel recording") else t("Record"), { onRecord(p) }, tag = "phone_record", modifier = Modifier.minimalTouchTarget())
+                ActionButton(t("Close"), onClose, modifier = Modifier.minimalTouchTarget())
             }
-            if (p != null && series != null) ActionButton(if (series) t("Stop recording the series") else t("Record series"), onSeries, tag = "phone_record_series")
+            if (p != null && series != null) ActionButton(if (series) t("Stop recording the series") else t("Record series"), onSeries, tag = "phone_record_series", modifier = Modifier.minimalTouchTarget())
         }
     }
 }

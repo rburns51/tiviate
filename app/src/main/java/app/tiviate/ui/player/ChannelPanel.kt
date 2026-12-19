@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import app.tiviate.ui.components.ListFocusRoom
 import kotlinx.coroutines.launch
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -281,28 +284,30 @@ fun ChannelPanel(
                 .width(if (descriptionUnderVideo) screenWidth * PreviewLayout.CHANNELS else 400.dp)
                 .fillMaxHeight()
                 .background(panelBackground())
-                .padding(top = 24.dp, start = 16.dp, end = 12.dp)
+                .then(if (Tokens.minimal) Modifier.padding(top = 16.dp, start = 10.dp, end = 8.dp) else Modifier.padding(top = 24.dp, start = 16.dp, end = 12.dp))
                 .testTag("channel_panel"),
         ) {
             // GitHub #79: a car screen gets this layout without a remote; tapping the group's name opens the groups, as Left does.
             Row(
-                Modifier.padding(start = 4.dp, bottom = 10.dp).testTag("channel_panel_title")
+                Modifier.padding(start = 4.dp, bottom = if (Tokens.minimal) 6.dp else 10.dp).testTag("channel_panel_title")
                     .pointerInput(onOpenRail) { detectTapGestures { onOpenRail() } },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 10.dp else 12.dp),
             ) {
                 if (app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV) {
                     androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = t("Groups"), tint = Tokens.Cyan, modifier = Modifier.size(24.dp))
                 }
-                Box(Modifier.size(38.dp).background(Tokens.Cyan.copy(alpha = 0.16f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                // The group's tonal icon tile: Classic only (Minimalist is text-first).
+                if (Tokens.RowIcons) Box(Modifier.size(38.dp).background(Tokens.Cyan.copy(alpha = 0.16f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                     androidx.tv.material3.Icon(app.tiviate.ui.guide.groupIcon(category), contentDescription = null, tint = Tokens.Cyan, modifier = Modifier.size(20.dp))
                 }
                 Text(
                     categoryLabel(category), modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = Tokens.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.2).sp),
+                    style = TextStyle(color = Tokens.Text, fontSize = 20.sp, fontWeight = if (Tokens.minimal) FontWeight.Bold else FontWeight.ExtraBold, letterSpacing = (-0.2).sp),
                 )
                 if (channels.itemCount > 0 && groupCountsShown()) Text(
-                    "${channels.itemCount}", modifier = Modifier.background(Tokens.Raised, Tokens.PillShape).padding(horizontal = 9.dp, vertical = 2.dp),
+                    // Minimalist: the count as plain secondary text, no pill.
+                    "${channels.itemCount}", modifier = if (Tokens.minimal) Modifier else Modifier.background(Tokens.Raised, Tokens.PillShape).padding(horizontal = 9.dp, vertical = 2.dp),
                     style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold),
                 )
             }
@@ -310,9 +315,9 @@ fun ChannelPanel(
                 var emptyFocused by remember { mutableStateOf(false) }
                 Column(
                     Modifier.padding(4.dp).fillMaxWidth()
-                        .background(Tokens.Surface, RoundedCornerShape(16.dp))
-                        .then(if (emptyFocused) Modifier.border(2.dp, Tokens.Cyan, RoundedCornerShape(16.dp)) else Modifier)
-                        .padding(16.dp)
+                        .background(if (emptyFocused && Tokens.minimal) Tokens.Focused else Tokens.Surface, if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(16.dp))
+                        .then(if (emptyFocused) Modifier.border(2.dp, Tokens.Cyan, if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(16.dp)) else Modifier)
+                        .padding(if (Tokens.minimal) 12.dp else 16.dp)
                         .testTag("channel_panel_empty").focusRequester(emptyFocus)
                         .onFocusChanged { emptyFocused = it.isFocused }
                         .onPreviewKeyEvent { e ->
@@ -334,6 +339,8 @@ fun ChannelPanel(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    // Minimalist: a row cut by the list's edge (under the group's name) fades out instead of ending mid-letter.
+                    .then(if (Tokens.minimal) Modifier.minimalListFade(listState) else Modifier)
                     .onPreviewKeyEvent { e ->
                         val archived = focused?.takeIf { e.key == Key.DirectionLeft && hasArchive(it) }
                         if (archived != null) {
@@ -367,7 +374,7 @@ fun ChannelPanel(
                             else -> false
                         }
                     },
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 2.dp else 4.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 40.dp), // top: room for the first row's ring
             ) {
                 items(count = channels.itemCount, key = channels.itemKey { it.id }, contentType = { "channel" }) { index ->
@@ -441,7 +448,7 @@ private fun androidx.compose.foundation.layout.RowScope.DescriptionUnderVideo(p:
         Column(
             Modifier.align(Alignment.TopEnd).padding(top = top, end = Tokens.SafeMargin, bottom = Tokens.SafeMargin)
                 .width(minOf(maxWidth - Tokens.SafeMargin, width))
-                .background(panelBackground(), RoundedCornerShape(16.dp)).padding(18.dp).testTag("channel_programme_about_wide"),
+                .background(panelBackground(), if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(16.dp)).padding(if (Tokens.minimal) 12.dp else 18.dp).testTag("channel_programme_about_wide"),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(p.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Bold))
@@ -476,6 +483,9 @@ private fun ProgrammeColumn(
     }
     val nowIndex = list.indexOfFirst { it.stopMs > now }.coerceAtLeast(0)
     val state = rememberLazyListState()
+    // Minimalist: the times take one width (the widest time of the day in this font and size), so the titles line up.
+    val timeStyle = TextStyle(fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)
+    val timeWidth = if (Tokens.minimal) minimalTimeWidth(timeStyle) else 0.dp
     // Brought to what's on now once per channel, not at every reload (the viewer may have scrolled).
     LaunchedEffect(channel.epgRef, list.isNotEmpty()) { if (list.isNotEmpty()) state.scrollToItem((nowIndex - 2).coerceAtLeast(0)) }
     var shown by remember(channel.id) { mutableStateOf<app.tiviate.data.db.ProgrammeEntity?>(null) }
@@ -494,18 +504,18 @@ private fun ProgrammeColumn(
         Modifier.width(width).fillMaxHeight().background(panelBackground())
             // A thin line between the channels and this channel's programmes.
             .drawBehind { drawLine(Tokens.Outline, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(0f, size.height), 1.dp.toPx()) }
-            .padding(top = 24.dp, start = 12.dp, end = 16.dp, bottom = 16.dp)
+            .then(if (Tokens.minimal) Modifier.padding(top = 16.dp, start = 8.dp, end = 10.dp, bottom = 12.dp) else Modifier.padding(top = 24.dp, start = 12.dp, end = 16.dp, bottom = 16.dp))
             .onFocusChanged { focusedHere = it.hasFocus }.testTag("channel_programmes"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 8.dp),
     ) {
         Row(Modifier.padding(start = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            app.tiviate.ui.components.ChannelLogo(channel, 38.dp)
-            Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold))
+            app.tiviate.ui.components.ChannelLogo(channel, if (Tokens.minimal) 32.dp else 38.dp)
+            Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 18.sp, fontWeight = if (Tokens.minimal) FontWeight.SemiBold else FontWeight.ExtraBold))
         }
         if (list.isEmpty()) Text(t("No programme information"), modifier = Modifier.padding(start = 8.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
         LazyColumn(
             state = state,
-            modifier = Modifier.weight(1f).onPreviewKeyEvent { e ->
+            modifier = Modifier.weight(1f).then(if (Tokens.minimal) Modifier.minimalListFade(state) else Modifier).onPreviewKeyEvent { e ->
                 when {
                     e.key == Key.DirectionLeft -> { if (e.type == KeyEventType.KeyDown) onLeft(); true }
                     // GitHub #127 (selivanoff2009): Right shows the programme's whole description.
@@ -532,11 +542,14 @@ private fun ProgrammeColumn(
                         .testTag(if (onNow) "channel_programme_now" else if (canPlay) "channel_programme_archive" else "channel_programme"),
                     // The one on now stands out even without the focus.
                     container = if (onNow) Tokens.Cyan.copy(alpha = 0.12f).compositeOver(Tokens.Background) else androidx.compose.ui.graphics.Color.Transparent,
-                    shape = RoundedCornerShape(12.dp), scale = 1.02f,
+                    shape = if (Tokens.minimal) Tokens.RowShape else RoundedCornerShape(12.dp), scale = 1.02f,
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = if (Tokens.minimal) 6.dp else 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 3.dp else 5.dp),
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(formatTime(p.startMs), modifier = Modifier.widthIn(min = 58.dp), maxLines = 1, style = TextStyle(color = if (onNow) Tokens.Cyan else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
+                            Text(formatTime(p.startMs), modifier = if (Tokens.minimal) Modifier.width(timeWidth) else Modifier.widthIn(min = 58.dp), maxLines = 1, softWrap = !Tokens.minimal, style = TextStyle(color = if (onNow) Tokens.Cyan else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
                             Text(
                                 p.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = TextStyle(color = when { onNow -> Tokens.Cyan; aired && !canPlay -> Tokens.TextSecondary; else -> Tokens.Text }, fontSize = Tokens.BodySize, fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal),
@@ -555,7 +568,7 @@ private fun ProgrammeColumn(
         LaunchedEffect(about) { onAbout(about) }
         val aboutText = about?.description
         if (showDescription && about != null && aboutText != null) aboutText.let {
-            Column(Modifier.fillMaxWidth().background(Tokens.Surface, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth().background(Tokens.Surface, if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(14.dp)).padding(if (Tokens.minimal) 10.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(about.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold))
                 Text(it, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("channel_programme_about"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, lineHeight = 17.sp))
             }
@@ -579,25 +592,37 @@ internal fun ChannelRow(
     /** Touch screens: a tap on the logo (instead of the row) shows the channel's programmes. */
     onLogoClick: (() -> Unit)? = null,
 ) {
+    // Minimalist: a compact row of one fixed height (at least 48 dp, also the phones' touch target; see
+    // [minimalChannelRowHeight]), square-ish corners, no zoom (FocusSurface), the tinted focus fill with the accent border.
+    val minimal = Tokens.minimal
+    val minimalHeight = if (minimal) minimalChannelRowHeight() else 0.dp
+    val rowShape = if (minimal) Tokens.RowShape else RoundedCornerShape(14.dp)
+    val logo = if (minimal) 36.dp else 48.dp
     FocusSurface(
         onClick = onClick, onLongClick = onLongClick,
-        modifier = modifier.fillMaxWidth().height(64.dp).then(if (isPlaying) Modifier.border(1.5.dp, Tokens.LiveSoft, RoundedCornerShape(14.dp)) else Modifier),
-        container = androidx.compose.ui.graphics.Color.Transparent, shape = RoundedCornerShape(14.dp), scale = 1.02f,
+        modifier = modifier.fillMaxWidth().then(if (minimal) Modifier.height(minimalHeight) else Modifier.height(64.dp)).then(if (isPlaying) Modifier.border(1.5.dp, Tokens.LiveSoft, rowShape) else Modifier),
+        container = androidx.compose.ui.graphics.Color.Transparent, shape = rowShape, scale = 1.02f,
     ) {
         if (channel == null) return@FocusSurface
-        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            // Minimalist: the row's fixed height, already sized for two-line names and large fonts.
+            if (minimal) Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = MINIMAL_CHANNEL_ROW_PAD_V)
+            else Modifier.fillMaxSize().padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (minimal) 10.dp else 12.dp)) {
             if (showNumber) {
-                Text("${number ?: channel.number}", modifier = Modifier.width(40.dp), style = TextStyle(color = if (isPlaying) Tokens.Cyan else Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+                // Minimalist: the column grows with the font size (app setting and system scale) and the number never wraps.
+                if (minimal) Text("${number ?: channel.number}", modifier = Modifier.width(36.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)), maxLines = 1, softWrap = false, style = TextStyle(color = if (isPlaying) Tokens.Cyan else Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+                else Text("${number ?: channel.number}", modifier = Modifier.width(40.dp), style = TextStyle(color = if (isPlaying) Tokens.Cyan else Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
             }
             if (onLogoClick == null) {
-                ChannelLogo(channel, 48.dp)
+                ChannelLogo(channel, logo)
             } else {
                 androidx.compose.foundation.layout.Box(
                     Modifier.clickable(onClickLabel = t("Programmes"), role = androidx.compose.ui.semantics.Role.Button, onClick = onLogoClick)
                         .testTag("phone_channel_logo"),
-                ) { ChannelLogo(channel, 48.dp) }
+                ) { ChannelLogo(channel, logo) }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (minimal) 1.dp else 2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         (if (isFavorite) "★ " else "") + channel.name,
@@ -612,19 +637,39 @@ internal fun ChannelRow(
                 val p = info?.now
                 if (p != null) {
                     Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
-                    ProgressLine(progressOf(p.startMs, p.stopMs, now), height = 2.dp)
+                    // Minimalist: 4 dp clear of the title (right under it, it read as an underline).
+                    ProgressLine(progressOf(p.startMs, p.stopMs, now), if (minimal) Modifier.padding(top = MINIMAL_PROGRESS_GAP) else Modifier, height = 2.dp)
                 }
             }
         }
     }
 }
 
+private val MINIMAL_CHANNEL_ROW_PAD_V = 4.dp
+/** Minimalist: room above a channel row's progress line, on top of the 1 dp gap. */
+private val MINIMAL_PROGRESS_GAP = 3.dp
+
+/**
+ * Minimalist: one height for every channel row, whether its now/next has arrived or not (rows that grew when it came
+ * made the list jump). Room for the name (one or two lines, Settings → two-line names), the programme line, the 2 dp
+ * progress line, the gaps and the padding, at the current text size; never under 48 dp.
+ */
+@Composable
+private fun minimalChannelRowHeight(): androidx.compose.ui.unit.Dp {
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val nameLines = if (app.tiviate.ui.theme.ThemeState.twoLineNames) 2 else 1
+    // A line of text takes about 1.3 times its font size (kept generous so nothing clips).
+    val text = (Tokens.BodySize.value * nameLines + Tokens.CaptionSize.value) * 1.3f * fontScale
+    val rest = 1f + 1f + MINIMAL_PROGRESS_GAP.value + 2f + MINIMAL_CHANNEL_ROW_PAD_V.value * 2 // two 1 dp gaps, the room above the progress line, the line, padding
+    return maxOf(48.dp, (text + rest).dp)
+}
+
 @Composable
 private fun DetailsCard(channel: ChannelEntity, info: NowNext?, now: Long, showDescription: Boolean, modifier: Modifier) {
     Box(modifier.fillMaxHeight().padding(Tokens.SafeMargin), contentAlignment = Alignment.BottomEnd) {
         Column(
-            Modifier.width(440.dp).background(panelBackground(), RoundedCornerShape(22.dp)).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.width(440.dp).background(panelBackground(), if (Tokens.minimal) Tokens.Shape else RoundedCornerShape(22.dp)).padding(if (Tokens.minimal) 14.dp else 20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 8.dp),
         ) {
             val p = info?.now
             p?.iconUrl?.let { url ->
@@ -637,7 +682,7 @@ private fun DetailsCard(channel: ChannelEntity, info: NowNext?, now: Long, showD
                     Text("${formatTime(p.startMs)} – ${formatTime(p.stopMs)}", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
                     if (p.isNew) app.tiviate.ui.components.NewBadge()
                 }
-                ProgressLine(progressOf(p.startMs, p.stopMs, now))
+                if (Tokens.minimal) ProgressLine(progressOf(p.startMs, p.stopMs, now), height = 2.dp) else ProgressLine(progressOf(p.startMs, p.stopMs, now))
                 if (showDescription) p.description?.let { Text(it, style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize), maxLines = 4, overflow = TextOverflow.Ellipsis) }
                 info.next?.let { Text(tf("Next  %s  %s", formatTime(it.startMs), it.title), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 // A viewer's email: what's on later (the evening), under now and next.
@@ -724,8 +769,8 @@ private fun CategoriesRail(
             .width(300.dp)
             .fillMaxHeight()
             // Full height, the right-hand corners rounded, a shade lighter than the channels beside it (as in the guide).
-            .background(Tokens.Raised.copy(alpha = 0.98f * (1f - app.tiviate.ui.theme.ThemeState.transparency / 100f)), RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
-            .padding(start = 12.dp, end = 12.dp) // its top space is inside the list, below: outside it cut the first ring flat
+            .background(Tokens.Raised.copy(alpha = 0.98f * (1f - app.tiviate.ui.theme.ThemeState.transparency / 100f)), if (Tokens.minimal) RoundedCornerShape(topEnd = Tokens.Radius, bottomEnd = Tokens.Radius) else RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
+            .padding(start = if (Tokens.minimal) 8.dp else 12.dp, end = if (Tokens.minimal) 8.dp else 12.dp) // its top space is inside the list, below: outside it cut the first ring flat
             .testTag("categories_rail")
             .onPreviewKeyEvent { e ->
                 when {
@@ -739,8 +784,8 @@ private fun CategoriesRail(
                     else -> false
                 }
             },
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 24.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 2.dp else 3.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = if (Tokens.minimal) 16.dp else 24.dp, bottom = 8.dp),
     ) {
         itemsIndexed(shown, key = { i, e -> "$i-${e.hashCode()}" }) { i, entry ->
             if (entry is RailEntry.Header && entry.playlist == null) {
@@ -801,6 +846,42 @@ private fun CategoriesRail(
 
 /** The panels over the video: the app's background, nearly solid (Settings → transparency still applies), so busy pictures don't show through the text. */
 @Composable
+/**
+ * Minimalist: the list's rows melt away at an edge with more to scroll to. An alpha fade (not a band of colour as in
+ * [app.tiviate.ui.components.verticalEdgeFade]), so it also works on a see-through panel ("Transparency").
+ */
+private fun Modifier.minimalListFade(state: androidx.compose.foundation.lazy.LazyListState, height: androidx.compose.ui.unit.Dp = 12.dp): Modifier =
+    graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        val h = height.toPx().coerceAtMost(size.height / 2)
+        val clear = androidx.compose.ui.graphics.Color.Transparent
+        val solid = androidx.compose.ui.graphics.Color.Black
+        val mask = androidx.compose.ui.graphics.BlendMode.DstIn
+        if (state.canScrollBackward) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(clear, solid), startY = 0f, endY = h), size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = mask)
+        if (state.canScrollForward) drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(solid, clear), startY = size.height - h, endY = size.height),
+            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = mask,
+        )
+    }
+
+/** Minimalist: the width of the widest start time of a day (12- or 24-hour, as the device shows them) in [style] at this font size. */
+@Composable
+private fun minimalTimeWidth(style: TextStyle): androidx.compose.ui.unit.Dp {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val merged = androidx.tv.material3.LocalTextStyle.current.merge(style)
+    return remember(context, density, merged) {
+        val format = android.text.format.DateFormat.getTimeFormat(context)
+        val day = java.util.Calendar.getInstance().apply { set(java.util.Calendar.MINUTE, 58); set(java.util.Calendar.SECOND, 0) }
+        val widest = (0..23).maxOf { hour ->
+            day.set(java.util.Calendar.HOUR_OF_DAY, hour)
+            measurer.measure(format.format(day.time), merged, maxLines = 1, softWrap = false).size.width
+        }
+        with(density) { widest.toDp() } + 1.dp
+    }
+}
+
 private fun panelBackground() = Tokens.Background.copy(alpha = 0.95f * (1f - app.tiviate.ui.theme.ThemeState.transparency / 100f))
 
 /** A clock after the name of a channel with an archive (catch-up), as on the guide's past programmes (report #149). */

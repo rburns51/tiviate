@@ -74,8 +74,12 @@ fun wholeRowHeight(available: Dp, usual: Dp = GUIDE_ROW_HEIGHT, smallest: Dp = 4
 }
 val GUIDE_CHANNEL_WIDTH = 250.dp
 
+/** Minimalist: denser rows (still 48 dp, a phone's touch target) and the least a row may shrink to on a TV. */
+val MINIMAL_ROW_HEIGHT = 48.dp
+val MINIMAL_SMALLEST_ROW = 40.dp
+
 /** A guide row's usual height for the chosen text size: taller rows for bigger text (discussion #20, Skmlog). */
-fun guideRowHeight(fontScale: Float): Dp = GUIDE_ROW_HEIGHT * fontScale.coerceAtLeast(1f)
+fun guideRowHeight(fontScale: Float): Dp = (if (Tokens.minimal) MINIMAL_ROW_HEIGHT else GUIDE_ROW_HEIGHT) * fontScale.coerceAtLeast(1f)
 
 /** The guide's text scale: its own size if set (Reddit, dberthia), else the app's. */
 fun guideScale(s: app.tiviate.data.AppSettings): Float = (s.guideFontSize ?: s.fontSize).scale
@@ -102,7 +106,7 @@ fun GuideHeader(viewStartMs: Long, windowMs: Long, slotMs: Long, stripWidth: Dp,
     // half hours; one partly scrolled away is left out.
     val first = viewStartMs + Math.floorMod(-(viewStartMs + java.util.TimeZone.getDefault().getOffset(viewStartMs)), slotMs)
     val slots = generateSequence(first) { it + slotMs }.takeWhile { it < viewStartMs + windowMs }.toList()
-    Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(if (Tokens.minimal) 30.dp else 36.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(dayLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(channelWidth).padding(start = if (channelWidth < 120.dp) 6.dp else 16.dp), style = TextStyle(color = Tokens.Cyan, fontSize = if (channelWidth < 120.dp) Tokens.CaptionSize else Tokens.BodySize, fontWeight = FontWeight.SemiBold))
         Layout(
             content = {
@@ -110,8 +114,9 @@ fun GuideHeader(viewStartMs: Long, windowMs: Long, slotMs: Long, stripWidth: Dp,
                 if (nowX != null && nowMs != null) {
                     Text(
                         formatTime(nowMs), maxLines = 1,
-                        modifier = Modifier.background(Tokens.Cyan, Tokens.PillShape).padding(horizontal = 9.dp, vertical = 2.dp).testTag("guide_now_time"),
-                        style = TextStyle(color = Tokens.Background, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold),
+                        // Minimalist: plain accent text, no filled bubble.
+                        modifier = (if (Tokens.minimal) Modifier else Modifier.background(Tokens.Cyan, Tokens.PillShape).padding(horizontal = 9.dp, vertical = 2.dp)).testTag("guide_now_time"),
+                        style = TextStyle(color = if (Tokens.minimal) Tokens.Cyan else Tokens.Background, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold),
                     )
                 }
             },
@@ -179,13 +184,15 @@ fun GuideRow(
     guideLoaded: Boolean = true,
     /** Phones: short shows stay plain tiles and the line under a title says one thing ([ProgrammeBlock]). */
     compact: Boolean = false,
+    /** Minimalist, while the tabs above have the remote: the selected row and show drawn as merely selected, not focused. */
+    quiet: Boolean = false,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(rowHeight).padding(vertical = 2.dp)
+        Modifier.fillMaxWidth().height(rowHeight).padding(vertical = if (Tokens.minimal) 1.dp else 2.dp)
             // The selected row: one big yellow frame around the channel and its programmes (drawn over them).
-            .then(if (focused != null) Modifier.border(3.dp, Tokens.Selector, Tokens.SmallShape).testTag("guide_selected_row") else Modifier),
+            .then(if (focused != null) Modifier.border(if (quiet) 1.dp else 3.dp, if (quiet) Tokens.Selector.copy(alpha = 0.35f) else Tokens.Selector, Tokens.SmallShape).testTag("guide_selected_row") else Modifier),
     ) {
-        ChannelCell(channel, isPlaying, showNumber, rowFocused = focused != null, width = channelWidth, number = number)
+        ChannelCell(channel, isPlaying, showNumber, rowFocused = focused != null, width = channelWidth, number = number, quiet = quiet)
         Box(Modifier.width(stripWidth).fillMaxHeight().clipToBounds().slide(slide)) {
             val viewEnd = viewStartMs + windowMs
             val edge = if (slide == null) 0L else SLIDE_STEP_MS // sliding brings up to a step either side into view
@@ -200,7 +207,7 @@ fun GuideRow(
             val inView = programmes.any { it.stopMs > viewStartMs - edge && it.startMs < viewEnd + edge }
             val onNow = focused == null || (focused.startMs <= nowMs && nowMs < focused.stopMs)
             if (channel != null && !inView && !archive && onNow) {
-                NoGuideRow(focused != null, hint = channelWidth >= 120.dp) // phones (logos only) are tapped, not OK'd
+                NoGuideRow(focused != null, hint = channelWidth >= 120.dp, quiet = quiet) // phones (logos only) are tapped, not OK'd
                 return@Box
             }
             // Owner, 15 Dec (a kids channel listing a show every 5 minutes): shows side by side too short for a title are
@@ -230,7 +237,7 @@ fun GuideRow(
                 val genre = if (genreColours) remember(p.id) { genreColor(p.category, p.episode) } else null
                 ProgrammeBlock(
                     p.title, p.startMs, p.stopMs, viewStartMs, windowMs, stripWidth, nowMs, isFocused, highlight = highlight, replay = replay(p.startMs, p.stopMs), reminded = reminded, recorded = recorded,
-                    episode = p.episode, isNew = p.isNew, genre = genre, compact = compact, slide = slide,
+                    episode = p.episode, isNew = p.isNew, genre = genre, compact = compact, slide = slide, quiet = quiet,
                 )
                 i++
             }
@@ -242,7 +249,7 @@ fun GuideRow(
             if (focused != null && focused.programme == null && focused.stopMs > viewStartMs && focused.startMs < viewEnd) {
                 ProgrammeBlock(
                     t("No information"), focused.startMs, focused.stopMs, viewStartMs, windowMs, stripWidth, nowMs, focused = true, empty = true,
-                    replay = replay(focused.startMs, focused.stopMs),
+                    replay = replay(focused.startMs, focused.stopMs), quiet = quiet,
                 )
             }
         }
@@ -251,18 +258,19 @@ fun GuideRow(
 
 /** The strip of a channel with no guide: one quiet dashed row; on the selected row it takes the focus look. */
 @Composable
-private fun NoGuideRow(focused: Boolean, hint: Boolean) {
+private fun NoGuideRow(focused: Boolean, hint: Boolean, quiet: Boolean = false) {
     val outline = Tokens.Outline
     Box(
         Modifier
             .fillMaxSize()
-            .padding(end = 3.dp)
+            .padding(end = if (Tokens.minimal) 2.dp else 3.dp)
             .clip(Tokens.SmallShape)
             .then(
-                if (focused) Modifier.background(FOCUSED.compositeOver(Tokens.Background)).border(1.5.dp, Tokens.Selector, Tokens.SmallShape).testTag("guide_focused")
+                if (focused && quiet) Modifier.background(Tokens.Selected).testTag("guide_focused")
+                else if (focused) Modifier.background(if (Tokens.minimal) Tokens.Focused else FOCUSED.compositeOver(Tokens.Background)).border(1.5.dp, Tokens.Selector, Tokens.SmallShape).testTag("guide_focused")
                 else Modifier.background(Tokens.Background).drawBehind { dashedOutline(outline) },
             )
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = if (Tokens.minimal) 8.dp else 14.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(if (hint) t("No guide") + " · " + t("OK plays the channel") else t("No guide"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = if (focused) Tokens.Text else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal))
@@ -338,8 +346,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.progressBar(progres
     val inset = 12.dp.toPx()
     val length = to - from - 2 * inset
     if (length < 24.dp.toPx()) return // a sliver: no room for a bar
-    val h = 3.dp.toPx()
-    val top = androidx.compose.ui.geometry.Offset(from + inset, size.height - 4.dp.toPx() - h)
+    // Minimalist: a 2 dp bar closer to the bottom, so the lower rows keep room for both lines.
+    val h = (if (Tokens.minimal) 2.dp else 3.dp).toPx()
+    val top = androidx.compose.ui.geometry.Offset(from + inset, size.height - (if (Tokens.minimal) 3.dp else 4.dp).toPx() - h)
     val r = androidx.compose.ui.geometry.CornerRadius(h / 2)
     drawRoundRect(track, topLeft = top, size = androidx.compose.ui.geometry.Size(length, h), cornerRadius = r)
     drawRoundRect(fill, topLeft = top, size = androidx.compose.ui.geometry.Size(length * progress, h), cornerRadius = r)
@@ -349,26 +358,27 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.dashedOutline(color
     val w = 1.dp.toPx()
     drawRoundRect(
         color, topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2), size = size.copy(width = size.width - w, height = size.height - w),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx() - w / 2),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius((if (Tokens.minimal) 4.dp else 10.dp).toPx() - w / 2),
         style = androidx.compose.ui.graphics.drawscope.Stroke(w, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
     )
 }
 
 @Composable
-private fun ChannelCell(channel: ChannelEntity?, isPlaying: Boolean, showNumber: Boolean, rowFocused: Boolean, width: Dp = GUIDE_CHANNEL_WIDTH, number: Int? = null) {
+private fun ChannelCell(channel: ChannelEntity?, isPlaying: Boolean, showNumber: Boolean, rowFocused: Boolean, width: Dp = GUIDE_CHANNEL_WIDTH, number: Int? = null, quiet: Boolean = false) {
     val logoOnly = width < 120.dp // phones: a narrow column with just the logo
     Row(
         Modifier
             .width(width)
             .fillMaxHeight()
-            .padding(end = 4.dp)
+            .padding(end = if (Tokens.minimal) 2.dp else 4.dp)
             .clip(Tokens.SmallShape)
-            .background(if (rowFocused) Tokens.Raised else Tokens.Surface)
+            // Minimalist: the selected row's cell keeps the usual fill, so the logo's initials tile (Raised) still shows on it.
+            .background(if (rowFocused && !Tokens.minimal) Tokens.Raised else Tokens.Surface)
             // The playing channel: a green edge on the left.
             .then(if (isPlaying) Modifier.drawBehind { drawRect(Tokens.Live, size = size.copy(width = 3.dp.toPx())) } else Modifier)
-            .padding(horizontal = if (logoOnly) 6.dp else 10.dp),
+            .padding(horizontal = if (logoOnly) 6.dp else if (Tokens.minimal) 8.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (logoOnly) Arrangement.Center else Arrangement.spacedBy(10.dp),
+        horizontalArrangement = if (logoOnly) Arrangement.Center else Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 10.dp),
     ) {
         if (channel == null) return@Row
         if (logoOnly) {
@@ -379,12 +389,13 @@ private fun ChannelCell(channel: ChannelEntity?, isPlaying: Boolean, showNumber:
             return@Row
         }
         if (showNumber) Text("${number ?: channel.number}", modifier = Modifier.width(34.dp), style = TextStyle(color = if (isPlaying) Tokens.Live else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
-        ChannelLogo(channel, 40.dp)
+        // Minimalist: a smaller logo for the lower rows.
+        ChannelLogo(channel, if (Tokens.minimal) 32.dp else 40.dp)
         Text(
             // "Two-line channel names" in the guide too, where long names were cut (Reddit, Habsforthewin).
             channel.name, modifier = Modifier.weight(1f), maxLines = if (app.tiviate.ui.theme.ThemeState.twoLineNames) 2 else 1, overflow = TextOverflow.Ellipsis,
             style = TextStyle(
-                color = if (rowFocused) Tokens.Selector else Tokens.Text,
+                color = if (rowFocused && !quiet) Tokens.Selector else Tokens.Text,
                 fontSize = Tokens.CaptionSize,
                 fontWeight = if (rowFocused) FontWeight.SemiBold else FontWeight.Medium,
             ),
@@ -437,12 +448,17 @@ private fun ProgrammeBlock(
     slide: (() -> Float)? = null,
     /** Several short shows in one tile ([GuideRow]): the line under the title ("6:11 pm  +3"); no progress bar of its own. */
     cluster: String? = null,
+    /** Minimalist, while the tabs have the remote: the focused show drawn as merely selected ([GuideRow]). */
+    quiet: Boolean = false,
 ) {
     val place = blockPlace(startMs, stopMs, viewStartMs, windowMs)
     val hidden = stripWidth * place.hidden
     val past = stopMs <= nowMs
     val live = startMs <= nowMs && nowMs < stopMs
     val bg = when {
+        focused && quiet -> Tokens.Selected
+        // Minimalist: the focused show in the accent focus tint, clearer than the faint yellow one.
+        focused && Tokens.minimal -> Tokens.Focused
         focused -> FOCUSED.compositeOver(Tokens.Background)
         empty -> Tokens.Background // a gap in the guide: a quiet dashed outline
         live && highlight == GuideHighlight.ON_AIR -> Color(0xFF0F1A2E)
@@ -467,7 +483,7 @@ private fun ProgrammeBlock(
             .wrapContentWidth(Alignment.Start, unbounded = true)
             .width(stripWidth * place.width)
             .fillMaxHeight()
-            .padding(end = 3.dp)
+            .padding(end = if (Tokens.minimal) 2.dp else 3.dp)
             .clip(Tokens.SmallShape)
             .background(bg)
             .drawBehind {
@@ -478,9 +494,12 @@ private fun ProgrammeBlock(
                 // Not on a sliver with no title (a show that just ended): a lone coloured bar says nothing.
                 if (showsTitle(shown.value)) genre?.let { drawRect(it, topLeft = androidx.compose.ui.geometry.Offset(edge, 0f), size = size.copy(width = 3.dp.toPx())) }
             }
-            .then(if (focused) Modifier.border(1.5.dp, Tokens.Selector, Tokens.SmallShape).testTag("guide_focused") else Modifier)
+            .then(if (focused && quiet) Modifier.testTag("guide_focused") else if (focused) Modifier.border(1.5.dp, Tokens.Selector, Tokens.SmallShape).testTag("guide_focused") else Modifier)
             // With a progress bar, the words are centred in the part above it: on the lowest rows they never touch it.
-            .padding(start = 10.dp, end = 10.dp, bottom = if (progress > 0f) 7.dp else 0.dp),
+            .padding(
+                start = if (Tokens.minimal) 8.dp else 10.dp, end = if (Tokens.minimal) 8.dp else 10.dp,
+                bottom = if (progress > 0f) (if (Tokens.minimal) 5.dp else 7.dp) else 0.dp,
+            ),
         contentAlignment = Alignment.CenterStart,
     ) {
         // As wide as the part in view: a title too long ends in "…" there, not cut mid-letter at the strip's edge.
@@ -502,8 +521,10 @@ private fun ProgrammeBlock(
         if (isNew && !empty) {
             Text(
                 t("New"), maxLines = 1,
-                modifier = Modifier.padding(end = 6.dp).background(Tokens.Cyan.copy(alpha = 0.2f), Tokens.PillShape).padding(horizontal = 6.dp),
-                style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize * 0.85f, fontWeight = FontWeight.Bold),
+                // Minimalist: plain accent text, no tinted pill.
+                modifier = if (Tokens.minimal) Modifier.padding(end = 6.dp) else Modifier.padding(end = 6.dp).background(Tokens.Cyan.copy(alpha = 0.2f), Tokens.PillShape).padding(horizontal = 6.dp),
+                // Minimalist: the same mark as NewBadge (accent SemiBold at the caption size).
+                style = if (Tokens.minimal) TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold) else TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize * 0.85f, fontWeight = FontWeight.Bold),
             )
         }
         Text(
@@ -517,7 +538,7 @@ private fun ProgrammeBlock(
                     else -> Tokens.Text
                 },
                 fontSize = if (empty) Tokens.CaptionSize else TITLE_SIZE,
-                fontWeight = if (focused || live) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (focused && !quiet && Tokens.minimal) FontWeight.Bold else if (focused || live) FontWeight.SemiBold else FontWeight.Normal,
             ),
         )
         }
@@ -534,7 +555,7 @@ private fun ProgrammeBlock(
                 soon -> tf("Starts in %s", tf("%d min", minutesLeft(startMs, nowMs))) + " · " + tf("ends %s", formatTime(stopMs))
                 else -> formatTime(startMs) + " – " + formatTime(stopMs)
             }
-            val style = TextStyle(color = when { cluster != null -> Tokens.TextSecondary; live -> Tokens.Cyan; soon -> Tokens.Text; else -> Tokens.TextSecondary }, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium)
+            val style = TextStyle(color = when { cluster != null -> Tokens.TextSecondary; live -> Tokens.Cyan; soon -> Tokens.Text; else -> Tokens.TextSecondary }, fontSize = Tokens.CaptionSize, fontWeight = if (Tokens.minimal) FontWeight.Normal else FontWeight.Medium)
             WholeOrNothingAfter(
                 { Text(times, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style) },
                 { episode?.takeIf { it.isNotBlank() && !compact }?.let { Text(" · $it", maxLines = 1, softWrap = false, style = style) } },

@@ -82,7 +82,7 @@ class AirMouseTest {
     @Test
     fun aClickOnThisChannelListsItsProgrammesAndAClickOnOnePlaysIt() {
         inTheGuide()
-        Mouse.click(text("This channel"))
+        Mouse.click(text("Channel schedule"))
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("guide_channel_programmes") && rule.textExists("Aurora News Show 2") }
         rule.waitForIdle()
         // A programme before it is picked by a click; a click on the one on air (the channel playing) is OK: fullscreen.

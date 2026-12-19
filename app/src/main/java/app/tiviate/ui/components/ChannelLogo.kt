@@ -198,11 +198,13 @@ fun ChannelLogo(channel: ChannelEntity, baseSize: Dp, modifier: Modifier = Modif
 
 @Composable
 fun Monogram(name: String, size: Dp) {
-    Box(Modifier.fillMaxSize().background(Tokens.BrandGradient, alpha = 0.55f), contentAlignment = Alignment.Center) {
+    // Minimalist: a flat tile and quieter initials, no gradient.
+    val minimal = Tokens.minimal
+    Box(Modifier.fillMaxSize().then(if (minimal) Modifier.background(Tokens.Raised) else Modifier.background(Tokens.BrandGradient, alpha = 0.55f)), contentAlignment = Alignment.Center) {
         Text(
             monogramInitials(name),
-            color = Tokens.Text,
-            fontWeight = FontWeight.Bold,
+            color = if (minimal) Tokens.TextSecondary else Tokens.Text,
+            fontWeight = if (minimal) FontWeight.SemiBold else FontWeight.Bold,
             fontSize = (size.value * 0.34f).sp,
         )
     }
