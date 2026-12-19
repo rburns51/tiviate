@@ -1072,5 +1072,6 @@
 "The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ഫോണിനുള്ള പേജ് ഈ ഉപകരണത്തിൽ ആരംഭിക്കാനായില്ല. ഇത് അടച്ച് വീണ്ടും തുറക്കുക. ഇങ്ങനെ തന്നെ തുടർന്നാൽ, ആപ്പ് റീസ്റ്റാർട്ട് ചെയ്യുക.",
 "If that doesn't open, try: %s": "അത് തുറക്കുന്നില്ലെങ്കിൽ, ഇത് ശ്രമിക്കുക: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "ഒരു VPN ഓണാണ്. ഫോണിൽ പേജ് തുറക്കുന്നില്ലെങ്കിൽ, കുറച്ചുനേരത്തേക്ക് VPN ഓഫ് ചെയ്യുക, അല്ലെങ്കിൽ VPN ആപ്പിൽ ലോക്കൽ നെറ്റ്‌വർക്ക് ആക്‌സസ് അനുവദിക്കുക.",
-"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "പേജ് തുറക്കുന്നില്ലേ? ഫോൺ ഇതേ നെറ്റ്‌വർക്കിൽ ആയിരിക്കണം, മൊബൈൽ ഡാറ്റയിലോ ഗസ്റ്റ് Wi-Fi-യിലോ അല്ല, VPN ഇല്ലാതെയും."
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "പേജ് തുറക്കുന്നില്ലേ? ഫോൺ ഇതേ നെറ്റ്‌വർക്കിൽ ആയിരിക്കണം, മൊബൈൽ ഡാറ്റയിലോ ഗസ്റ്റ് Wi-Fi-യിലോ അല്ല, VPN ഇല്ലാതെയും.",
+"The guide link sent no programmes, so the previous guide was kept.": "ഗൈഡ് ലിങ്ക് പരിപാടികളൊന്നും അയച്ചില്ല, അതിനാൽ മുമ്പത്തെ ഗൈഡ് നിലനിർത്തി."
 }

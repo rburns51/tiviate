@@ -1072,5 +1072,6 @@
 "The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Stránku pre telefón sa na tomto zariadení nepodarilo spustiť. Zatvorte toto okno a otvorte ho znova. Ak to tak zostane, reštartujte aplikáciu.",
 "If that doesn't open, try: %s": "Ak sa to neotvorí, skúste: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Je zapnutá VPN. Ak sa stránka v telefóne neotvorí, na chvíľu VPN vypnite alebo v aplikácii VPN povoľte prístup k miestnej sieti.",
-"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Stránka sa neotvorí? Telefón musí byť v tej istej sieti, nie na mobilných dátach ani na Wi-Fi pre hostí, a bez VPN."
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Stránka sa neotvorí? Telefón musí byť v tej istej sieti, nie na mobilných dátach ani na Wi-Fi pre hostí, a bez VPN.",
+"The guide link sent no programmes, so the previous guide was kept.": "Odkaz na sprievodcu neposlal žiadne relácie, preto zostal predchádzajúci sprievodca."
 }

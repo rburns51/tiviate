@@ -1072,5 +1072,6 @@
 "The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ફોન માટેનું પેજ આ ડિવાઇસ પર શરૂ થઈ શક્યું નહીં. આને બંધ કરીને ફરી ખોલો. જો આવું જ રહે, તો ઍપ ફરી શરૂ કરો.",
 "If that doesn't open, try: %s": "જો તે ન ખૂલે, તો આ અજમાવો: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN ચાલુ છે. જો ફોન પર પેજ ન ખૂલે, તો થોડી વાર માટે VPN બંધ કરો, અથવા VPN ઍપમાં લોકલ નેટવર્ક ઍક્સેસની મંજૂરી આપો.",
-"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "પેજ નથી ખૂલતું? ફોન આ જ નેટવર્ક પર હોવો જોઈએ, મોબાઇલ ડેટા કે ગેસ્ટ Wi-Fi પર નહીં, અને VPN વગર."
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "પેજ નથી ખૂલતું? ફોન આ જ નેટવર્ક પર હોવો જોઈએ, મોબાઇલ ડેટા કે ગેસ્ટ Wi-Fi પર નહીં, અને VPN વગર.",
+"The guide link sent no programmes, so the previous guide was kept.": "ગાઇડ લિંકે કોઈ કાર્યક્રમ મોકલ્યા નથી, તેથી અગાઉની ગાઇડ રાખવામાં આવી છે."
 }

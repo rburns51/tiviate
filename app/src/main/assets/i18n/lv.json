@@ -1070,5 +1070,6 @@
 "The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Tālruņa lapu šajā ierīcē neizdevās palaist. Aizveriet šo un atveriet vēlreiz. Ja tā arī paliek, restartējiet lietotni.",
 "If that doesn't open, try: %s": "Ja tā neatveras, mēģiniet: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Ir ieslēgts VPN. Ja lapa tālrunī neatveras, uz brīdi izslēdziet VPN vai VPN lietotnē atļaujiet piekļuvi lokālajam tīklam.",
-"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Lapa neatveras? Tālrunim jābūt tieši šajā pašā tīklā, nevis mobilajos datos vai viesu Wi-Fi, un bez VPN."
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Lapa neatveras? Tālrunim jābūt tieši šajā pašā tīklā, nevis mobilajos datos vai viesu Wi-Fi, un bez VPN.",
+"The guide link sent no programmes, so the previous guide was kept.": "Programmas saite neatsūtīja nevienu raidījumu, tāpēc tika saglabāta iepriekšējā programma."
 }

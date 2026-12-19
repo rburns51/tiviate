@@ -484,6 +484,9 @@ interface EpgDao {
 
     @Query("SELECT COUNT(*) FROM programme WHERE sourceId = :sourceId") suspend fun countProgrammes(sourceId: Long): Int
 
+    @Query("SELECT EXISTS(SELECT 1 FROM programme WHERE sourceId = :sourceId AND stopMs > :afterMs)")
+    suspend fun hasProgrammesAfter(sourceId: Long, afterMs: Long): Boolean
+
     @Query("UPDATE programme SET startMs = startMs + :deltaMs, stopMs = stopMs + :deltaMs WHERE epgRef = :epgRef")
     suspend fun shiftProgrammesOf(epgRef: String, deltaMs: Long)
 

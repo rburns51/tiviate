@@ -158,6 +158,8 @@ class EpgSyncer(
         // A playlist may list several guide links (comma-separated): each is read, one that fails doesn't stop the rest.
         val links = source.url.split(',').map { it.trim() }.filter { it.isNotEmpty() }
         var failure: Exception? = null
+        // One of several links that sent channels but no programmes is kept like a failed one: its channels keep their programmes.
+        var emptyLink = false
         // GitHub #130 (TCL, Android 9): a 580,000-programme guide read at the screen's own priority made garbage faster than
         // the collector freed it, and the UI thread waited on it: the remote stopped answering until the guide was in.
         val tid = android.os.Process.myTid()
@@ -165,11 +167,13 @@ class EpgSyncer(
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
         try { for (link in links) {
             try {
+                val listedBefore = handler.listed
                 http.getOrThrow(link, userAgent, "Guide").use { response ->
                     XmltvParser(newPullParser, windowStartMs = now - archiveMs, windowEndMs = now + futureMs)
                         .parse(Decompress.wrap(counted(response.body.byteStream(), response.body.contentLength())), handler)
                 }
                 handler.linkDone()
+                if (links.size > 1 && handler.listed == listedBefore) emptyLink = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -187,10 +191,14 @@ class EpgSyncer(
             return 0
         }
         if (handler.channels.isEmpty()) throw failure ?: SyncException("Guide has no channels — is this an XMLTV file?")
+        // An Xtream panel's xmltv.php lists its channels but no programmes while its own guide grab runs or after it failed:
+        // swapping that in would empty every channel until the next good refresh, so the guide already here stays. A first
+        // guide, or one that has all aired, has nothing to keep and is taken as before.
+        if (handler.listed == 0 && db.epg().hasProgrammesAfter(source.id, now)) throw failure ?: SyncException(NO_PROGRAMMES)
 
         // A link that failed this time keeps its guide channels (so channels stay linked) and their programmes.
         if (failure == null) db.epg().replaceChannels(source.id, handler.channels) else handler.channels.chunked(500).forEach { db.epg().insertChannels(it) }
-        db.epg().swapGeneration(source.id, generation, now, now - pastMs, now - archiveMs, keepMissing = failure != null)
+        db.epg().swapGeneration(source.id, generation, now, now - pastMs, now - archiveMs, keepMissing = failure != null || emptyLink)
         db.epg().source(source.id)?.let { db.epg().updateSource(it.copy(lastSyncAt = now, lastError = null)) }
         return handler.count
     }
@@ -217,6 +225,9 @@ class EpgSyncer(
         private val offsetMs = source.timeOffsetMin * 60_000L
         var count = 0
             private set
+        /** Every <programme> in the file, wanted or not: 0 means the guide sent none at all. */
+        var listed = 0
+            private set
 
         override fun onChannel(c: XmltvChannel) {
             val id = canon(c.id)
@@ -225,7 +236,10 @@ class EpgSyncer(
         }
 
         // Programmes listed before their <channel> element can still match directly by tvg-id.
-        override fun wantsChannel(channelId: String) = canon(channelId).let { it !in filled && (it in wantedIds || wanted.hasTvgId(it)) }
+        override fun wantsChannel(channelId: String): Boolean {
+            listed++ // the parser asks once per programme (one with a channel and a start)
+            return canon(channelId).let { it !in filled && (it in wantedIds || wanted.hasTvgId(it)) }
+        }
 
         override fun onProgramme(p: XmltvProgramme) {
             val id = canon(p.channelId)
@@ -290,6 +304,8 @@ class EpgSyncer(
         private const val BATCH_PAUSE_MS = 10L
         /** The guide's error while the device's clock isn't set (Settings shows it translated). */
         const val CLOCK_WRONG = "This device's date is wrong, so the guide wasn't updated. Set the date and time in the device's settings."
+        /** The guide's error when the guide link sent channels but no programmes (Settings shows it translated). */
+        const val NO_PROGRAMMES = "The guide link sent no programmes, so the previous guide was kept."
         // shortcut: a fixed date before this release; a clock earlier than it is unset. Move it on in a later release if needed.
         private const val CLOCK_SET = 1_767_225_600_000L // 2026-01-01
     }

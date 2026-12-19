@@ -1067,5 +1067,6 @@
 "The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Siden for telefonen kunne ikke starte på denne enheten. Lukk dette og åpne det igjen. Hvis det fortsatt er slik, start appen på nytt.",
 "If that doesn't open, try: %s": "Hvis den ikke åpnes, prøv: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "En VPN er på. Hvis siden ikke åpnes på telefonen, slå av VPN-en en liten stund, eller tillat tilgang til lokalt nettverk i VPN-appen.",
-"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Åpnes ikke siden? Telefonen må være på dette samme nettverket, ikke på mobildata eller et gjeste-Wi-Fi, og uten VPN."
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Åpnes ikke siden? Telefonen må være på dette samme nettverket, ikke på mobildata eller et gjeste-Wi-Fi, og uten VPN.",
+"The guide link sent no programmes, so the previous guide was kept.": "Guidelenken sendte ingen programmer, så den forrige guiden ble beholdt."
 }

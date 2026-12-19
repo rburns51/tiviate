@@ -1072,5 +1072,6 @@
 "The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Не удалось запустить страницу для телефона на этом устройстве. Закройте это окно и откройте его снова. Если ничего не изменится, перезапустите приложение.",
 "If that doesn't open, try: %s": "Если не открывается, попробуйте: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Включён VPN. Если страница не открывается на телефоне, ненадолго отключите VPN или разрешите доступ к локальной сети в приложении VPN.",
-"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Страница не открывается? Телефон должен быть в этой же сети, а не на мобильном интернете или в гостевой сети Wi-Fi, и без VPN."
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Страница не открывается? Телефон должен быть в этой же сети, а не на мобильном интернете или в гостевой сети Wi-Fi, и без VPN.",
+"The guide link sent no programmes, so the previous guide was kept.": "Ссылка на телегид не прислала передач, поэтому прежний телегид сохранён."
 }

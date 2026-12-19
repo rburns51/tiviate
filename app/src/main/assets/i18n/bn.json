@@ -1072,5 +1072,6 @@
 "The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "এই ডিভাইসে ফোনের পেজটি চালু করা যায়নি। এটি বন্ধ করে আবার খুলুন। এমনই থাকলে, অ্যাপটি রিস্টার্ট করুন।",
 "If that doesn't open, try: %s": "এটি না খুললে, চেষ্টা করুন: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "একটি VPN চালু আছে। ফোনে পেজটি না খুললে, কিছুক্ষণের জন্য VPN বন্ধ করুন, অথবা VPN অ্যাপে লোকাল নেটওয়ার্ক অ্যাক্সেসের অনুমতি দিন।",
-"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "পেজটি খুলছে না? ফোনটিকে এই একই নেটওয়ার্কে থাকতে হবে, মোবাইল ডেটা বা গেস্ট Wi-Fi-তে নয়, এবং কোনো VPN ছাড়া।"
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "পেজটি খুলছে না? ফোনটিকে এই একই নেটওয়ার্কে থাকতে হবে, মোবাইল ডেটা বা গেস্ট Wi-Fi-তে নয়, এবং কোনো VPN ছাড়া।",
+"The guide link sent no programmes, so the previous guide was kept.": "গাইড লিংক কোনো অনুষ্ঠান পাঠায়নি, তাই আগের গাইড রাখা হয়েছে।"
 }

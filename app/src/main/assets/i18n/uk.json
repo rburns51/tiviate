@@ -1072,5 +1072,6 @@
 "The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Не вдалося запустити сторінку для телефона на цьому пристрої. Закрийте це вікно й відкрийте його знову. Якщо нічого не зміниться, перезапустіть застосунок.",
 "If that doesn't open, try: %s": "Якщо не відкривається, спробуйте: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Увімкнено VPN. Якщо сторінка не відкривається на телефоні, ненадовго вимкніть VPN або дозвольте доступ до локальної мережі в застосунку VPN.",
-"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Сторінка не відкривається? Телефон має бути в цій самій мережі, а не на мобільному інтернеті чи в гостьовій мережі Wi-Fi, і без VPN."
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Сторінка не відкривається? Телефон має бути в цій самій мережі, а не на мобільному інтернеті чи в гостьовій мережі Wi-Fi, і без VPN.",
+"The guide link sent no programmes, so the previous guide was kept.": "Посилання на телегід не надіслало передач, тому попередній телегід збережено."
 }

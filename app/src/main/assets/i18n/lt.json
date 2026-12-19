@@ -1071,5 +1071,6 @@
 "The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Puslapio telefonui šiame įrenginyje nepavyko paleisti. Uždarykite tai ir atidarykite iš naujo. Jei taip ir lieka, paleiskite programėlę iš naujo.",
 "If that doesn't open, try: %s": "Jei neatsidaro, bandykite: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Įjungtas VPN. Jei puslapis telefone neatsidaro, trumpam išjunkite VPN arba VPN programėlėje leiskite prieigą prie vietinio tinklo.",
-"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Puslapis neatsidaro? Telefonas turi būti prijungtas prie to paties tinklo, ne prie mobiliųjų duomenų ar svečių Wi-Fi, ir be VPN."
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Puslapis neatsidaro? Telefonas turi būti prijungtas prie to paties tinklo, ne prie mobiliųjų duomenų ar svečių Wi-Fi, ir be VPN.",
+"The guide link sent no programmes, so the previous guide was kept.": "Programos nuoroda neatsiuntė jokių laidų, todėl palikta ankstesnė programa."
 }

@@ -1066,5 +1066,6 @@
 "The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Pagina pentru telefon nu a putut porni pe acest dispozitiv. Închideți fereastra și deschideți-o din nou. Dacă rămâne așa, reporniți aplicația.",
 "If that doesn't open, try: %s": "Dacă nu se deschide, încercați: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Este activ un VPN. Dacă pagina nu se deschide pe telefon, dezactivați VPN-ul pentru un moment sau permiteți accesul la rețeaua locală în aplicația VPN.",
-"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Pagina nu se deschide? Telefonul trebuie să fie în aceeași rețea, nu pe date mobile sau pe o rețea Wi-Fi pentru oaspeți, și fără VPN."
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Pagina nu se deschide? Telefonul trebuie să fie în aceeași rețea, nu pe date mobile sau pe o rețea Wi-Fi pentru oaspeți, și fără VPN.",
+"The guide link sent no programmes, so the previous guide was kept.": "Linkul ghidului nu a trimis nicio emisiune, așa că s-a păstrat ghidul anterior."
 }

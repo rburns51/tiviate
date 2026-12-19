@@ -1070,5 +1070,6 @@
 "The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Não foi possível iniciar a página para o telemóvel neste dispositivo. Feche isto e abra novamente. Se continuar assim, reinicie a app.",
 "If that doesn't open, try: %s": "Se não abrir, experimente: %s",
 "A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Está ativa uma VPN. Se a página não abrir no telemóvel, desative a VPN por um momento ou permita o acesso à rede local na app da VPN.",
-"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "A página não abre? O telemóvel tem de estar nesta mesma rede, não nos dados móveis nem num Wi-Fi de convidados, e sem VPN."
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "A página não abre? O telemóvel tem de estar nesta mesma rede, não nos dados móveis nem num Wi-Fi de convidados, e sem VPN.",
+"The guide link sent no programmes, so the previous guide was kept.": "A ligação do guia não enviou programas, por isso o guia anterior foi mantido."
 }
