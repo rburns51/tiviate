@@ -3,7 +3,10 @@ package app.tiviate.data.backup
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.tiviate.data.Category
+import app.tiviate.data.ChannelQuery
 import app.tiviate.data.ChannelSort
+import app.tiviate.data.Profiles
 import app.tiviate.data.SettingsStore
 import app.tiviate.data.db.ChannelEntity
 import app.tiviate.data.db.CustomGroupEntity
@@ -182,6 +185,96 @@ class BackupTest {
         assertEquals(SyncResult.RECEIVED, engine.sync(store))
         assertEquals(setOf("B"), source.favorites().observeKeys(1).first().toSet())
         assertEquals(SyncResult.IN_SYNC, engine.sync(store))
+    }
+
+    /** Two news channels and a cartoon channel in "Kids". */
+    private fun householdChannels(pid: Long) =
+        channels(pid) + channels(pid)[0].copy(stableKey = "C", number = 3, name = "Toons", groupName = "Kids", streamUrl = "http://h/C.ts", sortIndex = 2)
+
+    /** Both devices with one playlist of [householdChannels]. */
+    private suspend fun householdTv(db: TiviateDatabase) {
+        db.playlists().insert(PlaylistEntity(id = 1, name = "My IPTV", type = PlaylistType.M3U_URL, url = "http://x/list.m3u"))
+        db.channels().insertAll(householdChannels(1))
+    }
+
+    /** Profiles "Me" (1) and "Kid" (2, Kids group only), as sync brings them to both devices. */
+    private suspend fun meAndKid(profiles: Profiles) {
+        profiles.enable("Me")
+        profiles.add("Kid", kids = true, allowed = setOf(Profiles.groupKey(1, "Kids")))
+    }
+
+    private suspend fun visible(db: TiviateDatabase) = db.channels().listRaw(ChannelQuery.select(1, Category.All, ChannelSort.PLAYLIST)).map { it.stableKey }
+
+    /** The kids profile's groups (kids_group) belong to the profile watching on each device, not to the synced setup. */
+    @Test
+    fun aSyncNeverChangesWhatThisDevicesProfileMaySee() = runBlocking {
+        householdTv(source); householdTv(target)
+        val theirs = newSettings(); val mine = newSettings()
+        meAndKid(Profiles(source, theirs)); meAndKid(Profiles(target, mine))
+        Profiles(target, mine).switchTo(2) // the TV is on the kids profile, the phone stays on "Me"
+        assertEquals(listOf("C"), visible(target))
+
+        Backup(target, mine, "1").applySync(Backup(source, theirs, "1").snapshot()) {}
+        assertEquals("the kid still sees only the Kids group", listOf("C"), visible(target))
+
+        Backup(source, theirs, "1").applySync(Backup(target, mine, "1").snapshot()) {}
+        assertEquals("the grown-up phone doesn't take the TV's kids limits", listOf("A", "B", "C"), visible(source))
+
+        // The parent lets the kid see News too, on the phone: that does reach the TV.
+        Profiles(source, theirs).setAllowed(2, setOf(Profiles.groupKey(1, "Kids"), Profiles.groupKey(1, "News")))
+        Backup(target, mine, "1").applySync(Backup(source, theirs, "1").snapshot()) {}
+        assertEquals(listOf("A", "B", "C"), visible(target))
+        assertEquals(2L, mine.settings.first().activeProfileId)
+    }
+
+    /** Profiles turned off on the phone reach the TV: its kid on "Kid" no longer has kids limits, so none stay behind. */
+    @Test
+    fun aSyncThatTurnsProfilesOffLeavesNoKidsLimits() = runBlocking {
+        householdTv(source); householdTv(target)
+        val theirs = newSettings(); val mine = newSettings()
+        meAndKid(Profiles(source, theirs)); meAndKid(Profiles(target, mine))
+        Profiles(target, mine).switchTo(2)
+        assertEquals(listOf("C"), visible(target))
+
+        Profiles(source, theirs).disable()
+        Backup(target, mine, "1").applySync(Backup(source, theirs, "1").snapshot()) {}
+        assertEquals(false, mine.settings.first().profiles)
+        assertEquals(false, Profiles(target, mine).kidsOn.first())
+        assertEquals("no kids limits with profiles off", listOf("A", "B", "C"), visible(target))
+    }
+
+    /** Other playlists on the other device (the sync restores them): the kids profile watching here still keeps its limits. */
+    @Test
+    fun aSyncThatRestoresKeepsThisDevicesKidsLimits() = runBlocking {
+        householdTv(source); householdTv(target)
+        source.playlists().update(source.playlists().get(1)!!.copy(name = "Renamed on the phone"))
+        val theirs = newSettings(); val mine = newSettings()
+        meAndKid(Profiles(source, theirs)); meAndKid(Profiles(target, mine))
+        Profiles(target, mine).switchTo(2)
+
+        Backup(target, mine, "1").applySync(Backup(source, theirs, "1").snapshot()) { target.channels().insertAll(householdChannels(1)) }
+        assertEquals(listOf("C"), visible(target))
+    }
+
+    /** A backup file replaces the profile watching too: the limits are the restored profile's. */
+    @Test
+    fun aRestoredBackupLimitsChannelsByTheProfileItRestores() = runBlocking {
+        householdTv(source)
+        val theirs = newSettings()
+        meAndKid(Profiles(source, theirs))
+        val grownUp = Backup(source, theirs, "1").toJson()
+        Profiles(source, theirs).switchTo(2)
+        val kids = Backup(source, theirs, "1").toJson()
+        val reload: suspend (Long) -> Unit = { id -> target.channels().insertAll(householdChannels(id)) }
+
+        val mine = newSettings()
+        Backup(target, mine, "1").restore(kids, reloadPlaylist = reload)
+        assertEquals(2L, mine.settings.first().activeProfileId)
+        assertEquals(listOf("C"), visible(target))
+
+        Backup(target, mine, "1").restore(grownUp, reloadPlaylist = reload)
+        assertEquals(1L, mine.settings.first().activeProfileId)
+        assertEquals(listOf("A", "B", "C"), visible(target))
     }
 
     /** Other playlists on the other device: they come over and load, as in a restore. */

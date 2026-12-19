@@ -5,6 +5,7 @@ import android.database.Cursor
 import app.tiviate.data.SettingsStore
 import app.tiviate.data.db.TiviateDatabase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -79,12 +80,14 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
         if (!samePlaylists) return restore(json, app.tiviate.data.SettingsStore::syncLocal, reloadPlaylist)
         checkHeader(root)
         val restored = checkContent(root)
+        val watching = activeProfileAfter(root, app.tiviate.data.SettingsStore::syncLocal)
         withContext(Dispatchers.IO) {
             val sql = db.openHelper.writableDatabase
             sql.beginTransaction()
             try {
                 for (table in CLEAR_ORDER) if (table in tables && table != "playlist") sql.execSQL("DELETE FROM `$table`")
                 for (table in tables) if (table != "playlist") insertAll(sql, table, t.optJSONArray(table))
+                app.tiviate.data.Profiles.applyKids(sql, watching)
                 // Choices undone on the other device are undone here too (shortcut: own numbers and guide links stay as they were).
                 sql.execSQL("UPDATE channel SET hidden = 0, customSort = NULL")
                 sql.execSQL("UPDATE channel SET name = COALESCE(originalName, name), renamed = 0 WHERE renamed = 1")
@@ -129,6 +132,19 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
         return (0 until v.length()).map { v.getJSONObject(it) }
     }
 
+    /**
+     * The profile watching once [root] is taken: this device's own when [own] keeps it (a sync), else the backup's;
+     * none while profiles are off then (the backup's choice, as [own] never keeps it). Its kids groups are written
+     * with the tables, so a kid never sees another device's (often empty) limits and nobody keeps limits by mistake.
+     */
+    private suspend fun activeProfileAfter(root: JSONObject, own: (String) -> Boolean): Long? {
+        val s = settings.settings.first()
+        val theirs = decodeSettings(root.optJSONObject("settings") ?: JSONObject())
+        val profilesOn = if (own(PROFILES)) s.profiles else theirs[PROFILES] as? Boolean ?: false
+        if (!profilesOn) return null
+        return if (own(ACTIVE_PROFILE)) s.activeProfileId else (theirs[ACTIVE_PROFILE] as? Number)?.toLong()
+    }
+
     /** The backup's [restored] settings, but this device keeps its own sync setup. */
     private suspend fun importSettings(restored: Map<String, Any>, own: (String) -> Boolean = app.tiviate.data.SettingsStore::deviceOnly) {
         val keep = settings.exportRaw().filterKeys(own)
@@ -144,6 +160,7 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
         checkHeader(root)
         val restored = checkContent(root)
         val t = root.getJSONObject("tables")
+        val watching = activeProfileAfter(root, own)
         withContext(Dispatchers.IO) {
             val sql = db.openHelper.writableDatabase
             // One transaction for clearing and filling: if any row can't be written, nothing is lost.
@@ -154,6 +171,7 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
                 // then loads it at the next start, instead of it looking loaded with no channels.
                 for (table in tables) insertAll(sql, table, t.optJSONArray(table)) { if (table == "playlist") it.putNull("lastSyncAt") }
                 insertAll(sql, "epg_source", t.optJSONArray("epg_source")) { it.put("activeGeneration", 0); it.putNull("lastSyncAt") }
+                app.tiviate.data.Profiles.applyKids(sql, watching)
                 sql.setTransactionSuccessful()
             } finally {
                 sql.endTransaction()
@@ -249,6 +267,12 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
         }
 
         const val FORMAT = 1
+
+        /** The setting with the profile watching on this device ([app.tiviate.data.AppSettings.activeProfileId]). */
+        private const val ACTIVE_PROFILE = "active_profile"
+
+        /** The setting that turns profiles on ([app.tiviate.data.AppSettings.profiles]); a missing one is off. */
+        private const val PROFILES = "profiles"
 
         /** Every table, children before parents, cleared before a restore. */
         private val CLEAR_ORDER = listOf(
