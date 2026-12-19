@@ -40,6 +40,8 @@ class PlaylistSyncer(
     private val looseGuideMatch: suspend () -> Boolean = { false },
     private val guideIdOnly: suspend () -> Boolean = { false },
     private val stalker: app.tiviate.data.stalker.StalkerPortal = app.tiviate.data.stalker.StalkerPortal(http),
+    /** After the channels loaded: a restore's channel choices that waited for them ([app.tiviate.data.backup.ChannelChoices]). */
+    private val onLoaded: suspend (playlistId: Long) -> Unit = {},
 ) {
 
     suspend fun sync(playlistId: Long, onProgress: (Int) -> Unit = {}): PlaylistSyncResult = withContext(Dispatchers.IO) {
@@ -81,6 +83,8 @@ class PlaylistSyncer(
             db.playlists().markSynced(playlist.id, stamp, result.detectedEpgUrl)
             result.serverTimezone?.let { db.playlists().setServerTimezone(playlist.id, it) }
             EpgLinker(db, clock, looseGuideMatch(), guideIdOnly()).relink(playlist.id)
+            // The channels are loaded either way: a choice that can't be applied doesn't make the load fail.
+            try { onLoaded(playlist.id) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
             result
         } catch (e: CancellationException) {
             throw e

@@ -206,6 +206,9 @@ class PlaylistRepository(
     /** The playlist's channels only (a restore applies its channel choices to them; the guide can come later). */
     suspend fun syncChannels(playlistId: Long) = syncLock.withLock { playlistSyncer.sync(playlistId) {} }
 
+    /** Runs [block] while no playlist's channels are loading (a restore's channel choices, [app.tiviate.data.backup.ChannelChoices]). */
+    suspend fun whileNoLoad(block: suspend () -> Unit) = syncLock.withLock { block() }
+
     /** After a restore: each playlist's guide and Movies & Series, in the background. */
     fun loadGuidesAndLibraries() {
         scope?.launch { for (p in db.playlists().all()) { runCatching { refreshGuide(p.id) }; syncLibraryLater(p.id) } }
