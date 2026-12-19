@@ -179,7 +179,27 @@ class LibrarySyncerTest {
         h.routes[api + "get_vod_streams"] = { text("""[{"stream_id":1,"name":"Fast","category_id":"1"}]""") }
         h.routes[api + "get_series_categories"] = { text("[]") }
         h.routes[api + "get_series"] = { text("[]") }
-        assertEquals(1, LibrarySyncer(h.db, h.http, clock = { 100 }).sync(id))
+        val reports = ArrayList<String>()
+        app.tiviate.data.EventLog.onProblem = { reports += it }
+        try {
+            assertEquals(1, LibrarySyncer(h.db, h.http, clock = { 100 }).sync(id))
+            assertEquals(1, LibrarySyncer(h.db, h.http, clock = { 200 }).sync(id))
+        } finally {
+            app.tiviate.data.EventLog.onProblem = null
+        }
         assertEquals(null, h.db.vod().movie(id, 1)?.category)
+        assertEquals("nothing to report", emptyList<String>(), reports)
+    }
+
+    @Test
+    fun filmsWithoutAGroupStayAfterTheKeptGroups() = runBlocking {
+        val id = account()
+        serve("""[{"stream_id":1,"name":"Fast","category_id":"1"},{"stream_id":2,"name":"Sad","category_id":"2"},{"stream_id":3,"name":"Odd"}]""")
+        LibrarySyncer(h.db, h.http, clock = { 100 }).sync(id)
+        val before = h.db.vod().movieGroups(id).first().map { it.name }
+        h.routes[api + "get_vod_categories"] = { text("""{"error":"busy"}""") }
+        LibrarySyncer(h.db, h.http, clock = { 200 }).sync(id)
+        assertEquals(listOf("Drama", "Action", null), before)
+        assertEquals(before, h.db.vod().movieGroups(id).first().map { it.name })
     }
 }
