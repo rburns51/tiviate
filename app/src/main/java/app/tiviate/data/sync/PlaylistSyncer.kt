@@ -160,10 +160,10 @@ class PlaylistSyncer(
         if (categoryList.isEmpty() && db.channels().hasGroupsBlocking(p.id)) {
             throw SyncException("The provider didn't send its groups. Your channels were kept; try again later.")
         }
-        val categories = categoryList.associate { it.id to it.name }
+        val categories = categoryList.associate { categoryKey(it.id) to it.name }
         // Groups show in the provider's category order (not where their first channel happens to be):
         // each category gets a band of sort positions, and channels keep the provider's order inside it.
-        val rank = HashMap<String, Int>().apply { categoryList.forEach { putIfAbsent(it.id, size) } }
+        val rank = HashMap<String, Int>().apply { categoryList.forEach { putIfAbsent(categoryKey(it.id), size) } }
         val band = Int.MAX_VALUE.toLong() / (categoryList.size + 2)
 
         val keys = StableKeyAssigner()
@@ -202,7 +202,7 @@ class PlaylistSyncer(
                 // Newer panels put a stream in several groups (category_ids). Its first known group keeps the key it
                 // always had ("x:<id>"), so favourites and history stay attached; each other group gets a row of its own
                 // ("x:<id>@<category>", not a "#k" repeat, so "Play a channel's repeats as its sources" keeps it in that group).
-                val ids = listOfNotNull(s.categoryId) + s.otherCategoryIds
+                val ids = (listOfNotNull(s.categoryId) + s.otherCategoryIds).map(::categoryKey)
                 val primary = ids.firstOrNull { it in categories } ?: s.categoryId
                 val group = primary?.let(categories::get)
                 // Some panels also list the stream once per group as separate items: a group category_ids already
@@ -223,6 +223,12 @@ class PlaylistSyncer(
             }
         }
         return PlaylistSyncResult(count, 0, XtreamUrls.xmltv(creds), account.timezone)
+    }
+
+    /** Panels write one category id as 7, "7", 7.0, "07" or " 7 " in their two lists: one spelling so they match. */
+    private fun categoryKey(id: String): String {
+        val t = id.trim()
+        return t.toLongOrNull()?.toString() ?: t.toDoubleOrNull()?.takeIf { it % 1.0 == 0.0 && kotlin.math.abs(it) < 1e15 }?.toLong()?.toString() ?: t
     }
 
     /** A Stalker portal's channels, in its genres; each link is made when played (portal links expire). */
