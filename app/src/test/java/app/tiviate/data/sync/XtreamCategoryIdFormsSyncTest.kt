@@ -71,4 +71,21 @@ class XtreamCategoryIdFormsSyncTest {
         assertEquals(listOf("Two"), repo.list(id, Category.Group("Seven")).map { it.name })
         assertEquals(listOf("Four"), repo.list(id, Category.Group("Spaced")).map { it.name })
     }
+
+    /** category_ids written another way than the categories list ("07", 7.0) still finds each group, with one key per group. */
+    @Test
+    fun categoryIdsWrittenAnotherWayFindTheirGroups() = runBlocking {
+        serve(
+            """[{"category_id":"1","category_name":"News"},{"category_id":"7","category_name":"Extra"}]""",
+            """[{"stream_id":1,"name":"One","category_ids":["01",7.0]},{"stream_id":2,"name":"Two","category_id":" 7 ","category_ids":["07"]}]""",
+        )
+        val id = h.db.playlists().insert(
+            PlaylistEntity(name = "X", type = PlaylistType.XTREAM, xtreamServer = h.url("/").trimEnd('/'), xtreamUser = "u", xtreamPass = "p"),
+        )
+        h.playlistSyncer().sync(id)
+        val repo = ChannelRepository(h.db, clock = { h.now })
+        assertEquals(listOf("One"), repo.list(id, Category.Group("News")).map { it.name })
+        assertEquals(listOf("One", "Two"), repo.list(id, Category.Group("Extra")).map { it.name })
+        assertEquals(listOf("x:1", "x:1@7", "x:2"), h.db.channels().allInPlaylist(id).map { it.stableKey }.sorted())
+    }
 }

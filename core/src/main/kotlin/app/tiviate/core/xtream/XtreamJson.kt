@@ -106,7 +106,7 @@ object XtreamJson {
                     "name" -> name = scalar(r)?.trim()
                     "stream_icon" -> icon = scalar(r)?.trim()?.ifEmpty { null }
                     "epg_channel_id" -> epg = scalar(r)?.trim()?.ifEmpty { null }
-                    "category_id" -> cat = scalar(r)?.trim()?.ifEmpty { null }
+                    "category_id" -> cat = scalar(r)?.ifEmpty { null }
                     "category_ids" -> cats = idList(r)
                     "tv_archive" -> archive = scalar(r).let { it == "1" || it.equals("true", ignoreCase = true) }
                     "tv_archive_duration" -> archiveDays = scalar(r)?.toLongValue()?.toInt()
