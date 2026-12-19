@@ -76,6 +76,42 @@ class LiveBufferTest {
         assertTrue("about 4 s kept: $kept", kept in 2..3)
     }
 
+    /** At 20 Mbps two hours are about 18 GB: the buffer keeps no more than its byte cap, dropping the oldest first. */
+    @Test
+    fun noMoreThanTheByteCapIsKeptOnTheDevice() = runBlocking {
+        val stream = video.reduce(ByteArray::plus)
+        routes["/live/cap.ts"] = { MockResponse().setBody(Buffer().write(stream)).setHeader("Content-Type", "video/mp2t") }
+        val cap = stream.size / 2L // about three of the six 2-second segments
+        val buffer = LiveBuffer(dir, OkHttpClient(), windowMs = 60_000, maxBytes = cap)
+        buffer.start(server.url("/live/cap.ts").toString(), "Tiviate-test", emptyMap())
+        waitFor("the fifth segment") { "seg_4.ts" in playlist() }
+        buffer.stop()
+        val kept = dir.listFiles()!!.filter { it.name.endsWith(".ts") }
+        val listed = Regex("""seg_\d+\.ts""").findAll(playlist()).map { it.value }.toList()
+        assertEquals("what is listed is what is kept", listed.sorted(), kept.map { it.name }.sorted())
+        assertTrue("kept ${kept.sumOf { it.length() }} bytes, cap $cap", kept.sumOf { it.length() } <= cap)
+        assertTrue("the newest stays", "seg_4.ts" in listed)
+    }
+
+    /** A run the system killed left its segments behind: the next start removes them, and nothing outside its folder. */
+    @Test
+    fun aStartRemovesAKilledRunsLeftoversAndNothingOutsideItsFolder() = runBlocking {
+        val root = Files.createTempDirectory("cache").toFile()
+        try {
+            val own = File(root, "live").apply { mkdirs() }
+            val leftover = File(own, "seg_812.ts").apply { writeBytes(video[0]) }
+            val outside = File(root, "seg_1.ts").apply { writeText("someone else's") }
+            routes["/live/left.ts"] = { MockResponse().setBody(Buffer().write(video.reduce(ByteArray::plus))).setHeader("Content-Type", "video/mp2t") }
+            val buffer = LiveBuffer(own, OkHttpClient(), windowMs = 60_000)
+            assertTrue(buffer.start(server.url("/live/left.ts").toString(), "Tiviate-test", emptyMap()) != null)
+            buffer.stop()
+            assertTrue("the leftover is gone", !leftover.exists())
+            assertEquals("someone else's", outside.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test
     fun anHlsStreamHasItsSegmentsCopiedWithTheirLengths() = runBlocking {
         routes["/hls/index.m3u8"] = {
