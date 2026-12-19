@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sedate TV's night-blue background, the same as in its logo and banner. -->
+    <color name="sedate_launcher_background">#10131F</color>
+</resources>

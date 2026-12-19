@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sedate TV's mark (sedate-tv-icon.svg): an amber crescent moon around a play triangle. The 512-unit logo sits in
+     the middle 72 dp of the 108 dp adaptive-icon canvas, so launchers can cut any shape without touching it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="768"
+    android:viewportHeight="768">
+    <group
+        android:translateX="154"
+        android:translateY="128">
+        <!-- The full moon (r 150) less its shadow (r 117, 54 to the right). -->
+        <path
+            android:fillColor="#F5B841"
+            android:pathData="M354.583,152.513 A150,150 0 1,0 354.583,359.487 A117,117 0 1,1 354.583,152.513 Z" />
+        <path
+            android:fillColor="#F5B841"
+            android:strokeColor="#F5B841"
+            android:strokeWidth="17.85"
+            android:strokeLineJoin="round"
+            android:pathData="M351,256 L274.5,211.83 L274.5,300.17 Z" />
+    </group>
+</vector>
