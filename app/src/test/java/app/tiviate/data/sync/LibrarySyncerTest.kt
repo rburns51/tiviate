@@ -131,4 +131,60 @@ class LibrarySyncerTest {
         assertEquals(emptyList<String>(), h.db.vod().movieCategories(id).first().map { it.name })
         assertEquals("Dark", h.db.vod().seriesItem(id, 9)?.name)
     }
+
+    /**
+     * A panel under maintenance answers a web page, or an empty film list while it still lists its film groups: the
+     * stored titles stay (as the live channels do), and the reason is kept.
+     */
+    @Test
+    fun anEmptyAnswerKeepsTheTitlesAndSaysWhy() = runBlocking {
+        val id = account()
+        serve("""[{"stream_id":1,"name":"Fast","category_id":"1"}]""")
+        LibrarySyncer(h.db, h.http, clock = { 100 }).sync(id)
+        h.routes[api + "get_vod_streams"] = { text("[]") }
+        h.routes[api + "get_series"] = { text("<html><body>Down for maintenance</body></html>") }
+        val again = LibrarySyncer(h.db, h.http, clock = { 200 })
+        assertTrue(runCatching { again.sync(id) }.isFailure)
+        assertEquals("Fast", h.db.vod().movie(id, 1)?.name)
+        assertEquals("Dark", h.db.vod().seriesItem(id, 9)?.name)
+        assertTrue("the reason is kept", again.problems.value[id].orEmpty().contains("were kept"))
+    }
+
+    /** A provider that really removed all its films answers a real empty list for both the films and their groups: they go. */
+    @Test
+    fun aRealEmptyListWithNoGroupsRemovesTheTitles() = runBlocking {
+        val id = account()
+        serve("""[{"stream_id":1,"name":"Fast","category_id":"1"}]""")
+        LibrarySyncer(h.db, h.http, clock = { 100 }).sync(id)
+        h.routes[api + "get_vod_categories"] = { text("[]") }
+        h.routes[api + "get_vod_streams"] = { text(" [ ]\n") }
+        val again = LibrarySyncer(h.db, h.http, clock = { 200 })
+        assertEquals(1, again.sync(id))
+        assertEquals(null, h.db.vod().movie(id, 1))
+        assertEquals("Dark", h.db.vod().seriesItem(id, 9)?.name)
+        assertEquals(null, again.problems.value[id])
+    }
+
+    /** A web page for the groups too is not a real empty list: the films stay. */
+    @Test
+    fun anEmptyListWithUnreadableGroupsKeepsTheTitles() = runBlocking {
+        val id = account()
+        serve("""[{"stream_id":1,"name":"Fast","category_id":"1"}]""")
+        LibrarySyncer(h.db, h.http, clock = { 100 }).sync(id)
+        h.routes[api + "get_vod_categories"] = { text("<html><body>Down for maintenance</body></html>") }
+        h.routes[api + "get_vod_streams"] = { text("[]") }
+        assertTrue(runCatching { LibrarySyncer(h.db, h.http, clock = { 200 }).sync(id) }.isFailure)
+        assertEquals("Fast", h.db.vod().movie(id, 1)?.name)
+    }
+
+    /** A provider with no films at all (nothing stored yet) still loads: its series come, and nothing is reported. */
+    @Test
+    fun aProviderWithNoFilmsStillLoads() = runBlocking {
+        val id = account()
+        serve("[]")
+        val syncer = LibrarySyncer(h.db, h.http, clock = { 100 })
+        assertEquals(1, syncer.sync(id))
+        assertEquals("Dark", h.db.vod().seriesItem(id, 9)?.name)
+        assertEquals(null, syncer.problems.value[id])
+    }
 }

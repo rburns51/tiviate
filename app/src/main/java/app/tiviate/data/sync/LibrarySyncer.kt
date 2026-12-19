@@ -68,10 +68,13 @@ class LibrarySyncer(
 
     private fun syncMovies(p: PlaylistEntity, creds: XtreamCredentials, stamp: Long): Int {
         val http = slow
-        val movieCats = rank(http.getOrThrow(XtreamUrls.api(creds, "get_vod_categories"), p.userAgent, "Movie groups").use { XtreamJson.categories(it.body.source()) })
+        var noGroups = false
+        val movieCats = rank(http.getOrThrow(XtreamUrls.api(creds, "get_vod_categories"), p.userAgent, "Movie groups").use { noGroups = XtreamJson.isEmptyList(it.body.source()); XtreamJson.categories(it.body.source()) })
         val movies = ArrayList<MovieEntity>(BATCH)
         var position = 0
+        var noTitles = false
         val movieCount = http.getOrThrow(XtreamUrls.api(creds, "get_vod_streams"), p.userAgent, "Movies").use { response ->
+            noTitles = XtreamJson.isEmptyList(response.body.source())
             XtreamVodJson.movies(response.body.source()) { m ->
                 val (category, rank) = movieCats[m.categoryId] ?: (null to movieCats.size)
                 movies += MovieEntity(p.id, m.streamId, m.name, category, m.poster, m.rating, m.extension, m.addedAt, sortIndex(rank, ++position), stamp)
@@ -79,6 +82,9 @@ class LibrarySyncer(
             }
         }
         if (movies.isNotEmpty()) db.vod().upsertMoviesBlocking(movies)
+        // No films read (panel maintenance, an error page, an empty list while it still lists film groups) must not wipe the
+        // stored films: keep them and fail. Only a real empty list with no groups either means the provider has none left.
+        if (movieCount == 0 && !(noTitles && noGroups) && db.vod().movieCountBlocking(p.id) > 0) throw SyncException("The provider sent no films. Your films were kept; try again later.")
         // Only after the list arrived in full: what the provider dropped goes.
         db.vod().deleteStaleMoviesBlocking(p.id, stamp)
         return movieCount
@@ -86,10 +92,13 @@ class LibrarySyncer(
 
     private fun syncSeries(p: PlaylistEntity, creds: XtreamCredentials, stamp: Long): Int {
         val http = slow
-        val seriesCats = rank(http.getOrThrow(XtreamUrls.api(creds, "get_series_categories"), p.userAgent, "Series groups").use { XtreamJson.categories(it.body.source()) })
+        var noGroups = false
+        val seriesCats = rank(http.getOrThrow(XtreamUrls.api(creds, "get_series_categories"), p.userAgent, "Series groups").use { noGroups = XtreamJson.isEmptyList(it.body.source()); XtreamJson.categories(it.body.source()) })
         val series = ArrayList<SeriesEntity>(BATCH)
         var position = 0
+        var noTitles = false
         val seriesCount = http.getOrThrow(XtreamUrls.api(creds, "get_series"), p.userAgent, "Series").use { response ->
+            noTitles = XtreamJson.isEmptyList(response.body.source())
             XtreamVodJson.series(response.body.source()) { s ->
                 val (category, rank) = seriesCats[s.categoryId] ?: (null to seriesCats.size)
                 series += SeriesEntity(
@@ -100,6 +109,8 @@ class LibrarySyncer(
             }
         }
         if (series.isNotEmpty()) db.vod().upsertSeriesBlocking(series)
+        // As for the films: no series read keeps the stored series, unless both lists are really empty.
+        if (seriesCount == 0 && !(noTitles && noGroups) && db.vod().seriesCountBlocking(p.id) > 0) throw SyncException("The provider sent no series. Your series were kept; try again later.")
         db.vod().deleteStaleSeriesBlocking(p.id, stamp)
         return seriesCount
     }

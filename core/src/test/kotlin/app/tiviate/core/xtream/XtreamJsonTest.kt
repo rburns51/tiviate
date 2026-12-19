@@ -75,4 +75,17 @@ class XtreamJsonTest {
         assertEquals(1, n)
         assertEquals("Ok", out.single().name)
     }
+
+    @Test
+    fun onlyARealEmptyArrayIsAnEmptyList() {
+        assertTrue(XtreamJson.isEmptyList(src("[]")))
+        assertTrue(XtreamJson.isEmptyList(src("\uFEFF [ ]\n")))
+        assertFalse(XtreamJson.isEmptyList(src("")))
+        assertFalse(XtreamJson.isEmptyList(src("<html><body>Down for maintenance</body></html>")))
+        assertFalse(XtreamJson.isEmptyList(src("""{"user_info":{"auth":0}}""")))
+        assertFalse(XtreamJson.isEmptyList(src("""[{"category_id":"3","category_name":"Drama"}]""")))
+        val body = src("[]")
+        XtreamJson.isEmptyList(body)
+        assertEquals("nothing used up", "[]", body.readUtf8())
+    }
 }

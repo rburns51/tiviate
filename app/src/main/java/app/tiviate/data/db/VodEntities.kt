@@ -122,6 +122,8 @@ interface VodDao {
 
     @Query("DELETE FROM movie WHERE playlistId = :playlistId AND syncStamp != :keep") fun deleteStaleMoviesBlocking(playlistId: Long, keep: Long): Int
     @Query("DELETE FROM series WHERE playlistId = :playlistId AND syncStamp != :keep") fun deleteStaleSeriesBlocking(playlistId: Long, keep: Long): Int
+    @Query("SELECT COUNT(*) FROM movie WHERE playlistId = :playlistId") fun movieCountBlocking(playlistId: Long): Int
+    @Query("SELECT COUNT(*) FROM series WHERE playlistId = :playlistId") fun seriesCountBlocking(playlistId: Long): Int
     @Query("DELETE FROM movie WHERE playlistId = :playlistId") suspend fun deleteMovies(playlistId: Long)
     @Query("DELETE FROM series WHERE playlistId = :playlistId") suspend fun deleteSeries(playlistId: Long)
 
