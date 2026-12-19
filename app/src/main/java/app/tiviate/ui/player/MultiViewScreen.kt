@@ -53,23 +53,20 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import app.tiviate.AppGraph
+import app.tiviate.data.AppSettings
 import app.tiviate.data.Parental
 import app.tiviate.data.PlaylistChannel
 import app.tiviate.data.db.ChannelEntity
 import app.tiviate.data.db.PlaylistEntity
 import app.tiviate.data.db.RecordingStatus
 import app.tiviate.data.db.accountKey
-import app.tiviate.data.sync.HttpClients
 import app.tiviate.player.StreamType
 import app.tiviate.ui.FormFactor
 import app.tiviate.ui.LocalFormFactor
@@ -146,6 +143,8 @@ fun MultiViewScreen() {
     val playlistUa by produceState<String?>(null) {
         value = graph.settings.settings.first().activePlaylistId?.let { graph.playlists.get(it)?.userAgent }
     }
+    // The default User-Agent and the UDP proxy from Settings, for the tiles' links.
+    val prefs by produceState(graph.settings.latest) { graph.settings.screenSettings.collect { value = it } }
 
     // The channel on screen starts in the first tile (from the playlist it was playing from); the main player rests meanwhile.
     LaunchedEffect(Unit) {
@@ -218,7 +217,7 @@ fun MultiViewScreen() {
     ) {
         @Composable
         fun tile(i: Int, modifier: Modifier) = Tile(
-            choice = tiles[i], index = i, selected = i == selected, http = graph.http,
+            choice = tiles[i], index = i, selected = i == selected, http = graph.http, settings = prefs,
             modifier = modifier.pointerInput(i) {
                 detectTapGestures(onDoubleTap = { makeMain(i) }, onLongPress = { makeMain(i) }) { if (selected == i) picking = true else selected = i }
             },
@@ -369,7 +368,7 @@ private suspend fun withinLimit(graph: AppGraph, c: ChannelEntity, others: List<
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHttpClient, modifier: Modifier) {
+private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHttpClient, settings: AppSettings, modifier: Modifier) {
     val context = LocalContext.current
     val stream = choice?.playing
     var playing by remember { mutableStateOf(false) }
@@ -378,7 +377,7 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
     // The device ran out of video decoders (a TV box often has one or two): no use blaming the provider (Reddit, JoaoMelo71).
     var noDecoder by remember(stream?.channel?.id) { mutableStateOf(false) }
     val player = remember(stream?.channel?.id) {
-        stream?.let { tilePlayer(context, http, it.channel.userAgent ?: it.playlist.userAgent ?: app.tiviate.data.stalker.StalkerLinks.userAgent(it.channel.streamUrl) ?: HttpClients.defaultUserAgent, it.channel) }
+        stream?.let { tilePlayer(context, http, TileSource.userAgent(it.channel, it.playlist, settings), it.channel, settings.udpProxy) }
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -431,12 +430,9 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
 
 /** A light player for one tile: at most 720p, FFmpeg sound for AC3/DTS, starts at once. */
 @OptIn(UnstableApi::class)
-private fun tilePlayer(context: Context, http: OkHttpClient, userAgent: String, channel: ChannelEntity): ExoPlayer {
-    val network = OkHttpDataSource.Factory(http).setUserAgent(userAgent)
-        .setDefaultRequestProperties(channel.requestHeaders())
+private fun tilePlayer(context: Context, http: OkHttpClient, userAgent: String, channel: ChannelEntity, udpProxy: String?): ExoPlayer {
     val selector = DefaultTrackSelector(context).apply { setParameters(buildUponParameters().setMaxVideoSize(1280, 720)) }
-    val sources = DefaultMediaSourceFactory(DefaultDataSource.Factory(context, network))
-    app.tiviate.player.DrmSupport.of(channel)?.let { spec -> val manager = app.tiviate.player.DrmSupport.sessionManager(spec, network); sources.setDrmSessionManagerProvider { manager } }
+    val sources = TileSource.mediaSources(context, http, userAgent, channel, udpProxy)
     return ExoPlayer.Builder(context, DefaultRenderersFactory(context).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true))
         .setMediaSourceFactory(sources)
         .setTrackSelector(selector)
