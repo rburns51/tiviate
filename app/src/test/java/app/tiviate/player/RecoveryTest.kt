@@ -278,3 +278,33 @@ class FormatFallbackTest {
         assertFalse("a busy account stays busy", StreamFallback.nextFormWorthTrying(PlaybackIssue.ACCOUNT_BUSY))
     }
 }
+
+class KeepTryingTest {
+
+    @Test
+    fun pausesGrowThenSettleAtFiveMinutes() {
+        val k = KeepTrying()
+        val pauses = (1..7).map { k.pauseMs("1:a").also { _ -> k.tried("1:a") } }
+        assertEquals(listOf(15_000L, 30_000L, 60_000L, 120_000L, 300_000L, 300_000L, 300_000L), pauses)
+    }
+
+    @Test
+    fun theCardComingBackForTheSameChannelKeepsTheStep() {
+        val k = KeepTrying()
+        assertEquals(15_000L, k.pauseMs("1:a"))
+        assertEquals("asking again (the card shown again, the app back on screen) doesn't move on", 15_000L, k.pauseMs("1:a"))
+        k.tried("1:a")
+        assertEquals(30_000L, k.pauseMs("1:a"))
+        assertEquals("another channel starts over", 15_000L, k.pauseMs("1:b"))
+        k.tried("1:b")
+        k.tried("1:b")
+        assertEquals(60_000L, k.pauseMs("1:b"))
+        k.reset()
+        assertEquals("the channel played: starts over", 15_000L, k.pauseMs("1:b"))
+    }
+
+    @Test
+    fun onlyTheCardThatPromisesItRetriesByItself() {
+        assertEquals(listOf(PlaybackIssue.NO_CONNECTION), PlaybackIssue.entries.filter { KeepTrying.applies(it) })
+    }
+}

@@ -235,6 +235,68 @@ class PlayerControllerTest {
         assertFalse("films don't fail over", controller.engine.onGiveUp!!(PlaybackIssue.CHANNEL_UNAVAILABLE, null))
     }
 
+    /**
+     * "Can't reach the stream" says Tiviate keeps trying automatically. The engine's own schedule ends at the card (it
+     * stops the player, freeing the provider's connection): ten minutes later nothing has been tried again by itself.
+     */
+    @Test
+    fun afterTheNoConnectionCardTheEngineNeverReconnectsByItself() {
+        change { it.copy(failoverToOtherPlaylists = false) }
+        val own = row(playlist("Mine"), "k", "News One", "news.uk", "/own")
+        controller.tune(own, null)
+        controller.engine.gaveUp(PlaybackIssue.NO_CONNECTION, null)
+        assertEquals(PlaybackIssue.NO_CONNECTION, controller.engine.state.value.issue)
+        val starts = controller.engine.startCount
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(10))
+        assertEquals("the card stays", PlaybackIssue.NO_CONNECTION, controller.engine.state.value.issue)
+        assertEquals("only the card's Try again starts a connection", starts, controller.engine.startCount)
+    }
+
+    /** The card's automatic Try again: the same path as the button, one connection at a time, slower each time. */
+    @Test
+    fun theNoConnectionCardTriesAgainByItselfSlowerEachTime() {
+        change { it.copy(failoverToOtherPlaylists = false) }
+        val mine = playlist("Mine")
+        val own = row(mine, "k", "News One", "news.uk", "/own")
+        val other = row(mine, "k2", "Other", null, "/other")
+        controller.tune(own, null)
+        assertNull("nothing to wait for while it plays or loads", controller.keepTryingPauseMs())
+        assertFalse(controller.retryAutomatically())
+
+        controller.engine.gaveUp(PlaybackIssue.NO_CONNECTION, null)
+        assertEquals(15_000L, controller.keepTryingPauseMs())
+        val starts = controller.engine.startCount
+        assertTrue(controller.retryAutomatically())
+        assertEquals("one new connection, as from Try again", starts + 1, controller.engine.startCount)
+        assertNull("the card goes while it connects", controller.engine.state.value.issue)
+        assertFalse("never a second connection while one is being tried", controller.retryAutomatically())
+        assertEquals(starts + 1, controller.engine.startCount)
+
+        controller.engine.gaveUp(PlaybackIssue.NO_CONNECTION, null)
+        assertEquals("the card came back: the next pause is longer, not 15 s again", 30_000L, controller.keepTryingPauseMs())
+        controller.retry() // the viewer's own Try again doesn't count as a step
+        controller.engine.gaveUp(PlaybackIssue.NO_CONNECTION, null)
+        assertEquals(30_000L, controller.keepTryingPauseMs())
+
+        controller.engine.onPlaying?.invoke()
+        assertEquals("it played: starts over", 15_000L, controller.keepTryingPauseMs())
+        controller.retryAutomatically()
+        controller.engine.gaveUp(PlaybackIssue.NO_CONNECTION, null)
+        controller.tune(other, null)
+        controller.engine.gaveUp(PlaybackIssue.NO_CONNECTION, null)
+        assertEquals("another channel starts over", 15_000L, controller.keepTryingPauseMs())
+
+        // Only "Can't reach the stream" promises it; and never behind the TV's home screen.
+        controller.engine.showIssue(PlaybackIssue.ACCOUNT_BUSY, null)
+        assertNull(controller.keepTryingPauseMs())
+        assertFalse(controller.retryAutomatically())
+        controller.engine.showIssue(PlaybackIssue.NO_CONNECTION, null)
+        controller.foreground = false
+        val before = controller.engine.startCount
+        assertFalse(controller.retryAutomatically())
+        assertEquals(before, controller.engine.startCount)
+    }
+
     @Test
     fun aTimedUnlockOutlivesLeavingTheScreen() {
         controller.unlock()
