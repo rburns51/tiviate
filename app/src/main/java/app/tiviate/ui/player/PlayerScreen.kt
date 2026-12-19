@@ -160,6 +160,8 @@ fun PlayerScreen() {
         vm.ensurePlaying()
         onStopOrDispose { }
     }
+    // Leaving the player (Settings, the guide…): a number being typed or a zap on its way doesn't tune behind it.
+    DisposableEffect(Unit) { onDispose { vm.cancelPending() } }
 
     val inFullscreen = overlay == Overlay.None || overlay == Overlay.Banner
     var videoRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
@@ -388,7 +390,7 @@ fun PlayerScreen() {
                 return true
             }
             AndroidKeyEvent.KEYCODE_LAST_CHANNEL -> { if (down) vm.previousChannel(); return true }
-            AndroidKeyEvent.KEYCODE_MEDIA_STOP -> { if (down) { graph.player.stop(); if (settings.guideScreen) nav.push(Screen.Guide) }; return true }
+            AndroidKeyEvent.KEYCODE_MEDIA_STOP -> { if (down) { vm.cancelPending(); graph.player.stop(); if (settings.guideScreen) nav.push(Screen.Guide) }; return true }
             AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_GUIDE, AndroidKeyEvent.KEYCODE_TV_INPUT -> {
                 val right = native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
                 when {
