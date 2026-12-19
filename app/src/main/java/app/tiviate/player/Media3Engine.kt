@@ -522,7 +522,11 @@ class Media3Engine(
         reconnector.onStarted()
         frozenPicture.reset()
         // A player-side client: same pool as the app's, plus the catch-up end tag (see SealCatchupInterceptor).
-        val network = OkHttpDataSource.Factory(http.newBuilder().addInterceptor(SealCatchupInterceptor()).addInterceptor(ManifestTokenInterceptor()).build())
+        val network = OkHttpDataSource.Factory(
+            http.newBuilder().addInterceptor(SealCatchupInterceptor()).addInterceptor(ManifestTokenInterceptor())
+                // Sedate TV: a recording in the viewer's Google Drive gets a fresh token per request (nothing for any other address).
+                .addInterceptor(app.tiviate.data.record.DriveRecordings.playbackAuth(context)).build(),
+        )
             .setUserAgent(r.userAgent)
             .setDefaultRequestProperties(r.headers)
         // Links go over the network; recordings (file://) and picked files (content://) are read locally.

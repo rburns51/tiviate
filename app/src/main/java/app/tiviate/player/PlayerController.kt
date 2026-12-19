@@ -98,7 +98,9 @@ class PlayerController(
         vodActive = true
         vodEnded.value = false
         rewindFrom(null) // Sedate rewind-channels
-        engine.play(url, emptyMap(), userAgent ?: settings.defaultUserAgent ?: HttpClients.defaultUserAgent, "$VOD_KEY$key", startAtMs, subtitle = subtitle)
+        // Sedate TV: a recording in the viewer's Google Drive is marked for the token (DriveRecordings.playbackAuth); nothing else is.
+        val headers = app.tiviate.data.record.DriveRecordings.headersFor(http, settings, url)
+        engine.play(url, headers, userAgent ?: settings.defaultUserAgent ?: HttpClients.defaultUserAgent, "$VOD_KEY$key", startAtMs, subtitle = subtitle)
     }
 
     /** Leaves a film or episode: the player stops, so the live screens start the channel again. */

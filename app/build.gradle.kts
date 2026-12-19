@@ -33,6 +33,10 @@ android {
         buildConfigField("boolean", "SELF_UPDATE", (!project.hasProperty("fdroid") && !play).toString())
         buildConfigField("boolean", "PLAY", play.toString())
         buildConfigField("boolean", "SEDATE", sedate.toString())
+        // Recordings in Google Drive: the build's own Google OAuth client ("TVs and Limited Input devices"), so viewers
+        // only scan a QR code. Empty in plain builds and in the repository; Sedate TV reads it from outside it (below).
+        buildConfigField("String", "GOOGLE_TV_CLIENT_ID", "\"\"")
+        buildConfigField("String", "GOOGLE_TV_CLIENT_SECRET", "\"\"")
     }
     if (project.hasProperty("fdroid")) sourceSets["release"].manifest.srcFile("src/fdroid/AndroidManifest.xml")
     if (play) {
@@ -94,6 +98,15 @@ android {
             val path = findProperty("sedateKeystore") as String? ?: "${System.getProperty("user.home")}/Developer/sedate-tv-keys/sedate.properties"
             val f = file(path)
             if (f.exists()) f.inputStream().use { load(it) }
+        }
+        // Google Drive recordings: Robert's own Google client, from -PsedateGoogleClientId / -PsedateGoogleClientSecret
+        // or googleClientId / googleClientSecret in the same properties file as the key. Never in the repository.
+        val googleId = findProperty("sedateGoogleClientId") as String? ?: sedateProps.getProperty("googleClientId").orEmpty()
+        val googleSecret = findProperty("sedateGoogleClientSecret") as String? ?: sedateProps.getProperty("googleClientSecret").orEmpty()
+        require(googleId.all { it.isLetterOrDigit() || it in "-._" } && googleSecret.all { it.isLetterOrDigit() || it in "-_" }) { "The Google client ID or secret has unexpected characters" }
+        defaultConfig {
+            buildConfigField("String", "GOOGLE_TV_CLIENT_ID", "\"$googleId\"")
+            buildConfigField("String", "GOOGLE_TV_CLIENT_SECRET", "\"$googleSecret\"")
         }
         if (sedateProps.getProperty("storeFile") != null) {
             val key = signingConfigs.create("sedate") {

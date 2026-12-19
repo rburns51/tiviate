@@ -178,7 +178,9 @@ object Recordings {
         val r = graph.db.recordings().get(id) ?: return
         stopping += id
         WorkManager.getInstance(context).cancelUniqueWork(workName(id))
-        r.path?.let { runCatching { File(it).delete() } }
+        // Sedate TV: its upload to Google Drive stops; a file already in Drive stays (DriveRecordings.deleteRecording removes it).
+        DriveRecordings.forget(context, id)
+        r.path?.takeUnless { DriveRecordings.remote(it) }?.let { runCatching { File(it).delete() } }
         graph.db.recordings().delete(id)
     }
 
@@ -229,6 +231,8 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
             return record(id)
         } finally {
             Recordings.running -= id
+            // Sedate TV: a finished recording goes to Google Drive when uploads are on.
+            withContext(NonCancellable) { runCatching { DriveRecordings.onFinished(applicationContext, id) } }
         }
     }
 
@@ -274,17 +278,23 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
         var file: File? = earlier
         var bytes = before
         var lastSaved = 0L
+        // Sedate TV: what earlier passes saved (RecordingResume: the stream went away and came back), and whether the row says it waits.
+        var base = before
+        var waiting = false
         try {
             val open = { ext: String ->
-                if (earlier != null) {
+                // A file to go on in: the one a run cut short saved to, or this run's own before the stream went away.
+                val going = earlier ?: file?.takeIf { it.isFile && it.length() > 0 }
+                if (going != null) {
                     if (ext != "ts") throw java.io.IOException(t("Recording failed")) // the channel changed format: what was saved stays
-                    java.io.FileOutputStream(earlier, true).buffered(256 * 1024)
+                    java.io.FileOutputStream(going, true).buffered(256 * 1024)
                 } else {
                     File(dir, "${Recordings.fileName(r)}.$ext").also { file = it }.outputStream().buffered(256 * 1024)
                 }
             }
             val onProgress = { total: Long ->
-                bytes = before + total // first: what was just written counts when the viewer stops it
+                bytes = base + total // first: what was just written counts when the viewer stops it
+                if (waiting) { waiting = false; kotlinx.coroutines.runBlocking { dao.setStatus(id, RecordingStatus.RECORDING) } }
                 if (id in Recordings.stopping) throw StoppedByViewer()
                 val now = System.currentTimeMillis()
                 if (now - lastSaved > 5_000) { lastSaved = now; kotlinx.coroutines.runBlocking { dao.setFile(id, file?.path, bytes) } }
@@ -292,14 +302,26 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
             bytes = before + if (download != null) {
                 StreamRecorder(graph.http).download(download, playlist?.userAgent ?: settings.defaultUserAgent ?: HttpClients.defaultUserAgent, emptyMap(), open, onProgress)
             } else {
-                StreamRecorder(graph.http).record(
-                    url = channel!!.streamUrl,
-                    userAgent = channel.userAgent ?: playlist?.userAgent ?: app.tiviate.data.stalker.StalkerLinks.userAgent(channel.streamUrl) ?: settings.defaultUserAgent ?: HttpClients.defaultUserAgent,
-                    headers = channel.requestHeaders(),
-                    untilMs = r.stopMs,
-                    open = open,
-                    onProgress = onProgress,
-                )
+                // Sedate TV: the stream lost for longer than the recorder's own retries is waited for until the end (RecordingResume).
+                RecordingResume.untilTheEnd(
+                    r.stopMs, online = { RecordingResume.online(applicationContext) }, pause = { kotlinx.coroutines.delay(it) },
+                    onDrop = {
+                        base = file?.takeIf { f -> f.isFile && f.extension == "ts" }?.let { f -> runCatching { Recordings.trimToPackets(f) }.getOrNull() } ?: bytes
+                        bytes = base
+                        waiting = true
+                        dao.setFile(id, file?.path, bytes)
+                        dao.setStatus(id, RecordingStatus.RECORDING, t("Waiting for the stream to come back"))
+                    },
+                ) {
+                    StreamRecorder(graph.http).record(
+                        url = channel!!.streamUrl,
+                        userAgent = channel.userAgent ?: playlist?.userAgent ?: app.tiviate.data.stalker.StalkerLinks.userAgent(channel.streamUrl) ?: settings.defaultUserAgent ?: HttpClients.defaultUserAgent,
+                        headers = channel.requestHeaders(),
+                        untilMs = r.stopMs,
+                        open = open,
+                        onProgress = onProgress,
+                    ) + base - before
+                }
             }
             dao.setFile(id, file?.path, bytes)
             dao.setStatus(id, if (bytes > 0) RecordingStatus.DONE else RecordingStatus.FAILED, if (bytes > 0) null else t("Nothing was received from the channel"))

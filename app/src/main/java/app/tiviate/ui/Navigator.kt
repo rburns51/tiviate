@@ -37,6 +37,8 @@ sealed interface Screen {
     data class SeriesDetails(val playlistId: Long, val seriesId: Long) : Screen
     data class VodPlayer(val item: app.tiviate.data.VodPlay) : Screen
     data object Recordings : Screen
+    /** Sedate TV: the recordings in the viewer's Google Drive, from every box signed in to it. */
+    data object DriveRecordings : Screen
     /** Up to four channels at once. */
     data object MultiView : Screen
 }

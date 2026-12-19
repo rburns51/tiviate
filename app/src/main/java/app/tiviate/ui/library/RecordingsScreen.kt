@@ -102,8 +102,10 @@ fun RecordingsScreen() {
 
     fun play(r: RecordingEntity) {
         val path = r.path ?: return
-        nav.push(Screen.VodPlayer(VodPlay(r.playlistId, "recording:${r.id}", "${r.title} · ${r.channelName}", null, File(path).toURI().toString())))
+        nav.push(Screen.VodPlayer(VodPlay(r.playlistId, "recording:${r.id}", "${r.title} · ${r.channelName}", null, recordingUrl(path))))
     }
+    // Sedate TV: why a Delete of a recording in Google Drive could not go ahead.
+    var driveNote by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().padding(Tokens.SafeMargin).testTag("recordings_screen"), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap * 1.5f else 14.dp)) {
         // The order and Select sit beside the title; on an upright phone they wrap under it.
@@ -126,6 +128,8 @@ fun RecordingsScreen() {
                 deleteFocus = deleteFocus, selectFocus = selectFocus,
             )
         }
+        if (recordings.isNotEmpty()) DriveRecordingsButton()
+        driveNote?.let { Text(it, Modifier.testTag("recordings_drive_note"), style = TextStyle(color = Tokens.Danger, fontSize = Tokens.CaptionSize)) }
         AutoDeletedLines(notices, System.currentTimeMillis(), context)
         if (confirming) {
             BulkDeleteConfirm(
@@ -138,7 +142,7 @@ fun RecordingsScreen() {
                     focusedId = null
                     // On the app's scope: leaving the screen must not stop the deletes halfway.
                     graph.appScope.launch {
-                        ids.forEach { Recordings.delete(context, it) }
+                        ids.forEach { app.tiviate.data.record.DriveRecordings.deleteRecording(context, it) } // a recording in Drive goes to the Drive bin too
                         RecordingsLibraryStore.forgetKept(context, graph.db.recordings().observeAll().kotlinFirst().mapTo(HashSet()) { it.id })
                     }
                     focusTo = selectFocus
@@ -162,6 +166,7 @@ fun RecordingsScreen() {
                 )
                 // Minimalist: 12 dp between the message and the button (the column's own gap is 6 dp).
                 ActionButton(t("Back"), { nav.back() }, (if (min) Modifier.padding(top = 12.dp - Tokens.Gap) else Modifier).focusRequester(first))
+                DriveRecordingsButton()
             }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp), contentPadding = ListFocusRoom) {
@@ -179,7 +184,8 @@ fun RecordingsScreen() {
                         android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(r.startMs))
                     val size = if (r.bytes > 0) "  ·  " + android.text.format.Formatter.formatShortFileSize(context, r.bytes) else ""
                     Text("${r.channelName}  ·  $time${if (r.url == null) "  ·  " + clock(r.stopMs - r.startMs) else ""}$size", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
-                    Text(statusLabel(r) + if (r.id in kept) "  ·  " + t("Kept") else "", style = TextStyle(color = if (r.status == RecordingStatus.FAILED) Tokens.Danger else Tokens.Cyan, fontSize = Tokens.CaptionSize))
+                    Text(recordingWaiting(r, statusLabel(r)) + if (r.id in kept) "  ·  " + t("Kept") else "", style = TextStyle(color = if (r.status == RecordingStatus.FAILED) Tokens.Danger else Tokens.Cyan, fontSize = Tokens.CaptionSize))
+                    DriveUploadLine(r, i)
                     // Minimalist: the status line keeps Tokens.Gap * 2 from the buttons (the column's own gap is 3 dp).
                     Row(if (Tokens.minimal) Modifier.padding(top = Tokens.Gap * 2 - 3.dp) else Modifier, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         val firstModifier = Modifier.focusRequester(focusOf(r.id))
@@ -195,8 +201,9 @@ fun RecordingsScreen() {
                             val isKept = r.id in kept
                             RecordingButton(if (isKept) t("Don't keep") else t("Keep"), { RecordingsLibraryStore.setKept(context, r.id, !isKept) }, hold, tag = "recording_keep_$i")
                         }
+                        DriveUploadButton(r, i)
                         if (r.status != RecordingStatus.RECORDING) {
-                            RecordingButton(t("Delete"), { graph.appScope.launch { Recordings.delete(context, r.id) } }, hold, if (r.status == RecordingStatus.DONE || r.status == RecordingStatus.SCHEDULED) Modifier else firstModifier, tag = "recording_delete_$i", danger = true)
+                            RecordingButton(t("Delete"), { graph.appScope.launch { driveNote = app.tiviate.data.record.DriveRecordings.deleteRecording(context, r.id)?.let { app.tiviate.data.record.DriveRecordings.text(it) } } }, hold, if (r.status == RecordingStatus.DONE || r.status == RecordingStatus.SCHEDULED) Modifier else firstModifier, tag = "recording_delete_$i", danger = true)
                         }
                     }
                 }

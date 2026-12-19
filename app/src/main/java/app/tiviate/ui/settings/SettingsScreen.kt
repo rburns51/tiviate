@@ -1166,6 +1166,7 @@ private fun RecordingSection() {
             }
         }
         if (folders.size == 1) Footnote(t("Plug in a USB drive to record onto it."))
+        RecordingDriveSection() // Sedate TV: Google Drive as the place for recordings
         ValueRow(t("Start recordings early"), tf("%d min", settings.recordEarlyMin), "setting_record_early") {
             scope.launch { graph.settings.update { it.copy(recordEarlyMin = listOf(0, 1, 2, 5, 10, 15).after(it.recordEarlyMin)) } }
         }
