@@ -47,6 +47,66 @@ class StreamRecorderTest {
         assertEquals("three connections (0 s, 3 s, 6 s)", "TSDATA".repeat(3), data)
     }
 
+    /** A box just woken has no Wi-Fi for a moment, or the server answers 503: the first connection is tried again too. */
+    @Test
+    fun aRecordingWhoseFirstConnectionFailsTriesAgain() {
+        var calls = 0
+        routes["/live/2.ts"] = { if (++calls == 1) MockResponse().setResponseCode(503) else body("TSDATA", "video/mp2t") }
+        val result = runCatching { record("/live/2.ts", untilMs = 4_000) }.getOrElse { it }
+        assertEquals("503 at 0 s, the stream at 3 s", "ts" to "TSDATA", result)
+    }
+
+    @Test
+    fun anHlsRecordingWhoseVariantFailsFirstTriesAgain() {
+        routes["/h/master.m3u8"] = { body("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000\nv.m3u8\n") }
+        var calls = 0
+        routes["/h/v.m3u8"] = { if (++calls == 1) MockResponse().setResponseCode(503) else body("#EXTM3U\n#EXTINF:4,\na.ts\n#EXT-X-ENDLIST\n") }
+        routes["/h/a.ts"] = { body("[a]") }
+        val result = runCatching { record("/h/master.m3u8", untilMs = 60_000) }.getOrElse { it }
+        assertEquals("ts" to "[a]", result)
+    }
+
+    /** A channel that never answers still fails, with the server's own error, after as many tries as a dropped stream gets. */
+    @Test
+    fun aFirstConnectionThatKeepsFailingFailsWithTheRealError() {
+        var calls = 0
+        routes["/live/3.ts"] = { calls++; MockResponse().setResponseCode(503) }
+        val error = runCatching { record("/live/3.ts", untilMs = 600_000) }.exceptionOrNull()
+        assertEquals("HTTP 503", error?.message)
+        assertEquals("the first try and 8 more", 9, calls)
+    }
+
+    @Test
+    fun aFirstConnectionStopsTryingAtTheRecordingsEnd() {
+        var calls = 0
+        routes["/live/4.ts"] = { calls++; MockResponse().setResponseCode(503) }
+        val error = runCatching { record("/live/4.ts", untilMs = 5_000) }.exceptionOrNull()
+        assertEquals("HTTP 503", error?.message)
+        assertEquals("at 0 s, 3 s and 6 s, then the programme is over", 3, calls)
+    }
+
+    /** A refusal (a dead channel, a wrong login) is not passing: it fails at once, without more requests to the provider. */
+    @Test
+    fun aFirstConnectionThatIsRefusedFailsAtOnce() {
+        for (code in listOf(401, 403, 404, 410)) {
+            var calls = 0
+            routes["/live/$code.ts"] = { calls++; MockResponse().setResponseCode(code) }
+            now = 0
+            val error = runCatching { record("/live/$code.ts", untilMs = 600_000) }.exceptionOrNull()
+            assertEquals("HTTP $code", error?.message)
+            assertEquals("$code: one request", 1, calls)
+            assertEquals("$code: no waiting", 0L, now)
+        }
+    }
+
+    /** 429 (too many connections for now) is passing too. (OkHttp itself already asks once more after a 408.) */
+    @Test
+    fun aFirstConnectionAskedToWaitTriesAgain() {
+        var calls = 0
+        routes["/live/5.ts"] = { if (++calls == 1) MockResponse().setResponseCode(429) else body("TSDATA", "video/mp2t") }
+        assertEquals("429 at 0 s, the stream at 3 s", "ts" to "TSDATA", record("/live/5.ts", untilMs = 4_000))
+    }
+
     @Test
     fun hlsFollowsTheBestVariantAndAppendsSegmentsOnce() {
         routes["/hls/master.m3u8"] = {

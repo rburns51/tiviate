@@ -100,14 +100,21 @@ class StreamRecorder(
         open: (extension: String) -> OutputStream,
         onProgress: (Long) -> Unit = {},
     ): Long = withContext(Dispatchers.IO) {
-        val first = get(url, userAgent, headers)
+        // A box just woken may not have its network yet, or the server answers 503 for a moment: a scheduled
+        // recording would fail before it began, so the first connection is retried like a dropped one.
+        val first = retried(untilMs) { get(url, userAgent, headers) }
         val source = first.body.source()
-        source.request(16)
-        val head = source.buffer.snapshot(minOf(16L, source.buffer.size).toInt()).utf8()
+        val head = try {
+            source.request(16)
+            source.buffer.snapshot(minOf(16L, source.buffer.size).toInt()).utf8()
+        } catch (e: Exception) {
+            first.close()
+            throw e
+        }
         val hls = url.substringBefore('?').endsWith(".m3u8") || first.header("Content-Type").orEmpty().contains("mpegurl", ignoreCase = true) || Hls.isPlaylist(head)
         if (hls) {
             val text = first.use { it.body.string() }
-            recordHls(url, text, userAgent, headers, untilMs, open, onProgress)
+            recordHls(url, text, userAgent, headers, untilMs, open, onProgress, retryStart = true)
         } else {
             recordPlain(url, first, userAgent, headers, untilMs, open, onProgress)
         }
@@ -235,9 +242,10 @@ class StreamRecorder(
         return total
     }
 
+    /** [retryStart]: the variant's list is retried like a later refresh (recordings; a download fails at once, as before). */
     private suspend fun recordHls(
         url: String, firstText: String, userAgent: String, headers: Map<String, String>, untilMs: Long,
-        open: (String) -> OutputStream, onProgress: (Long) -> Unit,
+        open: (String) -> OutputStream, onProgress: (Long) -> Unit, retryStart: Boolean = false,
     ): Long {
         var playlistUrl = url
         var text = firstText
@@ -245,7 +253,7 @@ class StreamRecorder(
             // TOX3 reports (Go3 Sport HD): taken from the video variant alone, the recording had no sound.
             if (Hls.separateAudio(text)) throw IOException(app.tiviate.ui.t("This channel sends its sound separately, which can't be recorded yet"))
             playlistUrl = Hls.bestVariant(text, url) ?: throw IOException("The stream has no playable variant")
-            text = getText(playlistUrl, userAgent, headers)
+            text = if (retryStart) retried(untilMs) { getText(playlistUrl, userAgent, headers) } else getText(playlistUrl, userAgent, headers)
         }
         var out: OutputStream? = null
         var total = 0L
@@ -278,6 +286,24 @@ class StreamRecorder(
         }
     }
 
+    /**
+     * Runs [attempt] until it succeeds, [RETRY_MS] apart, as often as a dropped stream is reopened. After that, or
+     * once [untilMs] has passed, its last error is thrown: a channel that never answers still fails with the real reason.
+     * Only a network error or a passing answer (5xx, 408, 429) is retried: a refusal such as 401, 403, 404 or 410 fails at once.
+     */
+    private suspend fun <T> retried(untilMs: Long, attempt: () -> T): T {
+        var failures = 0
+        while (true) {
+            coroutineContext.ensureActive()
+            try {
+                return attempt()
+            } catch (e: IOException) {
+                if ((e is HttpStatusException && !e.passing) || ++failures > MAX_FAILURES || clock() >= untilMs) throw e
+            }
+            pause(RETRY_MS)
+        }
+    }
+
     private fun copy(url: String, userAgent: String, headers: Map<String, String>, out: OutputStream): Long =
         get(url, userAgent, headers).use { r -> r.body.byteStream().copyTo(out) }
 
@@ -288,7 +314,7 @@ class StreamRecorder(
         val response = http.newCall(request).execute()
         if (!response.isSuccessful) {
             response.close()
-            throw IOException("HTTP ${response.code}")
+            throw HttpStatusException(response.code)
         }
         return response
     }
@@ -301,4 +327,9 @@ class StreamRecorder(
         /** A connection that delivered this much counts as working (the failure count starts again). */
         const val RESET_AFTER_BYTES = 1_000_000L
     }
+}
+
+/** A server's answer other than success ("HTTP 404"): [passing] when trying again later may work (5xx, 408, 429). */
+internal class HttpStatusException(val code: Int) : IOException("HTTP $code") {
+    val passing: Boolean get() = code >= 500 || code == 408 || code == 429
 }
