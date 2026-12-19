@@ -13,9 +13,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,9 +22,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -40,6 +40,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +49,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -117,6 +121,21 @@ internal fun multiViewMove(selected: Int, move: TileMove, layout: MultiLayout): 
     }
 }
 
+/** How many pictures a layout shows: two side by side leaves the last two positions closed. */
+internal fun multiViewShown(layout: MultiLayout): Int = if (layout == MultiLayout.TWO) 2 else TILES
+
+/** Make main picture: the tile at [position] and the big one (position 0) change places. [order] holds a tile per position. */
+internal fun multiViewSwap(order: List<Int>, position: Int): List<Int> =
+    order.toMutableList().also { it[0] = order[position]; it[position] = order[0] }
+
+/** Where the picture at [position] goes on a [width] × [height] screen: 2 × 2, one big (3/4 wide) and three small, or two halves. */
+internal fun multiViewPlace(layout: MultiLayout, position: Int, width: Int, height: Int): IntRect = when (layout) {
+    MultiLayout.GRID -> IntRect(width * (position % 2) / 2, height * (position / 2) / 2, width * (position % 2 + 1) / 2, height * (position / 2 + 1) / 2)
+    MultiLayout.BIG -> if (position == 0) IntRect(0, 0, width * 3 / 4, height)
+        else IntRect(width * 3 / 4, height * (position - 1) / 3, width, height * position / 3)
+    MultiLayout.TWO -> IntRect(width * position / 2, 0, width * (position + 1) / 2, height)
+}
+
 /**
  * Up to four channels at once (2 × 2, or one big and three small: Settings → Playback). The selected tile has the sound and a yellow frame. Remote: the
  * D-pad picks a tile, OK chooses its channel, Back shows the selected one fullscreen. Touch: tap a tile to
@@ -129,6 +148,9 @@ fun MultiViewScreen() {
     val nav = LocalNavigator.current
     val context = LocalContext.current
     val tiles = remember { mutableStateListOf<TileChoice?>(*arrayOfNulls(TILES)) }
+    // The tile at each position on screen. Make main picture and another layout only move pictures: each tile keeps
+    // its player, so its stream stays open instead of being opened again next to the old one.
+    val order = remember { mutableStateListOf(*Array(TILES) { it }) }
     var selected by remember { mutableIntStateOf(0) }
     var picking by remember { mutableStateOf(false) }
     val root = remember { FocusRequester() }
@@ -192,7 +214,7 @@ fun MultiViewScreen() {
     }
     // Back: the selected channel fullscreen (the main player takes over).
     fun leave() {
-        val channel = (tiles[selected] ?: tiles.firstOrNull { it != null })?.picked
+        val channel = (tiles[order[selected]] ?: tiles.firstOrNull { it != null })?.picked
         nav.back()
         channel?.let { graph.player.tune(it, playlistUa) }
     }
@@ -200,10 +222,8 @@ fun MultiViewScreen() {
     // One big and three small: a small tile's channel swaps into the big one (an imd-tv idea). Also straight from the
     // tile: hold OK, or on a touch screen a double tap or a long press (discussion #122, AlexYangYH).
     fun makeMain(i: Int): Boolean {
-        if (!big || i == 0 || tiles[i] == null) return false
-        val small = tiles[i]
-        tiles[i] = tiles[0]
-        tiles[0] = small
+        if (!big || i == 0 || tiles[order[i]] == null) return false
+        multiViewSwap(order, i).forEachIndexed { position, tile -> order[position] = tile }
         selected = 0
         return true
     }
@@ -234,29 +254,36 @@ fun MultiViewScreen() {
             }
             .focusable(),
     ) {
-        @Composable
-        fun tile(i: Int, modifier: Modifier) = Tile(
-            choice = tiles[i], index = i, selected = i == selected, http = graph.http, settings = prefs,
-            modifier = modifier.pointerInput(i) {
-                detectTapGestures(onDoubleTap = { makeMain(i) }, onLongPress = { makeMain(i) }) { if (selected == i) picking = true else selected = i }
-            },
-        )
-        if (layout == MultiLayout.TWO) {
-            // Two side by side: tiles 2 and 3 stay closed (no players, no connections).
-            Row(Modifier.fillMaxSize().testTag("multiview_two")) {
-                for (i in 0 until 2) tile(i, Modifier.weight(1f).fillMaxSize())
-            }
-        } else if (big) {
-            Row(Modifier.fillMaxSize().testTag("multiview_big")) {
-                tile(0, Modifier.weight(3f).fillMaxSize())
-                Column(Modifier.weight(1f).fillMaxSize()) { for (i in 1 until TILES) tile(i, Modifier.weight(1f).fillMaxWidth()) }
-            }
-        } else {
-            for (row in 0 until 2) {
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    for (col in 0 until 2) tile(row * 2 + col, Modifier.weight(1f).fillMaxSize())
+        // Every tile is a child of this one layout, in tile order whatever its position, so a swap or another layout
+        // only moves and resizes its picture. Two side by side: positions 2 and 3 stay closed (no players, no connections).
+        val shown = multiViewShown(layout)
+        Layout(
+            content = {
+                for (n in 0 until TILES) {
+                    val i = order.indexOf(n)
+                    if (i < shown) key(n) {
+                        Tile(
+                            choice = tiles[n], index = i, selected = i == selected, http = graph.http, settings = prefs,
+                            modifier = Modifier.layoutId(i).pointerInput(i) {
+                                detectTapGestures(onDoubleTap = { makeMain(i) }, onLongPress = { makeMain(i) }) { if (selected == i) picking = true else selected = i }
+                            },
+                        )
+                    }
                 }
+            },
+            modifier = Modifier.fillMaxSize().then(
+                when (layout) {
+                    MultiLayout.TWO -> Modifier.testTag("multiview_two")
+                    MultiLayout.BIG -> Modifier.testTag("multiview_big")
+                    MultiLayout.GRID -> Modifier
+                },
+            ),
+        ) { children, constraints ->
+            val placed = children.map { child ->
+                val at = multiViewPlace(layout, child.layoutId as Int, constraints.maxWidth, constraints.maxHeight)
+                child.measure(Constraints.fixed(at.width, at.height)) to at
             }
+            this.layout(constraints.maxWidth, constraints.maxHeight) { placed.forEach { (p, at) -> p.place(at.left, at.top) } }
         }
     }
     if (tiles.all { it == null } && !picking) {
@@ -269,7 +296,7 @@ fun MultiViewScreen() {
         // the tile's playlist as before; Back goes up to that playlist's groups, then to the playlists.
         var at by remember(selected) { mutableStateOf<PickAt?>(null) }
         LaunchedEffect(selected) {
-            val pid = tiles[selected]?.picked?.playlistId ?: graph.settings.settings.first().activePlaylistId
+            val pid = tiles[order[selected]]?.picked?.playlistId ?: graph.settings.settings.first().activePlaylistId
             at = pid?.let { graph.playlists.get(it) }?.let { PickAt.Channels(it, null) }
         }
         val playlists by produceState(emptyList<PlaylistEntity>()) { value = graph.playlists.playlists.first().filter { it.enabled } }
@@ -311,29 +338,29 @@ fun MultiViewScreen() {
                 if (opening && layout != MultiLayout.GRID) layoutChoice(MultiLayout.GRID, t("Four equal pictures"))
                 if (opening && layout != MultiLayout.BIG) layoutChoice(MultiLayout.BIG, t("One big picture and three small"))
                 if (opening && layout != MultiLayout.TWO) layoutChoice(MultiLayout.TWO, t("Two pictures side by side"))
-                if (big && selected != 0 && tiles[selected] != null) add(Choice(t("Make main picture"), false) {
+                if (big && selected != 0 && tiles[order[selected]] != null) add(Choice(t("Make main picture"), false) {
                     makeMain(selected)
                     picking = false
                     root.requestFocusSafely()
                 })
-                if (tiles[selected] != null) add(Choice(t("Empty"), false) {
-                    picks[selected]?.cancel()
-                    tiles[selected] = null; picking = false; root.requestFocusSafely()
+                if (tiles[order[selected]] != null) add(Choice(t("Empty"), false) {
+                    picks[order[selected]]?.cancel()
+                    tiles[order[selected]] = null; picking = false; root.requestFocusSafely()
                 })
                 actionCount = size
-                list.filterIsInstance<PlaylistEntity>().forEach { p -> add(Choice(p.name, p.id == tiles[selected]?.picked?.playlistId) { at = PickAt.Groups(p) }) }
+                list.filterIsInstance<PlaylistEntity>().forEach { p -> add(Choice(p.name, p.id == tiles[order[selected]]?.picked?.playlistId) { at = PickAt.Groups(p) }) }
                 (at as? PickAt.Groups)?.let { g ->
                     add(Choice(t("All channels"), false) { at = PickAt.Channels(g.playlist, null) })
                     list.filterIsInstance<app.tiviate.data.db.CategoryRow>().forEach { r ->
-                        add(Choice("${r.shownName} (${r.count})", r.name == tiles[selected]?.picked?.groupName) { at = PickAt.Channels(g.playlist, r.name) })
+                        add(Choice("${r.shownName} (${r.count})", r.name == tiles[order[selected]]?.picked?.groupName) { at = PickAt.Channels(g.playlist, r.name) })
                     }
                 }
                 channels.forEach { c ->
                     add(
-                        Choice(c.name, c.id == tiles[selected]?.picked?.id) {
+                        Choice(c.name, c.id == tiles[order[selected]]?.picked?.id) {
                             picking = false
                             root.requestFocusSafely()
-                            pickOrAsk(selected, c)
+                            pickOrAsk(order[selected], c)
                         },
                     )
                 }
@@ -391,6 +418,7 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
     val context = LocalContext.current
     val stream = choice?.playing
     var playing by remember { mutableStateOf(false) }
+    val position by rememberUpdatedState(index) // the tile keeps its player when it moves
     // Keyed by row: the same stable key from another account is another stream.
     var failed by remember(stream?.channel?.id) { mutableStateOf(false) }
     // The device ran out of video decoders (a TV box often has one or two): no use blaming the provider (Reddit, JoaoMelo71).
@@ -406,7 +434,7 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
             override fun onPlayerError(error: PlaybackException) {
                 failed = true
                 noDecoder = error.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
-                app.tiviate.data.EventLog.note("Multi-view", "tile ${index + 1} (${choice?.picked?.name}): ${error.errorCodeName}")
+                app.tiviate.data.EventLog.note("Multi-view", "tile ${position + 1} (${choice?.picked?.name}): ${error.errorCodeName}")
             }
             // Live TV never "ends": the provider closed the connection, so open it again.
             override fun onPlaybackStateChanged(state: Int) {
