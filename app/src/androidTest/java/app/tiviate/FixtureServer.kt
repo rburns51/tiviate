@@ -29,6 +29,9 @@ class FixtureServer {
     /** When true the Xtream account's status (max_connections) takes 3 s to answer. */
     @Volatile var slowAccount = false
 
+    /** Requests for the bundled HLS stream (/hls/…), so a test can tell whether anything still plays it. */
+    val hlsRequests = java.util.concurrent.atomic.AtomicInteger()
+
     /** Reports posted to the stand-in relay (/report), as sent. */
     val reports = java.util.concurrent.CopyOnWriteArrayList<String>()
 
@@ -36,6 +39,7 @@ class FixtureServer {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.requestUrl?.encodedPath.orEmpty()
+                if (path.startsWith("/hls/")) hlsRequests.incrementAndGet()
                 val query = request.requestUrl?.queryParameter("action")
                 val vodId = request.requestUrl?.queryParameter("vod_id")?.toLongOrNull()
                 val seriesId = request.requestUrl?.queryParameter("series_id")?.toLongOrNull()
