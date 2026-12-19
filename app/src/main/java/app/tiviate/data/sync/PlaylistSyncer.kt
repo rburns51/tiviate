@@ -167,7 +167,11 @@ class PlaylistSyncer(
         val band = Int.MAX_VALUE.toLong() / (categoryList.size + 2)
 
         val keys = StableKeyAssigner()
-        val extraKeys = HashSet<String>()
+        // Where each stream already shows, as one number per stream and group (lists run to 100,000 streams).
+        val groupNumber = HashMap<String, Long>().apply { categories.values.forEach { putIfAbsent(it, size.toLong()) } }
+        fun place(streamId: Long, group: String) = streamId * 1_048_576 + groupNumber.getValue(group)
+        val placed = HashSet<Long>()
+        val placedByIds = HashSet<Long>()
         var loaded = 0
         val count = http.getOrThrow(XtreamUrls.api(creds, "get_live_streams"), p.userAgent, "Channels").use { response ->
             XtreamJson.liveStreams(response.body.source()) { s ->
@@ -201,13 +205,19 @@ class PlaylistSyncer(
                 val ids = listOfNotNull(s.categoryId) + s.otherCategoryIds
                 val primary = ids.firstOrNull { it in categories } ?: s.categoryId
                 val group = primary?.let(categories::get)
-                writer.add(row(keys.keyFor(s.streamId, s.epgChannelId, s.name, group), primary, group))
-                val shown = hashSetOf(group)
+                // Some panels also list the stream once per group as separate items: a group category_ids already
+                // gave it is not added again, but a plain repeat in the same group still is (it gets "#k" as before).
+                val primarySlot = group?.let { place(s.streamId, it) }
+                if (primarySlot == null || primarySlot !in placedByIds) {
+                    writer.add(row(keys.keyFor(s.streamId, s.epgChannelId, s.name, group), primary, group))
+                    primarySlot?.let(placed::add)
+                }
                 for (id in ids) {
                     val other = categories[id] ?: continue
-                    if (!shown.add(other)) continue
-                    val key = "x:${s.streamId}@$id"
-                    if (extraKeys.add(key)) writer.add(row(key, id, other))
+                    val slot = place(s.streamId, other)
+                    if (!placed.add(slot)) continue
+                    placedByIds += slot
+                    writer.add(row("x:${s.streamId}@$id", id, other))
                 }
                 if (writer.count > before) loaded++
             }

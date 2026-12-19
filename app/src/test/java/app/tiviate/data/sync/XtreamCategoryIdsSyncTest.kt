@@ -119,4 +119,58 @@ class XtreamCategoryIdsSyncTest {
         h.playlistSyncer().sync(id)
         assertEquals(listOf("x:1"), h.db.channels().allInPlaylist(id).map { it.stableKey })
     }
+
+    /**
+     * Some panels list a stream once per group as separate items and still fill category_ids. Each item used to add the
+     * stream to every group again, so the channel showed twice in each of its groups.
+     */
+    @Test
+    fun aStreamListedOncePerGroupWithCategoryIdsShowsOnceInEachGroup() = runBlocking {
+        serve(
+            """[{"category_id":"1","category_name":"News"},{"category_id":"7","category_name":"Extra"}]""",
+            """[{"stream_id":1,"name":"One","category_id":"1","category_ids":[1,7]},{"stream_id":2,"name":"Two","category_id":"1","category_ids":[1]},
+               {"stream_id":1,"name":"One","category_id":"7","category_ids":[1,7]}]""",
+        )
+        val id = addXtream()
+        h.playlistSyncer().sync(id)
+        val repo = ChannelRepository(h.db, clock = { h.now })
+        assertEquals(listOf("One", "Two"), repo.list(id, Category.Group("News")).map { it.name })
+        assertEquals(listOf("One"), repo.list(id, Category.Group("Extra")).map { it.name })
+        assertEquals("the repeat item takes no number of its own", listOf(1, 2), listOf("x:1", "x:2").map { h.db.channels().byKey(id, it)!!.number })
+    }
+
+    /** The same, with the item without category_ids first: the later item's list doesn't add the group again. */
+    @Test
+    fun aStreamListedWithoutThenWithCategoryIdsShowsOnceInEachGroup() = runBlocking {
+        serve(
+            """[{"category_id":"1","category_name":"News"},{"category_id":"7","category_name":"Extra"}]""",
+            """[{"stream_id":3,"name":"Three","category_id":"7"},{"stream_id":3,"name":"Three","category_id":"1","category_ids":[1,7]}]""",
+        )
+        val id = addXtream()
+        h.playlistSyncer().sync(id)
+        val repo = ChannelRepository(h.db, clock = { h.now })
+        assertEquals(listOf("Three"), repo.list(id, Category.Group("News")).map { it.name })
+        assertEquals(listOf("Three"), repo.list(id, Category.Group("Extra")).map { it.name })
+        assertEquals("the first item keeps the plain key", "Extra", h.db.channels().byKey(id, "x:3")!!.groupName)
+    }
+
+    /** The same answer twice: the same rows, keys and numbers, and a favourite set on a channel's second group stays. */
+    @Test
+    fun theSameAnswerTwiceKeepsTheRowsAndAFavouriteInTheSecondGroup() = runBlocking {
+        serve(
+            """[{"category_id":"1","category_name":"News"},{"category_id":"7","category_name":"Extra"}]""",
+            """[{"stream_id":1,"name":"One","category_id":"1","category_ids":[1,7]},{"stream_id":2,"name":"Two","category_ids":[7,1]}]""",
+        )
+        val id = addXtream()
+        h.playlistSyncer().sync(id)
+        val first = h.db.channels().allInPlaylist(id).map { Triple(it.stableKey, it.groupName, it.number) }.sortedBy { it.first }
+        h.db.favorites().toggle(id, "x:1@7", h.now)
+        h.now += 1_000
+        h.playlistSyncer().sync(id)
+        val second = h.db.channels().allInPlaylist(id).map { Triple(it.stableKey, it.groupName, it.number) }.sortedBy { it.first }
+        assertEquals(first, second)
+        assertEquals(4, second.size)
+        val repo = ChannelRepository(h.db, clock = { h.now })
+        assertEquals(listOf("x:1@7"), repo.list(id, Category.Favorites).map { it.stableKey })
+    }
 }
