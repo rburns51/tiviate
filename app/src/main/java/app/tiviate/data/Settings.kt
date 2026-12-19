@@ -293,6 +293,8 @@ data class AppSettings(
     val multiViewBig: Boolean = false,
     /** Multi-view with two pictures side by side (Reddit, dberthia); over [multiViewBig]. */
     val multiViewTwo: Boolean = false,
+    /** Sedate TV: the multi-view layout picked in the layout picker (an id from MultiViewLayouts); null: the two switches above decide. */
+    val multiViewLayout: String? = null,
     /** Films and episodes get a Download button; downloads list with the recordings. */
     val downloads: Boolean = true,
     /** Rewind live TV (off by default): live channels play from Tiviate's own buffer on the device, this many minutes long. */
@@ -601,6 +603,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p[FILM_SPEED] = next.filmSpeed
             p[MULTIVIEW_BIG] = next.multiViewBig
             p[MULTIVIEW_TWO] = next.multiViewTwo
+            p.setOrRemove(MULTIVIEW_LAYOUT, next.multiViewLayout)
             p[DOWNLOADS] = next.downloads
             p[LIVE_REWIND] = next.liveRewind
             p[LIVE_REWIND_MIN] = next.liveRewindMinutes
@@ -793,6 +796,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         filmSpeed = p[FILM_SPEED] ?: true,
         multiViewBig = p[MULTIVIEW_BIG] ?: false,
         multiViewTwo = p[MULTIVIEW_TWO] ?: false,
+        multiViewLayout = p[MULTIVIEW_LAYOUT],
         downloads = p[DOWNLOADS] ?: true,
         liveRewind = p[LIVE_REWIND] ?: false,
         liveRewindMinutes = p[LIVE_REWIND_MIN] ?: 30,
@@ -1073,6 +1077,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val GUIDE_OFFSETS = stringSetPreferencesKey("guide_channel_offsets")
         private val ANIMATIONS = booleanPreferencesKey("animations")
         private val LANGUAGE = stringPreferencesKey("language")
+        private val MULTIVIEW_LAYOUT = stringPreferencesKey("multiview_layout")
 
         fun create(context: Context): SettingsStore = forFile(context.preferencesDataStoreFile("settings"))
 

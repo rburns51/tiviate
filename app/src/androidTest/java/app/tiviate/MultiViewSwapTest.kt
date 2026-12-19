@@ -53,7 +53,7 @@ class MultiViewSwapTest {
     fun tearDown() {
         scenario.close()
         fixtures.shutdown()
-        runBlocking { graph.settings.update { it.copy(multiViewBig = false, multiViewTwo = false) } }
+        runBlocking { graph.settings.update { it.copy(multiViewBig = false, multiViewTwo = false, multiViewLayout = null) } }
     }
 
     private fun tilePlaying(i: Int) = rule.onAllNodes(
@@ -107,8 +107,11 @@ class MultiViewSwapTest {
         Remote.left() // the first tile's menu, whose list starts at the top (the layouts)
         rule.waitForIdle()
         Remote.ok()
-        rule.waitUntil(10_000) { rule.textExists("One big picture and three small") }
-        rule.onNode(hasText("One big picture and three small")).activate()
+        // Sedate TV: one "Layout" entry opens the drawn layout picker.
+        rule.waitUntil(10_000) { rule.textExists("Layout") }
+        rule.onNodeWithTag("choice_Layout", useUnmergedTree = true).activate()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("multiview_layout_picker") }
+        rule.onNodeWithTag("layout_big3").activate()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("multiview_big") }
         rule.waitUntil(15_000) { tilePlaying(0) && tilePlaying(1) }
         Thread.sleep(2_000)

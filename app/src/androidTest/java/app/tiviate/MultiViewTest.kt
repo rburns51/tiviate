@@ -90,11 +90,14 @@ class MultiViewTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("multiview_screen") && !rule.onAllNodesWithTagExists("multiview_big") }
         rule.waitForIdle()
         Remote.ok()
-        rule.waitUntil(5_000) { rule.textExists("One big picture and three small") }
+        // Sedate TV: one "Layout" entry opens the drawn layout picker.
+        rule.waitUntil(5_000) { rule.textExists("Layout") }
+        rule.onNodeWithTag("choice_Layout", useUnmergedTree = true).activate()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("multiview_layout_picker") }
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("screencap -p /sdcard/tiviate-tv-multiview-layout.png").close(); Thread.sleep(800)
-        rule.onNode(androidx.compose.ui.test.hasText("One big picture and three small")).activate()
+        rule.onNodeWithTag("layout_big3").activate()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("multiview_big") }
-        runBlocking { graph.settings.update { it.copy(multiViewBig = false) } }
+        runBlocking { graph.settings.update { it.copy(multiViewBig = false, multiViewLayout = null) } }
     }
 
     @Test
