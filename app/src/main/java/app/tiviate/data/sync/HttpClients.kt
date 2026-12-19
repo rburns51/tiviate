@@ -14,7 +14,7 @@ import okhttp3.Response
 object HttpClients {
 
     val defaultUserAgent: String =
-        "${app.tiviate.APP_NAME}/${BuildConfig.VERSION_NAME} (Linux; Android ${Build.VERSION.RELEASE}) ExoPlayerLib/1.11.1"
+        "${app.tiviate.DATA_NAME}/${BuildConfig.VERSION_NAME} (Linux; Android ${Build.VERSION.RELEASE}) ExoPlayerLib/1.11.1"
 
     /**
      * One shared client (one connection pool) for playlists, guides, logos and streams.

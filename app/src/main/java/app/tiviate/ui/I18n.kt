@@ -50,9 +50,9 @@ object I18n {
         val json = context.assets.open("i18n/$tag.json").bufferedReader().use { it.readText() }
         val obj = JSONObject(json)
         obj.keys().asSequence().associateWith { obj.getString(it) }
-    }.getOrDefault(emptyMap())
+    }.getOrDefault(emptyMap()) + app.tiviate.SedateText.translations(context, tag)
 
-    fun t(english: String): String = app.tiviate.branded(table[english] ?: english)
+    fun t(english: String): String = app.tiviate.branded(table[english] ?: english, english)
 }
 
 /** Translates an English UI text (see [I18n]). */

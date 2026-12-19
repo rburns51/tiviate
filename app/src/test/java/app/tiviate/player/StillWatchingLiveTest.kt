@@ -109,6 +109,6 @@ class StillWatchingLiveTest {
     @Test
     fun theChoicesStartWithOff() {
         assertEquals(listOf(0, 2, 3, 4, 6), StillWatchingLive.HOURS)
-        assertEquals(0, app.tiviate.data.AppSettings().stillWatchingLiveHours)
+        assertEquals(if (app.tiviate.BuildConfig.SEDATE) 4 else 0, app.tiviate.data.AppSettings().stillWatchingLiveHours)
     }
 }

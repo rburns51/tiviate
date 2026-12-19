@@ -176,7 +176,7 @@ object HomeChannels {
         val size = 160
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(0xFF070E1A.toInt())
+        canvas.drawColor(if (BuildConfig.SEDATE) 0xFF10131F.toInt() else 0xFF070E1A.toInt())
         BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_foreground)
             ?.let { canvas.drawBitmap(it, null, Rect(0, 0, size, size), Paint(Paint.FILTER_BITMAP_FLAG)) }
         return bitmap

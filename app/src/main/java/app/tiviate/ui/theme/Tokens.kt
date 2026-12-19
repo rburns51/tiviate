@@ -47,7 +47,7 @@ object ThemeState {
     var guideLogosFirst by mutableStateOf(false)
     var bigLogos by mutableStateOf(false)
     /** Settings → Appearance → Style: Minimalist. Read through [Tokens.minimal]. */
-    var minimal by mutableStateOf(false)
+    var minimal by mutableStateOf(app.tiviate.data.defaultUiStyle(BuildConfig.SEDATE) == app.tiviate.data.UiStyle.MINIMALIST)
     /** Settings → Appearance → Font size (1 = Medium). Read by Minimalist's row heights only. */
     var fontScale by mutableStateOf(1f)
 

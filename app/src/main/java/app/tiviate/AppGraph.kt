@@ -59,7 +59,7 @@ class AppGraph(context: Context) {
     val profiles: app.tiviate.data.Profiles by lazy { app.tiviate.data.Profiles(db, settings) }
     val meta: app.tiviate.data.MetaRepository by lazy {
         val version = runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull() ?: "1"
-        app.tiviate.data.MetaRepository(db, http, settings, "$APP_NAME v$version")
+        app.tiviate.data.MetaRepository(db, http, settings, "$DATA_NAME v$version")
     }
 
     /** Scores and fixtures from ESPN, only once the viewer turns them on (Settings → Sports). */

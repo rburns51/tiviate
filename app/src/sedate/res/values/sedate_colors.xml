@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Sedate TV: the window background shown before the first frame, and the launcher icon and banner background. -->
+    <!-- Sedate TV's night-blue background, the same as in its logo and banner. -->
     <color name="sedate_launcher_background">#10131F</color>
-    <color name="tiviate_background">#10131F</color>
+    <!-- Replaces Tiviate's: the window before the first frame, and the system splash behind the icon on Android 12+. -->
+    <color name="tiviate_background">#FF10131F</color>
 </resources>

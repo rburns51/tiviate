@@ -21,7 +21,7 @@ data class BackupFile(val name: String, val uri: Uri, val modifiedMs: Long)
  * lists only the files this install wrote; older ones are opened with "Choose a file…" (system picker).
  */
 object BackupFiles {
-    private val FOLDER = app.tiviate.APP_NAME
+    private val FOLDER = app.tiviate.DATA_NAME
     /** This build's backups first, then those of the app's other names (Android 9 and older let one app read another's). */
     private val FOLDERS = (listOf(FOLDER) + app.tiviate.APP_NAMES).distinct()
     private val PREFIXES = FOLDERS.map { it.lowercase() + "-backup-" }

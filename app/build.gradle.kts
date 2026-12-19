@@ -75,7 +75,8 @@ android {
     // - application ID us.sedation.tv (permanent) and the name "Sedate TV"; the Kotlin package stays app.tiviate;
     // - versions are upstream's x.y.z plus a fourth number, Sedate's own release (-PsedateRelease=N, 0 for test
     //   builds), and the version code is upstream's times 100 plus N, so every Sedate release updates the last;
-    // - icon, banner and launcher colours from src/sedate/res (build types' resources win over main's);
+    // - icon, banner and launcher colours from src/sedate/res (build types' resources win over main's), and its own
+    //   texts in every language from src/sedate/assets (see SedateText.kt);
     // - debug and release both signed with the Sedate release key, so a box moves from a test build to a release
     //   without reinstalling. The key's properties file lives outside the repository (default
     //   ~/Developer/sedate-tv-keys/sedate.properties, or -PsedateKeystore=path), with keystore.properties' keys.
@@ -88,7 +89,7 @@ android {
             versionCode = versionCode!! * 100 + sedateRelease
             versionName = "$versionName.$sedateRelease"
         }
-        listOf("debug", "release").forEach { sourceSets[it].res.srcDir("src/sedate/res") }
+        listOf("debug", "release").forEach { sourceSets[it].res.srcDir("src/sedate/res"); sourceSets[it].assets.srcDir("src/sedate/assets") }
         val sedateProps = Properties().apply {
             val path = findProperty("sedateKeystore") as String? ?: "${System.getProperty("user.home")}/Developer/sedate-tv-keys/sedate.properties"
             val f = file(path)
