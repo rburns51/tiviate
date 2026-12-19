@@ -24,6 +24,8 @@ class TiviateApp : Application(), SingletonImageLoader.Factory {
         graph = AppGraph(this)
         // Owner (0.7.7): useful features on by default, also for earlier installs, once.
         graph.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { graph.settings.turnOnNewDefaults() }
+        // Profiles off (also after a damaged settings file started fresh): no kids profile's groups limit the channels.
+        graph.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { graph.profiles.dropKidsLimitsWhenOff() }
         // Problems Tiviate notices go to the developer when the viewer turned automatic reports on (Settings → About).
         app.tiviate.data.EventLog.onProblem = { note ->
             graph.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {

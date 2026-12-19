@@ -79,6 +79,16 @@ class Profiles(private val db: TiviateDatabase, private val settings: SettingsSt
         settings.update { it.copy(activeProfileId = id, sportsTeams = target.teams.split(RS).filter { t -> t.isNotEmpty() }.toSet()) }
     }
 
+    /**
+     * At start: with profiles off nobody is on a kids profile, so its groups no longer limit the channels. Settings lost
+     * to a damaged file come back with profiles off while the database still held a kid's limits, so the guide showed
+     * only the kids' channels with no profile to switch from. Profiles on: the watching profile's limits stay as they are.
+     */
+    suspend fun dropKidsLimitsWhenOff() {
+        if (settings.settings.first().profiles) return
+        db.withTransaction { db.openHelper.writableDatabase.execSQL("DELETE FROM kids_group") }
+    }
+
     /** kids_group: [p]'s groups and a (0, "") row while [p] is a kids profile, else nothing. */
     private fun applyKids(p: ProfileEntity?) {
         val sql = db.openHelper.writableDatabase

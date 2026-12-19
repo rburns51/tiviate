@@ -4,10 +4,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -1057,7 +1059,17 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
 
         fun create(context: Context): SettingsStore = forFile(context.preferencesDataStoreFile("settings"))
 
-        fun forFile(file: File): SettingsStore = SettingsStore(PreferenceDataStoreFactory.create(produceFile = { file }))
+        fun forFile(file: File): SettingsStore = SettingsStore(PreferenceDataStoreFactory.create(corruptionHandler = startFresh, produceFile = { file }))
+
+        /**
+         * A settings file cut off by a kill mid-write or a flash error can't be read: without this every read threw and
+         * Tiviate closed on every start until its data was cleared. The settings start again from the defaults (they were
+         * lost either way); playlists, favourites and the rest live in the database and stay.
+         */
+        private val startFresh = ReplaceFileCorruptionHandler<Preferences> {
+            EventLog.note("Settings", "the settings file was damaged: starting from the defaults")
+            emptyPreferences()
+        }
     }
 }
 
