@@ -25,8 +25,8 @@ import okhttp3.Response
  * [windowMs] on any channel. A plain MPEG-TS stream is cut at its keyframes ([TsSegmenter]); an HLS one has its
  * segments copied as they come. It is the one connection to the provider, as before. Encrypted HLS isn't buffered.
  */
-class LiveBuffer(private val dir: File, private val http: OkHttpClient, val windowMs: Long, private val startTimeoutMs: Long = START_TIMEOUT_MS) {
-    private class Segment(val sequence: Long, val file: File, val durationUs: Long, val discontinuity: Boolean)
+class LiveBuffer(private val dir: File, private val http: OkHttpClient, val windowMs: Long, private val startTimeoutMs: Long = START_TIMEOUT_MS, private val maxBytes: Long = MAX_BYTES) {
+    private class Segment(val sequence: Long, val file: File, val durationUs: Long, val discontinuity: Boolean, val bytes: Long)
 
     /**
      * One [start]: its own job and connection. After a quick channel change the old one may still be finishing, so it
@@ -50,6 +50,9 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
     private val lock = Any()
     private val segments = ArrayDeque<Segment>()
     private var nextSequence = 0L
+    private var keptBytes = 0L
+    /** The most the segments may take on the device in this run: see [start]. */
+    private var byteCap = maxBytes
     private var droppedDiscontinuities = 0
     private var init: String? = null
     private var newConnection = false
@@ -66,6 +69,7 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
             current = run
             segments.clear()
             nextSequence = 0
+            keptBytes = 0
             droppedDiscontinuities = 0
             init = null
             newConnection = false
@@ -75,6 +79,9 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
             stop(run)
             return null
         }
+        // A long window of a sharp channel is many GB (two hours at 20 Mbps, about 18): at most half of what was free,
+        // and never over [maxBytes]; the oldest go first, as for the window, so on a full box it is just shorter.
+        synchronized(lock) { byteCap = minOf(maxBytes, dir.usableSpace / 2) }
         val ready = CompletableDeferred<Boolean>()
         scope.launch(run.job) {
             try {
@@ -210,7 +217,7 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
     }
 
     /**
-     * A new segment; the oldest go once the rest still fill the window (or while storage runs short); then the list.
+     * A new segment; the oldest go once the rest still fill the window (or while over the byte cap or storage runs short); then the list.
      * False (nothing written) when [run] is no longer the current one.
      * [clockJumped]: the stream's clock jumped just before it, inside the connection, so the player is told as for a new one.
      */
@@ -218,12 +225,14 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
         if (current !== run) return false
         val sequence = nextSequence++
         val file = File(dir, "seg_$sequence.$extension").apply { writeBytes(data) }
-        segments.addLast(Segment(sequence, file, durationUs, newConnection || (clockJumped && segments.isNotEmpty())))
+        segments.addLast(Segment(sequence, file, durationUs, newConnection || (clockJumped && segments.isNotEmpty()), data.size.toLong()))
+        keptBytes += data.size
         newConnection = false
         var total = segments.sumOf { it.durationUs }
-        while (segments.size > READY && (total - segments.first().durationUs >= windowMs * 1000 || dir.usableSpace < RESERVE)) {
+        while (segments.size > READY && (total - segments.first().durationUs >= windowMs * 1000 || keptBytes > byteCap || dir.usableSpace < RESERVE)) {
             val old = segments.removeFirst()
             total -= old.durationUs
+            keptBytes -= old.bytes
             if (old.discontinuity) droppedDiscontinuities++
             old.file.delete()
         }
@@ -279,5 +288,7 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
         /** Not started with less free; the oldest go early below [RESERVE]. */
         private const val MIN_FREE = 300L * 1024 * 1024
         private const val RESERVE = 200L * 1024 * 1024
+        /** The byte cap's ceiling: two hours of a typical 8 Mbps HD channel. */
+        private const val MAX_BYTES = 8L * 1024 * 1024 * 1024
     }
 }
