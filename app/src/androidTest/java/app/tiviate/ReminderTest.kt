@@ -64,6 +64,9 @@ class ReminderTest {
         Remote.up() // another channel
         rule.waitUntil(10_000) { graph.player.current.value.let { it != null && it.stableKey != first.stableKey } }
         val r = app.tiviate.data.Reminder(System.currentTimeMillis() + 4_000, first.playlistId, first.stableKey, "Show", first.name)
+        // Stored first, as "Remind me" does: a reminder that is no longer stored (cancelled here or on another device)
+        // shows nothing when its work comes.
+        runBlocking { graph.settings.update { it.copy(reminders = it.reminders + Reminders.encode(r)) } }
         runBlocking { Reminders.fire(context, r) }
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("reminder_prompt") }
         rule.waitUntil(15_000) { graph.player.current.value?.stableKey == first.stableKey && !rule.onAllNodesWithTagExists("reminder_prompt") }
