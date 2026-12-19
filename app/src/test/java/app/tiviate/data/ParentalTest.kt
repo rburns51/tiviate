@@ -14,7 +14,7 @@ class ParentalTest {
         catchupDays = null, sortIndex = 1, syncStamp = 1,
     )
 
-    /** A grown-up profile can ask for the PIN; leaving a kids profile always does. */
+    /** A grown-up profile can ask for the PIN; leaving a kids profile does whenever a PIN is set. */
     @Test
     fun aLockedProfileAsksForThePinToSwitchToIt() {
         val me = app.tiviate.data.db.ProfileEntity(id = 1, name = "Me")
@@ -26,6 +26,20 @@ class ParentalTest {
         assertFalse("already watching", Profiles.needsPin(s, active = dad, target = dad))
         assertTrue("leaving a kids profile", Profiles.needsPin(s, active = kid, target = me))
         assertFalse("no PIN set: nothing to ask", Profiles.needsPin(s.copy(pinHash = null), active = me, target = dad))
+    }
+
+    /** "Forgot PIN?" removes the PIN: a PIN pad then could never open, so leaving the kids profile asks nothing. */
+    @Test
+    fun withNoPinTheKidsProfileCanBeLeft() {
+        val me = app.tiviate.data.db.ProfileEntity(id = 1, name = "Me")
+        val dad = app.tiviate.data.db.ProfileEntity(id = 2, name = "Dad")
+        val kid = app.tiviate.data.db.ProfileEntity(id = 3, name = "Kid", kids = true)
+        val noPin = AppSettings(pinHash = null, lockedProfiles = setOf("2"))
+        assertFalse("no PIN: nothing could open the pad", Profiles.needsPin(noPin, active = kid, target = me))
+        assertFalse("a locked grown-up profile without a PIN", Profiles.needsPin(noPin, active = kid, target = dad))
+        val withPin = noPin.copy(pinHash = Parental.hash("1234"))
+        assertTrue("with a PIN, leaving still asks", Profiles.needsPin(withPin, active = kid, target = me))
+        assertTrue("with a PIN, to another kids profile too", Profiles.needsPin(withPin, active = kid, target = kid.copy(id = 4)))
     }
 
     /** Reddit (WillingObscurity): a locked Movies & Series group locks its titles, apart from a TV group of the same name. */
