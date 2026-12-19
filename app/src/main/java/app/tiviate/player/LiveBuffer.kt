@@ -152,6 +152,14 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
             val media = Hls.media(text, playlistUrl)
             if (media.encrypted) throw IOException("Encrypted streams aren't kept")
             media.init?.let { uri -> if (init == null) { File(dir, "init.mp4").writeBytes(get(uri, userAgent, headers).use { it.body.bytes() }); init = "init.mp4" } }
+            // The source's numbering started over (its encoder restarted, or another server took over): left as it was,
+            // every new segment counted as already kept and Rewind froze for good. Only a list that ends far behind the
+            // last one kept counts; a lagging server answering a slightly older list is still skipped.
+            val newest = media.segments.lastOrNull()?.sequence
+            if (newest != null && last >= 0 && newest < last - maxOf(RESTART_GAP, media.segments.size.toLong())) {
+                last = -1
+                synchronized(lock) { newConnection = segments.isNotEmpty() }
+            }
             for (s in media.segments) {
                 if (s.sequence <= last) continue
                 last = s.sequence
@@ -225,6 +233,8 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
         private const val MAX_FAILURES = 8
         private const val RETRY_MS = 3_000L
         private const val WORKING_BYTES = 1_000_000L
+        /** An HLS list whose newest segment is this many (or a list's length) behind the last one kept has started over. */
+        private const val RESTART_GAP = 10L
         /** Not started with less free; the oldest go early below [RESERVE]. */
         private const val MIN_FREE = 300L * 1024 * 1024
         private const val RESERVE = 200L * 1024 * 1024
