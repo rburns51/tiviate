@@ -27,8 +27,11 @@ class SedateReportsTest {
     @Test
     fun tiviateBuildsKeepTheirRelay() {
         assertEquals(Reports.RELAY, Reports.relayFor(sedate = false))
-        // Unit tests build without -Psedate: the app under test is Tiviate, unchanged.
-        assertFalse(BuildConfig.SEDATE)
-        assertTrue(Reports.available)
+    }
+
+    @Test
+    fun theBuildUsesItsOwnRelaySetting() {
+        assertEquals(Reports.relayFor(BuildConfig.SEDATE), Reports.relay)
+        assertEquals(!BuildConfig.SEDATE, Reports.available)
     }
 }

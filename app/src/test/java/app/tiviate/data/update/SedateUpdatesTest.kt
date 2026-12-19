@@ -18,8 +18,12 @@ class SedateUpdatesTest {
     fun sedateAsksRobertsForkAndTiviateItsOwn() {
         assertEquals("rburns51/tiviate", UpdateChecker.repo(sedate = true))
         assertEquals("Amitk2108/tiviate", UpdateChecker.repo(sedate = false))
-        // Unit tests build without -Psedate: Tiviate's own address, unchanged.
-        assertEquals("https://api.github.com/repos/Amitk2108/tiviate/releases/latest", UpdateChecker.LATEST_URL)
+    }
+
+    @Test
+    fun theBuildAsksItsOwnRepository() {
+        val own = if (app.tiviate.BuildConfig.SEDATE) "rburns51/tiviate" else "Amitk2108/tiviate"
+        assertEquals("https://api.github.com/repos/$own/releases/latest", UpdateChecker.LATEST_URL)
     }
 
     @Test
