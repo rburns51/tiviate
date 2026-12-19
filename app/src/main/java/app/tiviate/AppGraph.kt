@@ -87,7 +87,10 @@ class AppGraph(context: Context) {
                 if (p?.url == null || p.xtreamUser == null) null else app.tiviate.data.stalker.StalkerLinks.boxHeaders(p.url, p.xtreamUser)
             }.orEmpty()
         }
-        PlayerController(appContext, http, settings, channels, appScope)
+        PlayerController(appContext, http, settings, channels, appScope).also { p ->
+            // Sedate rewind-channels: connection limits and recordings, for channels kept for rewind.
+            p.rewindLines = app.tiviate.player.RewindLines(db, { id -> playlists.xtreamAccount(id)?.maxConnections }, appScope)::line
+        }
     }
 
     val playlists: PlaylistRepository by lazy {

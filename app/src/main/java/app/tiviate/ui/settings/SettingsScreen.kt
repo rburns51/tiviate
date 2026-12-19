@@ -1808,6 +1808,18 @@ private fun PlayerSection() {
             ValueRow(t("Keep the last"), tf("%d min", settings.liveRewindMinutes), "setting_live_rewind_minutes") {
                 update { it.copy(liveRewindMinutes = listOf(15, 30, 60, 120).after(it.liveRewindMinutes)) }
             }
+            // Sedate rewind-channels: recent channels left behind keep their rewind buffer.
+            ValueRow(
+                t("Channels kept for rewind"), if (settings.rewindChannels == 0) t("Off") else settings.rewindChannels.toString(), "setting_rewind_channels",
+                caption = t("Each kept channel uses one more connection to the provider."),
+            ) {
+                update { it.copy(rewindChannels = app.tiviate.player.RewindKeepPolicy.CHANNEL_CHOICES.after(it.rewindChannels)) }
+            }
+            if (settings.rewindChannels > 0) {
+                ValueRow(t("Keep for"), settings.rewindKeepSec.let { if (it < 60) tf("%d s", it) else tf("%d min", it / 60) }, "setting_rewind_keep_for") {
+                    update { it.copy(rewindKeepSec = app.tiviate.player.RewindKeepPolicy.KEEP_FOR_SECONDS.after(it.rewindKeepSec)) }
+                }
+            }
         }
         Footnote(t("Pause and go back on any live channel: Tiviate keeps the last minutes on the device while you watch (about 1 GB an hour in HD). Channels take a moment longer to start."))
         // GitHub #53: how far Left/Right skip in the archive (to jump past adverts).

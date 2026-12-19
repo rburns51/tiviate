@@ -324,6 +324,10 @@ fun PlayerScreen() {
                     ?: vm.showToast(t("There is no other playlist"))
             }
             "option_guide" -> openGuide() // the channel list when the guide is turned off
+            RemoteButtons.LIVE_REWIND -> { // Sedate rewind-channels
+                graph.appScope.launch { graph.settings.update(RemoteButtons::toggleLiveRewind) }
+                vm.showToast(if (!settings.liveRewind) t("Rewind live TV is on") else t("Rewind live TV is off"))
+            }
             else -> optionItems(subtitle = "").firstOrNull { it.tag == action }?.onClick?.invoke()
         }
     }

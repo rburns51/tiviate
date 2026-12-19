@@ -106,6 +106,57 @@ class Media3Engine(
     private var hlsReadStream: String? = null
     private val bufferScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
+    // Sedate rewind-channels: start. Recent channels the viewer left keep their rewind buffer ([RewindChannels]).
+    internal val rewindChannels = RewindChannels(context.cacheDir) { SystemClock.elapsedRealtime() }
+    /** The playlist the next [play] comes from (set by PlayerController): kept channels count connections per playlist. */
+    var rewindPlaylistId: Long? = null
+    /** Each playlist's connection limit and the connections that come first on it (recordings). */
+    var rewindLines: (Long?) -> RewindKeepPolicy.Line = { RewindKeepPolicy.Line(limit = null, elsewhere = 0) }
+    /** The playlist of what plays now, and of the channel in the rewind buffer. */
+    private var requestPlaylist: Long? = null
+    private var bufferPlaylist: Long? = null
+    /** When the channel in the rewind buffer started playing from it: under 5 s while zapping, it isn't kept. */
+    private var bufferPlayingSince = 0L
+    private var keptReview: kotlinx.coroutines.Job? = null
+    /** The kept channel whose buffer is carrying on after what it kept (frozen, and back on screen). */
+    private var resumingLink: String? = null
+
+    private fun keepConfig() = RewindKeepPolicy.Config(settings.rewindChannels, settings.rewindKeepSec * 1_000L)
+
+    /** The channel in the rewind buffer is left (for [next], or for something not buffered): kept when the settings allow. */
+    private fun keepLeftChannel(next: String?) {
+        val buffer = liveBuffer ?: return
+        val link = bufferedLink ?: return
+        val local = bufferedLocal ?: return // still filling: nothing to go back in yet
+        if (link == next || !settings.liveRewind || settings.rewindChannels <= 0) return
+        val watched = SystemClock.elapsedRealtime() - bufferPlayingSince
+        if (!rewindChannels.leave(buffer, link, local, bufferPlaylist, watched, requestPlaylist, keepConfig(), rewindLines)) return
+        liveBuffer = null
+        bufferedLink = null
+        bufferedLocal = null
+        if (keptReview?.isActive != true) keptReview = bufferScope.launch {
+            while (!rewindChannels.isEmpty) {
+                kotlinx.coroutines.delay(KEPT_REVIEW_MS)
+                rewindChannels.review(keepConfig(), requestPlaylist, rewindLines, liveBuffer?.bytesKept ?: 0L)
+            }
+        }
+    }
+
+    /** Rewind live TV turned on or off (Settings, or its remote button): the channel on screen follows at once. */
+    private fun applyRewindSwitch() {
+        if (!settings.liveRewind) rewindChannels.clear()
+        val r = request ?: return
+        if (isFilm() || r.channelKey.startsWith(VOD_KEY) || _state.value.issue != null) return
+        if (if (settings.liveRewind) !bufferable(r) else bufferedLink == null) return
+        player.stop() // its connection goes first: one-connection accounts
+        startCurrent()
+        if (settings.liveRewind) {
+            handingOver = true // the spinner while the buffer fills
+            _state.update { it.copy(isBuffering = true) }
+        }
+    }
+    // Sedate rewind-channels: end.
+
     /** Reddit (Mi Box S): MPEG-TS streams don't state their frame rate, so "Match refresh rate" measures it. */
     private val frameRateMeter = FrameRateMeter()
     private val tunnelledRate = FrameCountRate()
@@ -180,6 +231,7 @@ class Media3Engine(
         handingOver = true // set before stop(): its idle event must not hide the spinner
         player.stop() // a stalled stream still holds the account's connection
         dropBuffer() // and so does the rewind buffer; "Try again" takes the channel in afresh
+        rewindChannels.startFailed(requestPlaylist, null) // Sedate rewind-channels: kept channels on its line let go too
         when {
             onGiveUp?.invoke(issue, detail) != true -> showIssue(issue, detail)
             handingOver -> _state.update { it.copy(isBuffering = true, retrying = 0, notice = null) } // not answered at once: still looking
@@ -402,7 +454,9 @@ class Media3Engine(
             newSettings.preferredTextLanguage != settings.preferredTextLanguage ||
             newSettings.highestQuality != settings.highestQuality
         audioOffsetUs = newSettings.audioOffsetMs * 1_000L
+        val rewindSwitched = newSettings.liveRewind != settings.liveRewind // Sedate rewind-channels
         settings = newSettings
+        if (rewindSwitched) applyRewindSwitch() // Sedate rewind-channels
         player.videoChangeFrameRateStrategy = frameRateStrategy(newSettings)
         if (!needsRebuild) {
             // Keeps this channel's own picks: a subtitle chosen "for all channels" reset its sound track to the first (GitHub #137).
@@ -430,6 +484,7 @@ class Media3Engine(
             workingUrl[channelKey]?.takeIf { StreamFallback.otherFormat(it) == url } ?: url, headers, userAgent, channelKey,
             originalUrl = url, startAtMs = startAtMs, drm = drm, manifestMime = manifestMime, alternatives = alternatives, subtitle = subtitle,
         )
+        requestPlaylist = rewindPlaylistId // Sedate rewind-channels
         reconnector.reset()
         reconnector.quick = quick
         pausedAtMs = null
@@ -462,6 +517,7 @@ class Media3Engine(
                 ?: 1L.takeIf { archiveSpan != null }
         // (A reconnecting archive stays where it was too: starting over would replay what was seen.)
         startCount++
+        rewindChannels.started(requestPlaylist) // Sedate rewind-channels
         main.removeCallbacks(retryRunnable)
         reconnector.onStarted()
         frozenPicture.reset()
@@ -481,7 +537,7 @@ class Media3Engine(
         // Rewind live TV: an ordinary live link plays from the buffer once it has a few seconds (else as usual).
         val local = if (bufferable(r)) bufferedLocal?.takeIf { bufferedLink == r.url && liveBuffer?.alive == true } ?: run { startBuffer(r); return } else null
         // What plays now isn't buffered (an archive, a film, DRM): the buffer of the channel before it lets go of its connection.
-        if (local == null) dropBuffer()
+        if (local == null) { keepLeftChannel(null); dropBuffer() } // Sedate rewind-channels: kept first, when it may be
         val item = MediaItem.Builder()
             .setUri(local ?: r.url)
             .setMimeType(if (local != null) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else r.forcedMime ?: r.manifestMime ?: StreamType.mimeFromUrl(r.url))
@@ -532,17 +588,40 @@ class Media3Engine(
         bufferedLocal = null
     }
 
-    private fun startBuffer(r: Request) {
+    private fun startBuffer(r: Request, resumeKept: Boolean = false) {
         val window = settings.liveRewindMinutes * 60_000L
-        val buffer = liveBuffer?.takeIf { it.windowMs == window } ?: LiveBuffer(java.io.File(context.cacheDir, "live"), http, window).also { liveBuffer?.clear(); liveBuffer = it }
+        // Sedate rewind-channels: the channel left may be kept; the one tuned may be a kept one (connected: it plays at
+        // once; frozen: it carries on after what it kept).
+        keepLeftChannel(r.url)
+        // A second start while a kept channel is carrying on (a reconnect, "Try again") carries on too: a fresh start would wipe it.
+        var resume = resumeKept || (resumingLink == r.url && bufferedLink == r.url && bufferedLocal == null)
+        rewindChannels.take(r.url, window)?.let { (kept, local) ->
+            if (liveBuffer !== kept) liveBuffer?.clear()
+            liveBuffer = kept
+            bufferPlaylist = requestPlaylist
+            if (local != null) {
+                bufferedLink = r.url
+                bufferedLocal = local
+                bufferPlayingSince = SystemClock.elapsedRealtime()
+                startCurrent()
+                return
+            }
+            resume = true
+        }
+        bufferPlaylist = requestPlaylist
+        resumingLink = r.url.takeIf { resume }
+        // Sedate rewind-channels: end (and the folder below, and the refusal check in the answer).
+        val buffer = liveBuffer?.takeIf { it.windowMs == window } ?: LiveBuffer(rewindChannels.freeDir(null), http, window).also { liveBuffer?.clear(); liveBuffer = it }
         bufferedLink = r.url
         bufferedLocal = null
         val started = Any().also { bufferStart = it }
         bufferScope.launch {
-            val local = buffer.start(r.url, r.userAgent, r.headers)
+            val local = buffer.start(r.url, r.userAgent, r.headers, keep = resume)
             if (request?.url != r.url) return@launch // another channel meanwhile
             if (bufferStart !== started) return@launch // this channel started again meanwhile: the newer start answers
-            if (local == null) unbufferable = r.url else bufferedLocal = local
+            // Sedate rewind-channels: refused while kept channels held connections on its line: they let go, and it is tried again.
+            if (local == null && rewindChannels.startFailed(requestPlaylist, buffer.lastHttpCode)) return@launch startBuffer(r, resume)
+            if (local == null) unbufferable = r.url else { bufferedLocal = local; bufferPlayingSince = SystemClock.elapsedRealtime() }
             startCurrent()
         }
     }
@@ -769,12 +848,14 @@ class Media3Engine(
         player.clearMediaItems()
         _state.value = PlaybackState()
         liveBuffer?.clear()
+        rewindChannels.clear() // Sedate rewind-channels: multi-view, Stop, Home
         bufferedLink = null
     }
 
     override fun release() {
         main.removeCallbacksAndMessages(null)
         liveBuffer?.clear()
+        rewindChannels.clear() // Sedate rewind-channels
         player.removeListener(listener)
         player.release()
     }
@@ -967,6 +1048,8 @@ class Media3Engine(
         private const val LIVE_REJOIN_MS = 30_000L
         /** Live channels get a seek bar only when the provider keeps at least this much to rewind. */
         private const val MIN_REWIND_MS = 2 * 60_000L
+        /** Sedate rewind-channels: how often kept channels are looked at (time over, connections, disk). */
+        private const val KEPT_REVIEW_MS = 2_000L
         private const val LIVE_EDGE_MS = 10_000L
         private const val BUSY_NOTICE = "Your account is busy on another device — waiting for it to free up…"
 

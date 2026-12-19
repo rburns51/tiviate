@@ -244,6 +244,8 @@ private val SETTING_ICONS: Map<String, ImageVector> = mapOf(
     "setting_audio_sync" to Icons.Rounded.AvTimer,
     "setting_live_rewind" to Icons.Rounded.FastRewind,
     "setting_live_rewind_minutes" to Icons.Rounded.Timelapse,
+    "setting_rewind_channels" to Icons.Rounded.History, // Sedate rewind-channels
+    "setting_rewind_keep_for" to Icons.Rounded.Timer,
     "setting_archive_skip" to Icons.Rounded.FastForward,
     "setting_failover" to Icons.Rounded.AltRoute,
     "setting_repeats_as_sources" to Icons.Rounded.AltRoute,

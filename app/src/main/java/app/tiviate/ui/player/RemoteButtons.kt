@@ -60,11 +60,14 @@ object RemoteButtons {
     const val CHANNEL_DOWN = "channel_down"
     const val NEXT_PLAYLIST = "next_playlist"
     const val PREVIOUS_PLAYLIST = "previous_playlist"
+    /** Sedate rewind-channels: turns Rewind live TV on or off, with a short message on screen. */
+    const val LIVE_REWIND = "live_rewind"
 
     /** The actions: a few of the player's own, then its option cards (by tag), which run exactly as the card does. */
     val ACTIONS: List<Pair<String, String>> = listOf(
         NOTHING to "Nothing", OPTIONS to "Player options", INFO to "Info bar", GROUPS to "Groups", LIBRARY to "Movies & Series", EXIT to "Exit Tiviate",
         CHANNEL_UP to "Next channel", CHANNEL_DOWN to "Previous channel in the list", NEXT_PLAYLIST to "Next playlist", PREVIOUS_PLAYLIST to "Previous playlist",
+        LIVE_REWIND to "Rewind live TV on or off", // Sedate rewind-channels
     ) +
         listOf(
             "option_channels", "option_guide", "option_archive", "option_previous", "option_playpause", "option_audio", "option_subtitles", "option_audio_sync",
@@ -93,6 +96,9 @@ object RemoteButtons {
             buttonLongActions = s.buttonLongActions - advanced,
         )
     }
+
+    /** Sedate rewind-channels: [LIVE_REWIND] pressed: Rewind live TV the other way round. */
+    fun toggleLiveRewind(s: app.tiviate.data.AppSettings): app.tiviate.data.AppSettings = s.copy(liveRewind = !s.liveRewind)
 
     /** Stored as "keyCode=action" strings. */
     fun encode(map: Map<Int, String>): Set<String> = map.map { (code, action) -> "$code=$action" }.toSet()

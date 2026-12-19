@@ -97,6 +97,7 @@ class PlayerController(
         _playingFrom.value = null
         vodActive = true
         vodEnded.value = false
+        rewindFrom(null) // Sedate rewind-channels
         engine.play(url, emptyMap(), userAgent ?: settings.defaultUserAgent ?: HttpClients.defaultUserAgent, "$VOD_KEY$key", startAtMs, subtitle = subtitle)
     }
 
@@ -195,6 +196,7 @@ class PlayerController(
     private fun playOwn(channel: ChannelEntity, playlistUserAgent: String?) {
         _playingFrom.value = null
         markTried(channel.streamUrl)
+        rewindFrom(channel.playlistId) // Sedate rewind-channels
         engine.play(
             channel.streamUrl, headers(channel), userAgent(channel, playlistUserAgent), channel.stableKey,
             drm = DrmSupport.of(channel), manifestMime = DrmSupport.mime(channel.manifestType),
@@ -209,6 +211,7 @@ class PlayerController(
         _playingFrom.value = copy
         markTried(c.streamUrl)
         copies++
+        rewindFrom(c.playlistId) // Sedate rewind-channels
         engine.play(
             c.streamUrl, headers(c), userAgent(c, copy.playlist.userAgent), "${c.playlistId}:${c.stableKey}",
             drm = DrmSupport.of(c), manifestMime = DrmSupport.mime(c.manifestType), quick = true,
@@ -220,6 +223,7 @@ class PlayerController(
         _playingFrom.value = null
         markTried(url)
         app.tiviate.data.EventLog.note("Player", "Trying the playlist's backup address ${runCatching { java.net.URI(url).host }.getOrNull()}")
+        rewindFrom(own.playlistId) // Sedate rewind-channels
         engine.play(url, headers(own), userAgent(own, lastUserAgent), own.stableKey, drm = DrmSupport.of(own), manifestMime = DrmSupport.mime(own.manifestType), quick = true)
     }
 
@@ -230,6 +234,17 @@ class PlayerController(
         resetChain()
         if (source.channel.id == own.id) playOwn(own, lastUserAgent) else playCopy(source)
     }
+
+    // Sedate rewind-channels: start.
+    /** Each playlist's connection limit and the connections recordings hold on it, for channels kept for rewind (set by AppGraph). */
+    var rewindLines: (Long?) -> RewindKeepPolicy.Line = { RewindKeepPolicy.Line(limit = null, elsewhere = 0) }
+
+    /** The engine is told which playlist the next stream comes from: kept channels count connections per playlist. */
+    private fun rewindFrom(playlistId: Long?) {
+        engine.rewindPlaylistId = playlistId
+        engine.rewindLines = rewindLines
+    }
+    // Sedate rewind-channels: end.
 
     private fun markTried(url: String) {
         tried += url
@@ -370,6 +385,7 @@ class PlayerController(
         _playingFrom.value = null
         vodActive = false
         catchupUserAgent = playlist?.userAgent
+        rewindFrom(channel.playlistId) // Sedate rewind-channels
         engine.play(
             urls.first(), headers(channel), userAgent(channel, playlist?.userAgent), "${channel.stableKey}@$startMs",
             drm = DrmSupport.of(channel), alternatives = urls.drop(1),

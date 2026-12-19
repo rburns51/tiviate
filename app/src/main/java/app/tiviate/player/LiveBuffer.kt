@@ -25,7 +25,7 @@ import okhttp3.Response
  * [windowMs] on any channel. A plain MPEG-TS stream is cut at its keyframes ([TsSegmenter]); an HLS one has its
  * segments copied as they come. It is the one connection to the provider, as before. Encrypted HLS isn't buffered.
  */
-class LiveBuffer(private val dir: File, private val http: OkHttpClient, val windowMs: Long, private val startTimeoutMs: Long = START_TIMEOUT_MS, private val maxBytes: Long = MAX_BYTES) {
+class LiveBuffer(internal val dir: File, private val http: OkHttpClient, val windowMs: Long, private val startTimeoutMs: Long = START_TIMEOUT_MS, private val maxBytes: Long = MAX_BYTES) {
     private class Segment(val sequence: Long, val file: File, val durationUs: Long, val discontinuity: Boolean, val bytes: Long)
 
     /**
@@ -61,31 +61,52 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
     /** Still taking the stream in (false once it stopped for good: the engine then starts it again). */
     val alive: Boolean get() = current?.alive == true
 
-    /** Starts taking [url] in; the local list once [READY] segments are there, or null when it can't (the channel then plays as usual). */
-    suspend fun start(url: String, userAgent: String, headers: Map<String, String>): String? {
+    // Sedate rewind-channels (RewindChannels keeps buffers of channels left behind): start of the additions.
+    /** A kept channel's buffer: a dropped connection stops it (frozen) instead of reconnecting next to the viewer's channel. */
+    @Volatile var background = false
+    /** The provider's answer to the latest request that failed in the latest start (null: none, or no answer). */
+    @Volatile var lastHttpCode: Int? = null
+        private set
+    /** What the segments take on the device now. */
+    val bytesKept: Long get() = synchronized(lock) { keptBytes }
+    // Sedate rewind-channels: end of the additions.
+
+    /**
+     * Starts taking [url] in; the local list once [READY] segments are there, or null when it can't (the channel then plays as usual).
+     * [keep] (Sedate rewind-channels): a stopped buffer of the same channel carries on after what it kept, past a marked gap.
+     */
+    suspend fun start(url: String, userAgent: String, headers: Map<String, String>, keep: Boolean = false): String? {
         val run = Run(Job(scope.coroutineContext[Job]))
-        synchronized(lock) {
+        lastHttpCode = null
+        val resume = synchronized(lock) {
             current?.cancel()
             current = run
-            segments.clear()
-            nextSequence = 0
-            keptBytes = 0
-            droppedDiscontinuities = 0
-            init = null
-            newConnection = false
+            (keep && segments.isNotEmpty()).also { resume ->
+                if (resume) {
+                    newConnection = true
+                } else {
+                    segments.clear()
+                    nextSequence = 0
+                    keptBytes = 0
+                    droppedDiscontinuities = 0
+                    init = null
+                    newConnection = false
+                }
+            }
         }
-        dir.deleteRecursively()
-        if (!dir.mkdirs() || dir.usableSpace < MIN_FREE) {
+        if (!resume) dir.deleteRecursively()
+        if (!(dir.mkdirs() || dir.isDirectory) || dir.usableSpace < MIN_FREE) {
             stop(run)
             return null
         }
         // A long window of a sharp channel is many GB (two hours at 20 Mbps, about 18): at most half of what was free,
         // and never over [maxBytes]; the oldest go first, as for the window, so on a full box it is just shorter.
-        synchronized(lock) { byteCap = minOf(maxBytes, dir.usableSpace / 2) }
+        synchronized(lock) { byteCap = minOf(maxBytes, (dir.usableSpace + keptBytes) / 2) }
         val ready = CompletableDeferred<Boolean>()
+        var added = 0 // this start's own segments: a resumed buffer plays once new ones are there
         scope.launch(run.job) {
             try {
-                fill(run, url, userAgent, headers) { if (synchronized(lock) { segments.size } >= READY) ready.complete(true) }
+                fill(run, url, userAgent, headers) { if (++added >= READY) ready.complete(true) }
             } catch (e: IOException) {
                 // Can't be reached, or stopped for good.
             } finally {
@@ -162,6 +183,7 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
                     r.close()
                 }
             }
+            if (background) throw IOException("Kept channel: not reconnected") // Sedate rewind-channels
             failures = if (got > WORKING_BYTES) 1 else failures + 1
             if (failures > MAX_FAILURES) throw IOException("The channel kept stopping")
             delay(RETRY_MS)
@@ -210,7 +232,7 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
             text = try {
                 get(run, playlistUrl, userAgent, headers).use { it.body.string() }.also { failures = 0 }
             } catch (e: IOException) {
-                if (++failures > MAX_FAILURES) throw e
+                if (background || ++failures > MAX_FAILURES) throw e // Sedate rewind-channels: a kept channel isn't asked again
                 text
             }
         }
@@ -267,6 +289,7 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
         if (run.cancelled) call.cancel()
         val response = call.execute()
         if (!response.isSuccessful) {
+            if (current === run) lastHttpCode = response.code // Sedate rewind-channels: a refusal is told from a missing link
             response.close()
             throw IOException("HTTP ${response.code}")
         }
@@ -289,6 +312,6 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
         private const val MIN_FREE = 300L * 1024 * 1024
         private const val RESERVE = 200L * 1024 * 1024
         /** The byte cap's ceiling: two hours of a typical 8 Mbps HD channel. */
-        private const val MAX_BYTES = 8L * 1024 * 1024 * 1024
+        internal const val MAX_BYTES = 8L * 1024 * 1024 * 1024
     }
 }

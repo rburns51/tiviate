@@ -313,6 +313,10 @@ data class AppSettings(
     /** Rewind live TV (off by default): live channels play from Tiviate's own buffer on the device, this many minutes long. */
     val liveRewind: Boolean = false,
     val liveRewindMinutes: Int = 30,
+    /** Sedate rewind-channels: recent channels left behind that keep their rewind buffer (0 = off, the default; at most 3). */
+    val rewindChannels: Int = 0,
+    /** Sedate rewind-channels: how long, in seconds, a channel left behind keeps it (30 s to 15 min). */
+    val rewindKeepSec: Int = app.tiviate.player.RewindKeepPolicy.DEFAULT_KEEP_FOR_SECONDS,
     /** How far Left/Right (and the remote's rewind and fast-forward keys) skip in the archive, in seconds (GitHub #53). */
     val archiveSkipSec: Int = 10,
     /** "Ask if you are still watching" on live TV after this many hours without a key press (0 = off, the default). */
@@ -628,6 +632,8 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p[DOWNLOADS] = next.downloads
             p[LIVE_REWIND] = next.liveRewind
             p[LIVE_REWIND_MIN] = next.liveRewindMinutes
+            p[REWIND_CHANNELS] = next.rewindChannels // Sedate rewind-channels
+            p[REWIND_KEEP_SEC] = next.rewindKeepSec
             p[ARCHIVE_SKIP] = next.archiveSkipSec
             p[STILL_WATCHING_LIVE] = next.stillWatchingLiveHours
             p[AUTO_CRASH_REPORTS] = next.autoCrashReports
@@ -828,6 +834,8 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         downloads = p[DOWNLOADS] ?: true,
         liveRewind = p[LIVE_REWIND] ?: false,
         liveRewindMinutes = p[LIVE_REWIND_MIN] ?: 30,
+        rewindChannels = (p[REWIND_CHANNELS] ?: 0).coerceIn(0, 3), // Sedate rewind-channels
+        rewindKeepSec = p[REWIND_KEEP_SEC] ?: app.tiviate.player.RewindKeepPolicy.DEFAULT_KEEP_FOR_SECONDS,
         archiveSkipSec = p[ARCHIVE_SKIP] ?: 10,
         stillWatchingLiveHours = p[STILL_WATCHING_LIVE] ?: defaultStillWatchingLiveHours(BuildConfig.SEDATE),
         autoCrashReports = p[AUTO_CRASH_REPORTS] ?: false,
@@ -1115,6 +1123,8 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val AUTO_DELETE_FREE_GB = intPreferencesKey("auto_delete_below_free_gb")
         private val RECORDINGS_SORT = stringPreferencesKey("recordings_sort")
         private val AUTO_INSTALL_UPDATES = booleanPreferencesKey("auto_install_updates")
+        private val REWIND_CHANNELS = intPreferencesKey("rewind_channels") // Sedate rewind-channels
+        private val REWIND_KEEP_SEC = intPreferencesKey("rewind_keep_sec")
 
         fun create(context: Context): SettingsStore = forFile(context.preferencesDataStoreFile("settings"))
 
