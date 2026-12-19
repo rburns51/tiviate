@@ -107,6 +107,21 @@ class UpdateReportTest {
         )
     }
 
+    /** Live TV turned off in "What to load": every channel goes, and the report says they were removed, none added. */
+    @Test
+    fun turningLiveTvOffReportsEveryChannelRemoved() = runBlocking {
+        list = m3u(*first)
+        val id = addPlaylist()
+        h.playlistSyncer().sync(id)
+        h.now += 60_000
+        h.db.playlists().update(h.db.playlists().get(id)!!.copy(loadLive = false))
+        val report = h.playlistSyncer().sync(id).report!!
+        assertEquals(0, report.channels)
+        assertEquals(0, report.added)
+        assertEquals(3, report.removed)
+        assertTrue(report.changed)
+    }
+
     @Test
     fun aChannelThatMovedToAnotherGroupIsAChange() = runBlocking {
         list = m3u(*first)

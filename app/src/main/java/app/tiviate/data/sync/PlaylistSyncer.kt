@@ -117,7 +117,8 @@ class PlaylistSyncer(
             val before = db.channels().groupSizesBlocking(playlist.id)
             db.channels().deleteAll(playlist.id)
             db.playlists().markSynced(playlist.id, stamp, null)
-            return@withContext PlaylistSyncResult(0, 0, null, report = UpdateReport.of(stamp, before, emptyList()))
+            // Every channel there was is gone and none came: all of them count as removed.
+            return@withContext PlaylistSyncResult(0, 0, null, report = UpdateReport.of(stamp, before, before.map { app.tiviate.data.db.GroupTally(it.name, fresh = false, channels = it.channels) }))
         }
         try {
             // The groups and their sizes before this update, to tell what it changed (a scan of the
