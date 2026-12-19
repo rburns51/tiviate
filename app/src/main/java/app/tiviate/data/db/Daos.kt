@@ -45,37 +45,42 @@ interface ChannelDao {
     /** Upsert by (playlistId, stableKey); the old row id is replaced. */
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(rows: List<ChannelEntity>)
 
-    @Query(
-        """SELECT id, stableKey, epgRef, logoFallback, name, hidden, customSort, addedAt, epgOverride, renamed, ownNumber
-           FROM channel WHERE playlistId = :playlistId AND stableKey IN (:keys)""",
-    )
-    fun storedBlocking(playlistId: Long, keys: List<String>): List<StoredChannelRow>
+    /** Whole rows: a batch compares each channel with what is stored to skip rewriting unchanged rows. */
+    @Query("SELECT * FROM channel WHERE playlistId = :playlistId AND stableKey IN (:keys)")
+    fun storedBlocking(playlistId: Long, keys: List<String>): List<ChannelEntity>
 
     @Update fun updateAllBlocking(rows: List<ChannelEntity>)
 
     @Insert fun insertNewBlocking(rows: List<ChannelEntity>)
 
+    @Query("UPDATE channel SET syncStamp = :stamp WHERE id IN (:ids)")
+    fun stampBlocking(ids: List<Long>, stamp: Long)
+
     /**
      * Writes one sync batch (≤ 900 rows, the SQLite variable limit). Channels already stored are
      * updated in place: they keep their id (stable list keys) and guide link until the guide relinks,
      * and the search index stays in step (REPLACE's implicit delete skips the FTS trigger).
+     * A channel stored exactly as it would be written only gets this sync's stamp: a full UPDATE sets every
+     * column, so SQLite rewrites all four of the row's index entries, and on a resync most rows are unchanged.
      */
     @Transaction
     fun upsertBlocking(playlistId: Long, rows: List<ChannelEntity>) {
         val stored = storedBlocking(playlistId, rows.map { it.stableKey }).associateBy { it.stableKey }
         val (known, fresh) = rows.partition { it.stableKey in stored }
-        updateAllBlocking(
-            known.map { r ->
-                stored.getValue(r.stableKey).let { s ->
-                    r.copy(
-                        id = s.id, epgRef = s.epgRef, logoFallback = s.logoFallback,
-                        name = if (s.renamed) s.name else r.name, renamed = s.renamed,
-                        hidden = s.hidden, customSort = s.customSort, addedAt = s.addedAt.takeIf { it > 0 } ?: r.addedAt,
-                        epgOverride = s.epgOverride, number = s.ownNumber ?: r.number, ownNumber = s.ownNumber,
-                    )
-                }
-            },
-        )
+        val changed = ArrayList<ChannelEntity>(known.size)
+        val unchanged = HashMap<Long, MutableList<Long>>() // stamp to ids
+        for (r in known) {
+            val s = stored.getValue(r.stableKey)
+            val row = r.copy(
+                id = s.id, epgRef = s.epgRef, logoFallback = s.logoFallback,
+                name = if (s.renamed) s.name else r.name, renamed = s.renamed,
+                hidden = s.hidden, customSort = s.customSort, addedAt = s.addedAt.takeIf { it > 0 } ?: r.addedAt,
+                epgOverride = s.epgOverride, number = s.ownNumber ?: r.number, ownNumber = s.ownNumber,
+            )
+            if (row == s.copy(syncStamp = row.syncStamp)) unchanged.getOrPut(row.syncStamp) { ArrayList() } += s.id else changed += row
+        }
+        unchanged.forEach { (stamp, ids) -> stampBlocking(ids, stamp) }
+        updateAllBlocking(changed)
         insertNewBlocking(fresh)
     }
 

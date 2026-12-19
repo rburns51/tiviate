@@ -231,18 +231,3 @@ data class ChannelMatchRow(
     val logoFallback: String?,
     val epgOverride: String? = null,
 )
-
-/** What a resync keeps from a stored channel row: ids, guide links and everything the viewer chose. */
-data class StoredChannelRow(
-    val id: Long,
-    val stableKey: String,
-    val epgRef: String?,
-    val logoFallback: String?,
-    val name: String,
-    val hidden: Boolean,
-    val customSort: Int?,
-    val addedAt: Long,
-    val epgOverride: String?,
-    val renamed: Boolean,
-    val ownNumber: Int?,
-)
