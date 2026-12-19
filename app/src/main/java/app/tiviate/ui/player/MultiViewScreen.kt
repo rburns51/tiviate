@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -185,6 +186,17 @@ fun MultiViewScreen() {
     }
     // The default User-Agent and the UDP proxy from Settings, for the tiles' links.
     val prefs by produceState(graph.settings.latest) { graph.settings.screenSettings.collect { value = it } }
+    // Sedate base (multi-view parental lock + stops when hidden): Home or the TV's sleep locks again, as for the main
+    // player. A tile showing a locked channel then stays stopped on return until the PIN is given again.
+    val unlocked by graph.player.unlocked.collectAsState()
+    fun tileLocked(n: Int): Boolean = tiles[n]?.let { tc -> multiViewNeedsPin(prefs, unlocked, tc.playing?.channel ?: tc.picked) } ?: false
+    // The same, read straight from the player at the moment of return (no recomposition runs while hidden).
+    fun tileLockedNow(n: Int): Boolean =
+        tiles[n]?.let { tc -> multiViewNeedsPin(graph.settings.latest, graph.player.unlocked.value, tc.playing?.channel ?: tc.picked) } ?: false
+    LifecycleStartEffect(Unit) {
+        if ((0 until TILES).any { tileLockedNow(it) } && graph.player.pinRequest.value == null) graph.player.pinRequest.value = {}
+        onStopOrDispose { }
+    }
 
     // The channel on screen starts in the first tile (from the playlist it was playing from); the main player rests meanwhile.
     LaunchedEffect(Unit) {
@@ -263,7 +275,7 @@ fun MultiViewScreen() {
                     val i = order.indexOf(n)
                     if (i < shown) key(n) {
                         Tile(
-                            choice = tiles[n], index = i, selected = i == selected, http = graph.http, settings = prefs,
+                            choice = tiles[n], index = i, selected = i == selected, http = graph.http, settings = prefs, locked = tileLocked(n), lockedNow = { tileLockedNow(n) },
                             modifier = Modifier.layoutId(i).pointerInput(i) {
                                 detectTapGestures(onDoubleTap = { makeMain(i) }, onLongPress = { makeMain(i) }) { if (selected == i) picking = true else selected = i }
                             },
@@ -414,7 +426,7 @@ private suspend fun withinLimit(graph: AppGraph, c: ChannelEntity, others: List<
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHttpClient, settings: AppSettings, modifier: Modifier) {
+private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHttpClient, settings: AppSettings, locked: Boolean, lockedNow: () -> Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val stream = choice?.playing
     var playing by remember { mutableStateOf(false) }
@@ -428,6 +440,7 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
     }
     // False while Tiviate is off screen (Home, the TV's sleep, another app): then nothing may open the tile's stream again.
     var shown by remember { mutableStateOf(true) }
+    val isLocked by rememberUpdatedState(lockedNow)
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; if (isPlaying) failed = false }
@@ -438,7 +451,7 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
             }
             // Live TV never "ends": the provider closed the connection, so open it again.
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED && shown) player?.let { it.seekToDefaultPosition(); it.prepare(); it.play() }
+                if (state == Player.STATE_ENDED && shown && !isLocked()) player?.let { it.seekToDefaultPosition(); it.prepare(); it.play() }
             }
         }
         player?.addListener(listener)
@@ -449,12 +462,19 @@ private fun Tile(choice: TileChoice?, index: Int, selected: Boolean, http: OkHtt
     // just before Home waits here too.
     LifecycleStartEffect(player) {
         shown = true
-        player?.let { if (it.playbackState == Player.STATE_IDLE) { it.seekToDefaultPosition(); it.prepare() }; it.play() }
+        if (!isLocked()) player?.let { if (it.playbackState == Player.STATE_IDLE) { it.seekToDefaultPosition(); it.prepare() }; it.play() }
         onStopOrDispose { shown = false; player?.stop() }
     }
+    // Locked again while hidden: the tile waits; once the PIN is given it opens its stream, at the live edge.
+    // Only on the change from locked to unlocked: a tile made while hidden still waits for the return (above).
+    var wasLocked by remember(player) { mutableStateOf(locked) }
+    LaunchedEffect(player, locked) {
+        if (wasLocked && !locked && player != null && shown && player.playbackState == Player.STATE_IDLE) { player.seekToDefaultPosition(); player.prepare(); player.play() }
+        wasLocked = locked
+    }
     // A tile that failed tries again every few seconds (providers drop extra connections now and then).
-    LaunchedEffect(player, failed, shown) {
-        if (player != null && failed && shown) { delay(4_000); if (shown) { player.prepare(); player.play() } }
+    LaunchedEffect(player, failed, shown, locked) {
+        if (player != null && failed && shown && !locked) { delay(4_000); if (shown && !isLocked()) { player.prepare(); player.play() } }
     }
     LaunchedEffect(player, selected) { player?.volume = if (selected) 1f else 0f }
     Box(
