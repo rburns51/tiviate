@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Sedate TV: try merging upstream Tiviate into sedate/main every night at 03:00 (see nightly-upstream-merge.sh).
+  Not installed by anything. The script path below is the copy in the sedate-main worktree, so this branch must be
+  merged into sedate/main (and that worktree be on it) first. If the Mac sleeps at 03:00, launchd runs it on wake.
+  Result: ~/Developer/tiviate-artifacts/nightly-merge/LATEST.md
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>us.sedation.tv.nightly-merge</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>__HOME__/Developer/tiviate-worktrees/sedate-main/sedate-tools/nightly-upstream-merge.sh</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>3</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>JAVA_HOME</key>
+        <string>/opt/homebrew/opt/openjdk@17</string>
+        <key>ANDROID_HOME</key>
+        <string>__HOME__/Library/Android/sdk</string>
+    </dict>
+    <key>WorkingDirectory</key>
+    <string>__HOME__/Developer</string>
+    <key>StandardOutPath</key>
+    <string>__HOME__/Developer/tiviate-artifacts/nightly-merge/launchd.log</string>
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Developer/tiviate-artifacts/nightly-merge/launchd.log</string>
+    <key>LowPriorityIO</key>
+    <true/>
+    <key>Nice</key>
+    <integer>10</integer>
+    <key>RunAtLoad</key>
+    <false/>
+</dict>
+</plist>
