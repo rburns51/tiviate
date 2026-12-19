@@ -2,6 +2,12 @@ package app.tiviate.ui.player
 
 import androidx.compose.foundation.background
 import app.tiviate.player.PlaybackIssue
+import app.tiviate.player.KeepTrying
+import app.tiviate.player.PlayerController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import app.tiviate.data.db.ChannelEntity
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeJoin
@@ -80,6 +86,27 @@ fun NumberBadge(text: String) {
 fun Toast(text: String) {
     Box(Modifier.fillMaxSize().padding(bottom = 64.dp), contentAlignment = Alignment.BottomCenter) {
         Text(text, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize), modifier = Modifier.background(Tokens.Raised, Tokens.Shape).padding(horizontal = if (Tokens.minimal) 16.dp else 20.dp, vertical = if (Tokens.minimal) 8.dp else 12.dp))
+    }
+}
+
+/**
+ * "Tiviate keeps trying automatically", as the "Can't reach the stream" card says: while the card is on screen and the app
+ * is in front (resumed), it presses Try again by itself after the controller's growing pause. Each press makes the card go,
+ * which ends this; the card coming back starts it again, one step further on. Another channel, leaving the player or
+ * the app going to the background (not resumed) stop it too. Put next to every card with a Try again button.
+ */
+@Composable
+fun KeepTryingWhileShown(player: PlayerController, issue: PlaybackIssue, channel: ChannelEntity?) {
+    if (!KeepTrying.applies(issue)) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(issue, channel?.playlistId, channel?.stableKey, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val pause = player.keepTryingPauseMs() ?: break
+                delay(pause)
+                if (!player.retryAutomatically()) break
+            }
+        }
     }
 }
 

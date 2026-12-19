@@ -146,7 +146,7 @@ class PlayerController(
         get() {
             engineOrNull?.let { return it }
             if (Looper.myLooper() == Looper.getMainLooper()) {
-                return Media3Engine(context, http, settings).also { engineOrNull = it; it.onEnded = ::archiveEnded; it.onGiveUp = ::failover; it.onArchiveIgnored = ::archiveIgnored }
+                return Media3Engine(context, http, settings).also { engineOrNull = it; it.onEnded = ::archiveEnded; it.onGiveUp = ::failover; it.onArchiveIgnored = ::archiveIgnored; it.onPlaying = keepTrying::reset }
             }
             val created = java.util.concurrent.CompletableFuture<Media3Engine>()
             Handler(Looper.getMainLooper()).post { created.complete(engine) }
@@ -296,6 +296,43 @@ class PlayerController(
         } else {
             playOwn(own, lastUserAgent)
         }
+    }
+
+    /** The pauses of the error card's own Try again ("Tiviate keeps trying automatically"). */
+    private val keepTrying = KeepTrying()
+
+    /** What the card is about: the viewer's channel (or its archived programme). Null for films. */
+    private fun keepTryingKey(): String? {
+        val own = _current.value ?: return null
+        if (vodActive) return null
+        return "${own.playlistId}:${own.stableKey}" + (_catchup.value?.let { "@${it.startMs}" } ?: "")
+    }
+
+    /**
+     * How long the error card on screen waits before trying again by itself; null when the card doesn't promise it
+     * (only "Can't reach the stream" does), no card is up, or it has tried for about half an hour. The card's timer runs only
+     * while it is on screen.
+     */
+    fun keepTryingPauseMs(): Long? {
+        val key = keepTryingKey() ?: return null
+        if (!KeepTrying.applies(engineOrNull?.state?.value?.issue)) return null
+        return keepTrying.pauseMs(key)
+    }
+
+    /**
+     * The card's automatic Try again: exactly the button's [retry] (the old connection was stopped when the card came up),
+     * and only while that card is still showing in front, so never a second connection while one is being tried.
+     */
+    fun retryAutomatically(): Boolean {
+        val key = keepTryingKey() ?: return false
+        if (!foreground || !KeepTrying.applies(engineOrNull?.state?.value?.issue)) return false
+        // A locked channel whose unlock ran out while the card showed: no reconnect (and no PIN request) behind the viewer's back.
+        if (!allowed(_current.value ?: return false)) return false
+        if (keepTrying.pauseMs(key) == null) return false // tried for about half an hour: only the button now
+        keepTrying.tried(key)
+        app.tiviate.data.EventLog.note("Player", "Can't reach the stream: trying again by itself")
+        retry()
+        return true
     }
 
     private fun headers(channel: ChannelEntity) = channel.requestHeaders()

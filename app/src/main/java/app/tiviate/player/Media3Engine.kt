@@ -151,6 +151,9 @@ class Media3Engine(
     /** The stream failed for good; true = the caller takes over and calls [showIssue] if nothing else plays. */
     var onGiveUp: ((PlaybackIssue, String?) -> Boolean)? = null
 
+    /** The stream started playing (after a connect or reconnect). */
+    var onPlaying: (() -> Unit)? = null
+
     /** The caller is finding another link: the spinner stays although the player is idle. */
     private var handingOver = false
 
@@ -235,6 +238,7 @@ class Media3Engine(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 reconnector.onPlaying()
+                onPlaying?.invoke()
                 request?.let {
                     if (!it.played) {
                         // The settings that change what is heard, for a report on a silent channel (TOX3 reports).

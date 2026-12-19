@@ -866,6 +866,7 @@ fun PlayerScreen() {
         }
 
         playback.issue?.let { issue ->
+            KeepTryingWhileShown(graph.player, issue, current)
             ErrorCard(
                 issue = issue,
                 detail = playback.issueDetail,

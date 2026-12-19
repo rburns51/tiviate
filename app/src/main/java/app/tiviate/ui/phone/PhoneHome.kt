@@ -138,6 +138,7 @@ fun PhoneHome() {
                 ) { Icon(Icons.Rounded.PlayCircle, contentDescription = t("Play"), tint = Tokens.Text, modifier = Modifier.size(64.dp)) }
                 playback.issue != null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t(playback.issue!!.title), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))
+                    app.tiviate.ui.player.KeepTryingWhileShown(graph.player, playback.issue!!, current)
                     app.tiviate.ui.components.ActionButton(t("Try again"), { graph.player.retry() }, modifier = Modifier.minimalTouchTarget())
                 }
                 playback.isBuffering -> Spinner(40.dp)
