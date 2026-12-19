@@ -111,7 +111,7 @@ private fun GuideScreenBody() {
     val items = vm.channels.collectAsLazyPagingItems()
 
     val now = rememberNow(30_000)
-    val state = remember { GuideState(System.currentTimeMillis()) }
+    val state = remember { GuideState(System.currentTimeMillis(), windowMs = tvGuideWindowMs(graph.settings.latest.tvGuideMinutes)) }
     var tick by remember { mutableIntStateOf(0) } // bumps after every GuideState change
     var initialised by remember(category) { mutableStateOf(false) }
     LaunchedEffect(ready) { if (!ready) initialised = false }
@@ -130,6 +130,8 @@ private fun GuideScreenBody() {
     val archiveDays by remember(playlist?.id) { playlist?.id?.let { graph.db.channels().archiveDays(it) } ?: kotlinx.coroutines.flow.flowOf(0) }
         .collectAsStateWithLifecycle(0)
     LaunchedEffect(settings.epgPastDays, archiveDays) { state.pastDays = maxOf(settings.epgPastDays, archiveDays) }
+    // Sedate TV: Settings → TV guide → time across the guide.
+    LaunchedEffect(settings.tvGuideMinutes) { state.windowMs = tvGuideWindowMs(settings.tvGuideMinutes); tick++ }
     val libraryCount by remember(playlist?.id) { graph.library.shownCount(playlist?.id) }
         .collectAsStateWithLifecycle(0)
     // Profiles: a kids profile has no Movies & Series here; the side menu names who is watching.
@@ -366,17 +368,73 @@ private fun GuideScreenBody() {
         return true
     }
 
+    // Sedate TV: a held Left or Right jumps a day (GuideDays.kt); a short press moves one programme as before.
+    val leftHold = remember { DayHold() }
+    val rightHold = remember { DayHold() }
+    var dayNote by remember { mutableStateOf<String?>(null) }
+    var dayNoteShown by remember { mutableIntStateOf(0) }
+    LaunchedEffect(dayNoteShown) { if (dayNote != null) { kotlinx.coroutines.delay(1_600); dayNote = null } }
+    val dayPattern = remember { runCatching { android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEEdMMMM") }.getOrDefault("EEEE d MMMM") }
+
+    fun jumpDay(forward: Boolean) {
+        val refs = (listOfNotNull(channelAt(state.row)?.epgRef) + visibleRefs).distinct()
+        scope.launch {
+            val range = vm.guideRange(refs)
+            val tz = java.util.TimeZone.getDefault()
+            when (val r = dayJump(state.focusTimeMs, forward, range?.first, range?.second, state.minStartMs, state.maxEndMs, tz)) {
+                is DayJump.To -> {
+                    // Same row, same time of day, the view moved by the same amount so the grid looks as it did.
+                    state.panBy(r.focusMs - state.focusTimeMs)
+                    state.tapAt(state.row, r.focusMs, rowProgrammes(state.row))
+                    keepRowVisible()
+                    tick++
+                    dayNote = dayJumpLabel(r.focusMs, System.currentTimeMillis(), tz, java.util.Locale.getDefault(), dayPattern) { days ->
+                        when (days) { 0 -> t("Today"); 1 -> t("Tomorrow"); -1 -> t("Yesterday"); else -> null }
+                    }
+                }
+                is DayJump.End -> dayNote = if (r.forward) t("The guide has no programmes that far ahead.") else t("The guide has no programmes that far back.")
+            }
+            dayNoteShown++
+        }
+    }
+
+    /** Left or Right moving in time: the press steps, the hold jumps a day. True when the key was used. */
+    fun timeKey(native: AndroidKeyEvent, hold: DayHold, forward: Boolean): Boolean {
+        when (native.action) {
+            AndroidKeyEvent.ACTION_DOWN -> when (hold.onDown(native.repeatCount, native.downTime, native.eventTime)) {
+                HoldStep.Step -> {
+                    state.keepUpWith(System.currentTimeMillis(), rowProgrammes(state.row))
+                    state.moveTime(if (forward) +1 else -1, rowProgrammes(state.row))
+                    keepRowVisible()
+                    tick++
+                }
+                HoldStep.Jump -> jumpDay(forward)
+                HoldStep.None -> Unit
+            }
+            AndroidKeyEvent.ACTION_UP -> {
+                val owned = hold.owns(native.downTime)
+                hold.onUp()
+                return owned
+            }
+        }
+        return true
+    }
+
     fun handleKey(native: AndroidKeyEvent): Boolean {
         if (tabsFocused || listView) return handleListKey(native)
+        // Sedate TV: Right moves in time by press, and jumps a day by hold.
+        if (native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT) return timeKey(native, rightHold, forward = true)
+        // A held Left that is counting towards a day goes on counting, wherever the focus has got to.
+        if (native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT && leftHold.owns(native.downTime)) {
+            if (native.action == AndroidKeyEvent.ACTION_UP) leftPress.onKey(native)
+            timeKey(native, leftHold, forward = false)
+            return true
+        }
         // Left on the programme on air opens the groups column; a long Left (or Left elsewhere) moves in time.
         if (native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT) {
             state.keepUpWith(System.currentTimeMillis(), rowProgrammes(state.row)) // what is on air right now, as for Right
             if (!state.leftOpensGroups(System.currentTimeMillis())) {
-                if (native.action == AndroidKeyEvent.ACTION_DOWN) {
-                    state.moveTime(-1, rowProgrammes(state.row))
-                    keepRowVisible()
-                    tick++
-                }
+                timeKey(native, leftHold, forward = false)
                 return true
             }
             // "Left goes back to aired programmes" (Settings): on a channel with an archive, a long Left opens the groups.
@@ -385,7 +443,7 @@ private fun GuideScreenBody() {
             val back = { state.moveTime(-1, rowProgrammes(state.row)); keepRowVisible(); tick++ }
             when (leftPress.onKey(native)) {
                 KeyAction.Short -> if (toArchive) back() else { side = SideNav.GROUPS }
-                KeyAction.Long -> if (toArchive) { side = SideNav.GROUPS } else back()
+                KeyAction.Long -> if (toArchive) { side = SideNav.GROUPS } else { back(); leftHold.adopt(native.downTime) }
                 KeyAction.None -> Unit
             }
             return true
@@ -424,9 +482,8 @@ private fun GuideScreenBody() {
                 visibleRows().let { n -> state.moveRow(-n, rows, rowProgrammes((state.row - n).coerceAtLeast(0))) }
             AndroidKeyEvent.KEYCODE_CHANNEL_DOWN, AndroidKeyEvent.KEYCODE_PAGE_DOWN ->
                 visibleRows().let { n -> state.moveRow(n, rows, rowProgrammes((state.row + n).coerceAtMost(rows - 1))) }
-            AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> state.moveTime(+1, rowProgrammes(state.row))
-            AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD, AndroidKeyEvent.KEYCODE_MEDIA_NEXT -> state.jumpHours(2, rowProgrammes(state.row))
-            AndroidKeyEvent.KEYCODE_MEDIA_REWIND, AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS -> state.jumpHours(-2, rowProgrammes(state.row))
+            AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD, AndroidKeyEvent.KEYCODE_MEDIA_NEXT -> state.jumpHours(pageHours(state.windowMs), rowProgrammes(state.row))
+            AndroidKeyEvent.KEYCODE_MEDIA_REWIND, AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS -> state.jumpHours(-pageHours(state.windowMs), rowProgrammes(state.row))
             AndroidKeyEvent.KEYCODE_MENU -> { openSheet(); return true }
             // The Guide key: this channel's programmes; again: back to the video.
             AndroidKeyEvent.KEYCODE_GUIDE -> { openList(); tick++; return true }
@@ -603,7 +660,8 @@ private fun GuideScreenBody() {
                     }
                     return@Column
                 }
-                GuideHeader(viewStart, state.windowMs, state.slotMs, stripWidth, dayLabel(viewStart, now) + "  ·  " + categoryLabel(category), nowMs = now)
+                val rulerStep = rulerStepMs(state.windowMs, stripWidth.value, androidx.compose.ui.platform.LocalDensity.current.fontScale, state.slotMs)
+                GuideHeader(viewStart, state.windowMs, rulerStep, stripWidth, dayLabel(viewStart, now) + "  ·  " + categoryLabel(category), nowMs = now)
                 // Touch screens (a tablet held sideways) and pointers (an air mouse on a TV box, TOX3 report #70; TVs once
                 // ignored them): drag sideways through time, up and down through channels; a click picks, a second plays.
                 val stripPx = with(androidx.compose.ui.platform.LocalDensity.current) { stripWidth.toPx() }
@@ -648,7 +706,7 @@ private fun GuideScreenBody() {
                                 Modifier.pointerInput(i, viewStart, rowList) {
                                     // A tap selects the programme under the finger; tapping it again plays (like OK).
                                     detectTapGestures { pos ->
-                                        val at = viewStart + ((pos.x - channelPx).coerceAtLeast(0f) / stripPx * windowMs).toLong()
+                                        val at = xToTime(pos.x - channelPx, viewStart, windowMs, stripPx)
                                         val block = state.blockAt(rowList, at)
                                         tabsFocused = false
                                         if (i == state.row && state.focused == block) onOk() else { state.tapAt(i, at, rowList); tick++ }
@@ -680,6 +738,7 @@ private fun GuideScreenBody() {
                         }
                     }
                     }
+                    GuideDayBadge(dayNote, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
                 }
             }
         }

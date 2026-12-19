@@ -20,12 +20,20 @@ data class FocusBlock(val startMs: Long, val stopMs: Long, val programme: Progra
 class GuideState(
     nowMs: Long,
     val slotMs: Long = 30 * 60_000L,
-    val windowMs: Long = 2 * 60 * 60_000L,
+    windowMs: Long = 2 * 60 * 60_000L,
     private val tzOffsetMs: Long = TimeZone.getDefault().getOffset(nowMs).toLong(),
     pastMs: Long = 24 * 60 * 60_000L,
     private val futureMs: Long = 7 * 24 * 60 * 60_000L,
 ) {
     private var clockMs = nowMs
+
+    /** The time across the strip (Sedate TV: Settings → TV guide → hours across the guide). A new span keeps the focus in view. */
+    var windowMs: Long = windowMs
+        set(value) {
+            if (value <= 0 || value == field) return
+            field = value
+            viewStartMs = clampView(if (focusTimeMs >= viewStartMs + value) floorToSlot(focusTimeMs) else viewStartMs)
+        }
     private var pastWindowMs = pastMs
 
     /** "Days of past programmes to keep": how far back the guide scrolls. */
