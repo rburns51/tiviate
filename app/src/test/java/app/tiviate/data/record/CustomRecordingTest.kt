@@ -165,4 +165,31 @@ class CustomRecordingTest {
         assertFalse(name, Regex("""[\\/:*?"<>|]""").containsMatchIn(name))
         assertTrue(name, name.startsWith("News_24_ _HD_ - News_24_ _HD_ - "))
     }
+
+    @Test
+    fun aDialogLeftOpenPastMidnightKeepsTheDayItWasOpenedOn() {
+        // Opened at 23:58: the default is tomorrow at 0:00. OK is pressed at 0:00:30, the next day.
+        val opened = at(12, 18, 23, 58)
+        val pressed = at(12, 19, 0, 0, 30)
+        val start = CustomRecording.defaultStart(opened, zone)
+        val slot = CustomRecording.slot(pressed, start, 30, zone, dayZeroMs = opened)
+        assertEquals("the midnight chosen, already here: it starts now, not a day later", pressed, slot.startMs)
+        // A later day keeps its date too: Sunday 20 December, chosen on Friday evening.
+        assertEquals(at(12, 20, 21, 0), CustomRecording.slot(pressed, Start(2, 21, 0), 60, zone, dayZeroMs = opened).startMs)
+        // Its name follows the clock: Sunday is now tomorrow, and the day the dialog opened is a date.
+        fun label(day: Int) = CustomRecording.dayLabel(day, pressed, zone, Locale.UK, "Today", "Tomorrow", dayZeroMs = opened)
+        assertEquals("Tomorrow", label(2))
+        assertEquals("Today", label(1))
+        assertEquals("Fri 18 Dec", label(0))
+    }
+
+    @Test
+    fun theRecordCardAsksHowLongOnlyWhenTheGuideTrulyHasNothingOnAir() {
+        val onAir = app.tiviate.data.db.ProgrammeEntity(sourceId = 1, epgRef = "a", generation = 1, startMs = 0, stopMs = Long.MAX_VALUE, title = "Show")
+        assertTrue("no guide at all", CustomRecording.asksLength(null, emptyMap()))
+        assertTrue("the guide has nothing now", CustomRecording.asksLength("a", mapOf("a" to app.tiviate.data.NowNext(null, null))))
+        assertFalse("a programme on air", CustomRecording.asksLength("a", mapOf("a" to app.tiviate.data.NowNext(onAir, null))))
+        // The player has not loaded the guide yet: Record does what it always did, rather than ask.
+        assertFalse("not loaded yet", CustomRecording.asksLength("a", emptyMap()))
+    }
 }

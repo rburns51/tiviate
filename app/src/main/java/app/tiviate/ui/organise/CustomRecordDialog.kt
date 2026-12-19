@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,10 +54,12 @@ fun CustomRecordDialog(channel: ChannelEntity, onDismiss: () -> Unit, onBook: (s
     val zone = remember { TimeZone.getDefault() }
     // Ticks so the button's times stay true while the dialog is open (a start that becomes past turns into "now").
     val now = rememberNow(15_000)
-    var start by remember { mutableStateOf(CustomRecording.defaultStart(System.currentTimeMillis(), zone)) }
+    // The day the days count from: kept while the dialog is open, so midnight doesn't move the chosen date.
+    var opened by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var start by remember { mutableStateOf(CustomRecording.defaultStart(opened, zone)) }
     var length by remember { mutableIntStateOf(CustomRecording.DEFAULT_LENGTH) }
     var booked by remember { mutableStateOf(false) }
-    val slot = CustomRecording.slot(now, start, length, zone)
+    val slot = CustomRecording.slot(now, start, length, zone, opened)
     val is24 = remember(context) { android.text.format.DateFormat.is24HourFormat(context) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusSoon(first) }
@@ -83,7 +86,7 @@ fun CustomRecordDialog(channel: ChannelEntity, onDismiss: () -> Unit, onBook: (s
             Text(channel.name, maxLines = 1, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
             val today = t("Today")
             val tomorrow = t("Tomorrow")
-            StepRow(t("Day"), CustomRecording.dayLabel(start.day, now, zone, Locale.getDefault(), today, tomorrow), "custom_record_day", Modifier.focusRequester(first)) {
+            StepRow(t("Day"), CustomRecording.dayLabel(start.day, now, zone, Locale.getDefault(), today, tomorrow, opened), "custom_record_day", Modifier.focusRequester(first)) {
                 start = start.copy(day = CustomRecording.stepDay(start.day, it))
             }
             StepRow(t("Hour"), hourLabel(start.hour, is24), "custom_record_hour") { start = start.copy(hour = CustomRecording.stepHour(start.hour, it)) }
@@ -100,9 +103,12 @@ fun CustomRecordDialog(channel: ChannelEntity, onDismiss: () -> Unit, onBook: (s
                     if (booked) return@ActionButton
                     booked = true
                     val at = System.currentTimeMillis()
-                    CustomRecording.slot(at, start, length, zone).let { onBook(it.startMs, it.stopMs) }
+                    CustomRecording.slot(at, start, length, zone, opened).let { onBook(it.startMs, it.stopMs) }
                 }, primary = true, tag = "custom_record_book")
-                ActionButton(t("Now"), { start = CustomRecording.nowStart(System.currentTimeMillis(), zone) }, tag = "custom_record_now")
+                ActionButton(t("Now"), {
+                    opened = System.currentTimeMillis()
+                    start = CustomRecording.nowStart(opened, zone)
+                }, tag = "custom_record_now")
                 ActionButton(t("Cancel"), onDismiss, tag = "custom_record_cancel")
             }
         }

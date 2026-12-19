@@ -272,11 +272,12 @@ fun PlayerScreen() {
                     if (running != null) {
                         graph.appScope.launch { app.tiviate.data.record.Recordings.stop(context, running.id) }
                         vm.showToast(t("Recording stopped"))
-                    } else if (c.epgRef?.let(vm.nowNext::get)?.now == null) {
+                    } else if (app.tiviate.data.record.CustomRecording.asksLength(c.epgRef, vm.nowNext)) {
                         // Nothing on air in the guide: the viewer picks how long (it was always an hour).
                         pick("option_record", PickerKind.RECORD_LENGTH)
                     } else {
-                        // The programme on air (to its end), or an hour when it ends within minutes.
+                        // The programme on air (to its end), or an hour when it ends within minutes or the guide
+                        // is still loading.
                         val now = System.currentTimeMillis()
                         val programme = c.epgRef?.let(vm.nowNext::get)?.now
                         val until = programme?.stopMs?.takeIf { it > now + 5 * 60_000 }?.plus(app.tiviate.data.record.Recordings.lateMs(settings)) ?: (now + 60 * 60_000)
