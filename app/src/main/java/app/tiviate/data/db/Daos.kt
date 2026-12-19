@@ -11,6 +11,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import app.tiviate.data.ChannelQuery
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 @Dao
 interface PlaylistDao {
@@ -109,34 +110,40 @@ interface ChannelDao {
     @Query("SELECT * FROM channel WHERE playlistId = :playlistId AND epgRef IS NULL AND hidden = 0 ORDER BY sortIndex")
     suspend fun withoutGuide(playlistId: Long): List<ChannelEntity>
 
-    /** Groups shown in the lists: not hidden, in the viewer's order (then playlist order), with own names. */
-    @Query(
-        """SELECT c.groupName AS name, COUNT(*) AS count, MAX(gp.displayName) AS label FROM channel c
-           LEFT JOIN group_pref gp ON gp.playlistId = c.playlistId AND gp.name = c.groupName
-           WHERE c.playlistId = :playlistId AND c.hidden = 0 AND COALESCE(gp.hidden, 0) = 0 AND ${ChannelQuery.KIDS_OK}
-           GROUP BY c.groupName ORDER BY COALESCE(MIN(gp.position), 1000000 + MIN(c.sortIndex))""",
-    )
-    fun categories(playlistId: Long): Flow<List<CategoryRow>>
-
     /**
-     * Every provider group, hidden ones too, for "Manage groups"; also hidden groups whose channels weren't loaded
-     * ("Don't load hidden groups"), so they can be shown again.
+     * Every group of the playlist with what both group lists need, in no order; also hidden groups whose channels weren't
+     * loaded ("Don't load hidden groups"), so they can be shown again. The lists below put them in order with [inViewerOrder].
      */
     @Query(
-        """SELECT name, label, count, hidden, position FROM (
-             SELECT c.groupName AS name, MAX(gp.displayName) AS label, COUNT(*) AS count, COALESCE(MAX(gp.hidden), 0) AS hidden,
-               MIN(gp.position) AS position, COALESCE(MIN(gp.position), 1000000 + MIN(c.sortIndex)) AS ord FROM channel c
-             LEFT JOIN group_pref gp ON gp.playlistId = c.playlistId AND gp.name = c.groupName
-             WHERE c.playlistId = :playlistId AND c.groupName IS NOT NULL
-             GROUP BY c.groupName
-             UNION ALL
-             SELECT gp.name AS name, gp.displayName AS label, 0 AS count, 1 AS hidden, gp.position AS position,
-               COALESCE(gp.position, 2000000) AS ord FROM group_pref gp
-             WHERE gp.playlistId = :playlistId AND gp.hidden = 1
-               AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.playlistId = gp.playlistId AND c.groupName = gp.name))
-           ORDER BY ord""",
+        """SELECT c.groupName AS name, MAX(gp.displayName) AS label, COUNT(*) AS count,
+             SUM(CASE WHEN c.hidden = 0 AND ${ChannelQuery.KIDS_OK} THEN 1 ELSE 0 END) AS shown,
+             COALESCE(MAX(gp.hidden), 0) AS hidden, MIN(gp.position) AS position, MIN(c.sortIndex) AS firstIndex,
+             MIN(CASE WHEN c.hidden = 0 AND ${ChannelQuery.KIDS_OK} THEN c.sortIndex END) AS shownFirstIndex
+           FROM channel c LEFT JOIN group_pref gp ON gp.playlistId = c.playlistId AND gp.name = c.groupName
+           WHERE c.playlistId = :playlistId
+           GROUP BY c.groupName
+           UNION ALL
+           SELECT gp.name, gp.displayName, 0, 0, 1, gp.position, NULL, NULL FROM group_pref gp
+           WHERE gp.playlistId = :playlistId AND gp.hidden = 1
+             AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.playlistId = gp.playlistId AND c.groupName = gp.name)""",
     )
-    fun allGroups(playlistId: Long): Flow<List<GroupRow>>
+    fun groupOrderRows(playlistId: Long): Flow<List<GroupOrderRow>>
+
+    /**
+     * Groups shown in the lists: not hidden, with channels the viewer sees, in the viewer's order, with own names.
+     * Ordered over every group, hidden ones too, so a new group next to a hidden one sits where Manage groups shows it.
+     */
+    fun categories(playlistId: Long): Flow<List<CategoryRow>> = groupOrderRows(playlistId).map { rows ->
+        inViewerOrder(rows, { it.position }, { it.shownFirstIndex ?: it.firstIndex })
+            .filter { !it.hidden && it.shown > 0 }
+            .map { CategoryRow(it.name, it.shown, it.label) }
+    }
+
+    /** Every provider group, hidden ones too, for "Manage groups", in the same order as [categories]. */
+    fun allGroups(playlistId: Long): Flow<List<GroupRow>> = groupOrderRows(playlistId).map { rows ->
+        inViewerOrder(rows.filter { it.name != null }, { it.position }, { it.firstIndex })
+            .map { GroupRow(it.name!!, it.label, it.count, it.hidden, it.position) }
+    }
 
     @RawQuery(observedEntities = [ChannelEntity::class, FavoriteEntity::class, HistoryEntity::class, GroupPrefEntity::class, CustomGroupMemberEntity::class])
     fun pageRaw(query: SupportSQLiteQuery): PagingSource<Int, ChannelEntity>
