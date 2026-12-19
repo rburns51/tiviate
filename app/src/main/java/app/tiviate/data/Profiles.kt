@@ -120,9 +120,13 @@ class Profiles(private val db: TiviateDatabase, private val settings: SettingsSt
             }
         }
 
-        /** Switching from [active] to [target] needs the PIN: leaving a kids profile, or a grown-up one that asks for it. */
+        /**
+         * Switching from [active] to [target] needs the PIN: leaving a kids profile, or a grown-up one that asks for it.
+         * Only while a PIN is set: with none ("Forgot PIN?" removed it) no PIN pad could open, and the family would be
+         * shut in the kids profile.
+         */
         fun needsPin(s: AppSettings, active: ProfileEntity?, target: ProfileEntity): Boolean =
-            target.id != active?.id && (active?.kids == true || (s.pinHash != null && target.id.toString() in s.lockedProfiles))
+            target.id != active?.id && s.pinHash != null && (active?.kids == true || target.id.toString() in s.lockedProfiles)
 
         /** A group of a playlist, as a kids profile keeps it. */
         fun groupKey(playlistId: Long, group: String) = "$playlistId$US$group"
