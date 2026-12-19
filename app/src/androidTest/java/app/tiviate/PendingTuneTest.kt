@@ -89,6 +89,9 @@ class PendingTuneTest {
     fun openingSettingsDropsATypedNumber() {
         Remote.press(KeyEvent.KEYCODE_3)
         Remote.press(KeyEvent.KEYCODE_PROG_RED)
+        // Under the test rule the screens change only when the rule lets frames run: without this wait Settings
+        // came up after the number had already tuned on the player, and the test proved nothing.
+        rule.waitUntil(1_000) { rule.onAllNodesWithTagExists("settings_screen") }
         waitPastPendingTune()
         rule.waitForIdle()
         assertNull("nothing plays behind Settings", current())
