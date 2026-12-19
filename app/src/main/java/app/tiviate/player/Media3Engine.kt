@@ -400,13 +400,17 @@ class Media3Engine(
             if (prefsChanged) applyPreferences(newSettings, keepOverrides = true)
             return
         }
+        val place = placeToKeep()
         player.removeListener(listener)
         player.release()
         player = buildPlayer(newSettings)
         applyPreferences(newSettings)
         boundView?.player = player
-        if (request != null) startCurrent(keepPlace = true)
+        if (request != null) startCurrent(keepPlace = true, keptPlaceMs = place)
     }
+
+    /** Where a film or an archive is, read before its player is let go: the new player would only say 0. */
+    private fun placeToKeep(): Long? = if (isFilm() && player.playbackState != Player.STATE_ENDED) player.currentPosition else null
 
     override fun play(
         url: String, headers: Map<String, String>, userAgent: String, channelKey: String, startAtMs: Long, drm: DrmSpec?, manifestMime: String?,
@@ -436,11 +440,13 @@ class Media3Engine(
     /** A film keeps its place when reconnecting or resuming after a long pause. */
     private fun isFilm(): Boolean = request?.film == true || archiveSpan != null
 
-    private fun startCurrent(keepPlace: Boolean = false) {
+    /** [keptPlaceMs]: the place read from the player this one replaces (see [placeToKeep]). */
+    private fun startCurrent(keepPlace: Boolean = false, keptPlaceMs: Long? = null) {
         val r = request ?: return
         handingOver = false
         // A film reconnecting mid-way carries on where it was (at its end it starts again, as before).
-        val place = if (keepPlace && isFilm() && player.playbackState != Player.STATE_ENDED) player.currentPosition
+        val place = if (keepPlace && keptPlaceMs != null) keptPlaceMs
+            else if (keepPlace && isFilm() && player.playbackState != Player.STATE_ENDED) player.currentPosition
             else r.startAtMs.takeIf { it > 0 && !r.played }
                 // An archive starts at the programme's start: some servers hand it as a list the player reads as live, whose
                 // default place is its live end, "now" (GitHub #16, EDEM). 1 ms, not 0: Media3 reads a start of 0 as "no start given".
@@ -528,12 +534,13 @@ class Media3Engine(
 
     /** A new player with the decoders chosen now, carrying on where the stream was. */
     private fun rebuildAndResume() {
+        val place = placeToKeep()
         player.removeListener(listener)
         player.release()
         player = buildPlayer(settings)
         applyPreferences(settings)
         boundView?.player = player
-        startCurrent(keepPlace = true)
+        startCurrent(keepPlace = true, keptPlaceMs = place)
     }
 
     private fun handleError(error: PlaybackException) {
