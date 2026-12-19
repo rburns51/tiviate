@@ -103,7 +103,8 @@ class PlaylistSyncer(
         var autoNumber = 0
         val numbers = HashMap<String, Int>()
         val stats = M3uParser.parse(
-            input.source().buffer(),
+            // .m3u.gz files and links that answer with gzip bytes but no Content-Encoding (as guide links do) read as text.
+            app.tiviate.core.io.Decompress.wrap(input).source().buffer(),
             onHeader = { header -> if (epgUrl == null) epgUrl = header.epgUrls.joinToString(",").ifEmpty { null } },
         ) { e ->
             val position = writer.count + 1
