@@ -130,7 +130,9 @@ class PhoneLinkTest {
             val wrong = wrongCode()
             val answers = (1..20).map { pool.submit<Int> { post("code" to wrong).first } }.map { it.get(10, TimeUnit.SECONDS) }
             assertEquals(5, answers.count { it == 403 })
-            assertEquals(15, answers.count { it == 429 })
+            // With at most 8 requests served at once (fix/phone-link-large-request-memory), a few of the 20 may get
+            // "busy" (503) without their code being read: what matters is that only 5 codes were compared.
+            assertEquals(15, answers.count { it == 429 || it == 503 })
         } finally {
             pool.shutdownNow()
             guarded.stop()
