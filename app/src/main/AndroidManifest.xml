@@ -32,6 +32,8 @@
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
     <!-- In-app updates: hand the downloaded release APK to the system installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Sedate auto-update: Android 12+ installs the app's own update without a confirmation (data/update/AutoUpdater). -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Android 10+: needed to open Tiviate at boot ("Start Tiviate when the TV turns on"). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
@@ -219,6 +221,17 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+        <!-- Sedate auto-update: the installer's answer, and "this app was just updated". -->
+        <receiver
+            android:name=".data.update.AutoUpdateResultReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".data.update.AutoUpdateReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- Plays the sound on while Tiviate is out of sight, with controls in a media notification. -->
         <service
             android:name=".player.BackgroundPlayback"

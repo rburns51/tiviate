@@ -2281,6 +2281,7 @@ private fun UpdateRows() {
         // The result ("You have the latest version") is information: it stays under the name in Minimalist too, as logNote does.
         inlineCaption = result != null)
     ToggleRow(t("Check for updates automatically"), settings.checkUpdates, { scope.launch { graph.settings.update { it.copy(checkUpdates = !it.checkUpdates) } } }, tag = "setting_check_updates")
+    if (settings.checkUpdates) AutoUpdateRow(settings.autoInstallUpdates) // Sedate: quiet updates
     ToggleRow(t("Test builds"), settings.testBuilds, { scope.launch { graph.settings.update { it.copy(testBuilds = !it.testBuilds) } } }, tag = "setting_test_builds", caption = t("Early versions with the newest fixes, before the release. They can have new bugs; the next release replaces them."))
 }
 

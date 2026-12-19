@@ -226,6 +226,8 @@ data class AppSettings(
     val checkUpdates: Boolean = true,
     /** "Test builds": pre-releases with the newest fixes are offered too (a report's fix early). */
     val testBuilds: Boolean = false,
+    /** Sedate: "Install updates automatically" (data/update/AutoUpdater): downloaded on an unmetered network, installed while idle. */
+    val autoInstallUpdates: Boolean = defaultAutoInstallUpdates(BuildConfig.SEDATE),
     // --- Parental control
     /** Hash of the parental PIN (see [Parental]); null = no PIN. */
     val pinHash: String? = null,
@@ -563,6 +565,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p[ENGLISH_SUBTITLES] = next.englishSubtitles
             p[CHECK_UPDATES] = next.checkUpdates
             p[TEST_BUILDS] = next.testBuilds
+            p[AUTO_INSTALL_UPDATES] = next.autoInstallUpdates
             p.setOrRemove(PIN_HASH, next.pinHash)
             p.setOrRemove(PIN_RECOVERY, next.pinRecoveryHash)
             p[LOCKED_CHANNELS] = next.lockedChannels
@@ -755,6 +758,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         englishSubtitles = p[ENGLISH_SUBTITLES] ?: true,
         checkUpdates = p[CHECK_UPDATES] ?: true,
         testBuilds = p[TEST_BUILDS] ?: false,
+        autoInstallUpdates = p[AUTO_INSTALL_UPDATES] ?: defaultAutoInstallUpdates(BuildConfig.SEDATE),
         pinHash = p[PIN_HASH],
         pinRecoveryHash = p[PIN_RECOVERY],
         lockedChannels = p[LOCKED_CHANNELS] ?: emptySet(),
@@ -1073,6 +1077,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val GUIDE_OFFSETS = stringSetPreferencesKey("guide_channel_offsets")
         private val ANIMATIONS = booleanPreferencesKey("animations")
         private val LANGUAGE = stringPreferencesKey("language")
+        private val AUTO_INSTALL_UPDATES = booleanPreferencesKey("auto_install_updates")
 
         fun create(context: Context): SettingsStore = forFile(context.preferencesDataStoreFile("settings"))
 
@@ -1103,3 +1108,6 @@ internal fun defaultAccent(sedate: Boolean): AccentColor = if (sedate) AccentCol
 
 /** Sedate TV (-Psedate) asks "Still watching?" after four hours of live TV by default; every other build keeps it off. */
 internal fun defaultStillWatchingLiveHours(sedate: Boolean): Int = if (sedate) 4 else 0
+
+/** Sedate TV installs its own releases quietly by default (Robert publishes them); Tiviate keeps asking first. */
+internal fun defaultAutoInstallUpdates(sedate: Boolean): Boolean = sedate

@@ -69,6 +69,7 @@ fun AppRoot() {
 
     LaunchedEffect(Unit) {
         val opening = graph.openChannel.value != null // started from a channel on the TV home screen
+        app.tiviate.data.update.AutoUpdater.atStart(context, opening) // Sedate: a waiting update goes in before anything plays
         val playlists = graph.db.playlists().all()
         if (playlists.isEmpty()) {
             nav.replaceAll(Screen.Welcome)
@@ -99,7 +100,9 @@ fun AppRoot() {
         if (app.tiviate.BuildConfig.SELF_UPDATE && app.tiviate.data.update.UpdateChecker.dueForCheck(s.checkUpdates, s.lastUpdateCheck, now)) {
             graph.settings.update { it.copy(lastUpdateCheck = now) }
             val latest = app.tiviate.data.update.UpdateChecker.latest(graph.http, s.testBuilds)
-            if (latest != null && app.tiviate.data.update.UpdateChecker.shouldOffer(latest.version, app.tiviate.BuildConfig.VERSION_NAME, s.skippedUpdate, s.testBuilds)) {
+            if (latest != null && app.tiviate.data.update.UpdateChecker.shouldOffer(latest.version, app.tiviate.BuildConfig.VERSION_NAME, s.skippedUpdate, s.testBuilds) &&
+                !app.tiviate.data.update.AutoUpdater.handlesUpdates(context, s) // Sedate: installed quietly instead
+            ) {
                 app.tiviate.ui.components.UpdatePrompt.release = latest
             }
         }
