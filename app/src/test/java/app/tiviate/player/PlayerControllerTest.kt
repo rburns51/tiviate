@@ -245,4 +245,50 @@ class PlayerControllerTest {
         controller.onAppHidden()
         org.junit.Assert.assertTrue(controller.unlocked.value)
     }
+
+    /** Moves the clock on [seconds] a second at a time, letting each history write (on Room's thread) come back. */
+    private fun advance(seconds: Int) = repeat(seconds) {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        Thread.sleep(20)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun watchedSec(channel: ChannelEntity): Int =
+        runBlocking { db.history().entry(channel.playlistId, channel.stableKey) }?.totalWatchSec ?: 0
+
+    /**
+     * Watching a past programme from the archive kept adding a minute of watch time every minute to the live channel
+     * watched before it (and put that channel's live programmes into "Programmes you watched"), for as long as the
+     * archive played. Live history starts again once the archive ends and the channel plays live.
+     */
+    @Test
+    fun anArchivedProgrammeAddsNoWatchTimeToTheLiveChannelLeftBehind() {
+        val mine = playlist("Mine")
+        val live = row(mine, "y", "Live One", null, "/live")
+        val archive = row(mine, "x", "Archive One", null, "/archive").let { x ->
+            x.copy(catchupType = "shift", catchupDays = 7).also { db.channels().updateAllBlocking(listOf(it)) }
+        }
+        change { it.copy(recentDelaySec = 1) }
+
+        controller.tune(live, null)
+        advance(3)
+        waitFor { watchedSec(live) > 0 }
+        val before = watchedSec(live)
+        assertEquals("the live channel is in Recent after the delay", 1, before)
+
+        val now = System.currentTimeMillis()
+        val pl = runBlocking { db.playlists().get(mine) }
+        assertTrue(controller.playCatchup(archive, pl, "Yesterday's news", now - 2 * 3_600_000L, now - 3_600_000L))
+        advance(65)
+        assertEquals("no watch time for the live channel while the archive plays", before, watchedSec(live))
+
+        // The archive ends: the channel carries on live, and its watch time counts from then on.
+        assertTrue(controller.engine.onEnded!!())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(controller.catchup.value)
+        advance(65)
+        waitFor { watchedSec(archive) >= 61 }
+        assertEquals("live history resumes after the archive", 61, watchedSec(archive))
+        assertEquals(before, watchedSec(live))
+    }
 }
