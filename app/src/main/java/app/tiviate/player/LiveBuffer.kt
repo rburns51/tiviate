@@ -139,7 +139,7 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
             if (r != null) {
                 // Each connection gets its own cutter: the stream's clock may start over, so the next segment says so.
                 synchronized(lock) { if (current === run) newConnection = segments.isNotEmpty() }
-                val segmenter = TsSegmenter(TARGET_US) { data, us -> if (add(run, data, "ts", us)) onAdded() }
+                val segmenter = TsSegmenter(TARGET_US) { data, us, jumped -> if (add(run, data, "ts", us, jumped)) onAdded() }
                 try {
                     val input = r.body.byteStream()
                     while (true) {
@@ -204,12 +204,13 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
     /**
      * A new segment; the oldest go once the rest still fill the window (or while storage runs short); then the list.
      * False (nothing written) when [run] is no longer the current one.
+     * [clockJumped]: the stream's clock jumped just before it, inside the connection, so the player is told as for a new one.
      */
-    private fun add(run: Run, data: ByteArray, extension: String, durationUs: Long): Boolean = synchronized(lock) {
+    private fun add(run: Run, data: ByteArray, extension: String, durationUs: Long, clockJumped: Boolean = false): Boolean = synchronized(lock) {
         if (current !== run) return false
         val sequence = nextSequence++
         val file = File(dir, "seg_$sequence.$extension").apply { writeBytes(data) }
-        segments.addLast(Segment(sequence, file, durationUs, newConnection))
+        segments.addLast(Segment(sequence, file, durationUs, newConnection || (clockJumped && segments.isNotEmpty())))
         newConnection = false
         var total = segments.sumOf { it.durationUs }
         while (segments.size > READY && (total - segments.first().durationUs >= windowMs * 1000 || dir.usableSpace < RESERVE)) {

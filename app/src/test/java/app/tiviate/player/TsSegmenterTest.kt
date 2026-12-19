@@ -10,9 +10,10 @@ class TsSegmenterTest {
     /** The test stream: 12 s of 25 fps video, a keyframe every second (the emulator tests' HLS fixture, joined). */
     private val stream = (0..2).flatMap { File("src/androidTest/assets/fixture/hls/video/seg0$it.ts").readBytes().toList() }.toByteArray()
 
-    private fun cut(data: ByteArray, chunk: Int): List<Pair<ByteArray, Long>> {
-        val out = ArrayList<Pair<ByteArray, Long>>()
-        val segmenter = TsSegmenter(targetUs = 2_000_000) { bytes, durationUs -> out += bytes to durationUs }
+    /** The segments: bytes, length, and whether the clock jumped before it. */
+    private fun cut(data: ByteArray, chunk: Int): List<Triple<ByteArray, Long, Boolean>> {
+        val out = ArrayList<Triple<ByteArray, Long, Boolean>>()
+        val segmenter = TsSegmenter(targetUs = 2_000_000) { bytes, durationUs, jumped -> out += Triple(bytes, durationUs, jumped) }
         var at = 0
         while (at < data.size) {
             val n = minOf(chunk, data.size - at)
@@ -23,6 +24,22 @@ class TsSegmenterTest {
     }
 
     private fun pid(packet: ByteArray, at: Int) = ((packet[at + 1].toInt() and 0x1F) shl 8) or (packet[at + 2].toInt() and 0xFF)
+
+    /** A copy of [data] whose video PTS are moved by [ticks] (90 kHz), round the 33-bit clock as a real stream does. */
+    private fun shifted(data: ByteArray, ticks: Long): ByteArray = data.copyOf().also { d ->
+        for (at in 0 until d.size step 188) {
+            if (pid(d, at) != 256 || d[at + 1].toInt() and 0x40 == 0) continue
+            val payload = at + if ((d[at + 3].toInt() shr 4) and 2 != 0) 5 + (d[at + 4].toInt() and 0xFF) else 4
+            val b = (payload + 9 until payload + 14).map { d[it].toLong() and 0xFF }
+            val old = ((b[0] shr 1) and 0x07 shl 30) or (b[1] shl 22) or ((b[2] shr 1) shl 15) or (b[3] shl 7) or (b[4] shr 1)
+            val pts = (old + ticks) and ((1L shl 33) - 1)
+            d[payload + 9] = ((b[0].toInt() and 0xF1) or ((pts shr 29).toInt() and 0x0E)).toByte()
+            d[payload + 10] = (pts shr 22).toByte()
+            d[payload + 11] = (((pts shr 14).toInt() and 0xFE) or 1).toByte()
+            d[payload + 12] = (pts shr 7).toByte()
+            d[payload + 13] = (((pts shl 1).toInt() and 0xFE) or 1).toByte()
+        }
+    }
 
     @Test
     fun aStreamIsCutAtKeyframesEveryTwoSecondsWithItsOwnTables() {
@@ -65,5 +82,34 @@ class TsSegmenterTest {
         val segments = cut(joined, chunk = 4_096)
         assertTrue(segments.isNotEmpty())
         assertTrue(segments.all { it.second == 2_000_000L && pid(it.first, 0) == 0 })
+    }
+
+    @Test
+    fun aClockThatWrapsRoundMidStreamKeepsTwoSecondSegments() {
+        // The 33-bit PTS clock (about 26.5 h) wraps about 4 s into this copy: a small step forward, not a jump.
+        val segments = cut(shifted(stream, (1L shl 33) - 500_000), chunk = 1_000)
+        assertEquals(List(5) { 2_000_000L }, segments.map { it.second })
+        assertTrue("no jump", segments.none { it.third })
+    }
+
+    /**
+     * A restreamer that switches source, an encoder restart or a looping slate starts the clock over inside one
+     * connection. The segment across the jump claimed up to 2^33 ticks (about 26.5 h), which emptied the rewind
+     * history and put a 95444-second target duration in the local list.
+     */
+    @Test
+    fun aClockThatStartsOverMidConnectionMakesNoHugeSegment() = assertJumpHandled(stream + stream)
+
+    @Test
+    fun aClockThatLeapsForwardMidConnectionMakesNoHugeSegment() = assertJumpHandled(stream + shifted(stream, 3_600L * 90_000))
+
+    private fun assertJumpHandled(data: ByteArray) {
+        val segments = cut(data, chunk = 1_000)
+        val lengths = segments.map { it.second }
+        assertTrue("no segment is longer than a few targets: $lengths", lengths.all { it in 1..10_000_000L })
+        // 24 s in all: 10 s cut before the jump, the 1.96 s up to its last frame, then 10 s more (the last 2 s still filling).
+        assertEquals(List(5) { 2_000_000L } + 1_960_000L + List(5) { 2_000_000L }, lengths)
+        assertEquals("the first segment on the new clock says so", listOf(6), segments.indices.filter { segments[it].third })
+        assertTrue("and starts at a keyframe, with its tables", pid(segments[6].first, 0) == 0 && segments[6].first[381].toInt() and 0x40 != 0)
     }
 }
