@@ -1064,5 +1064,9 @@
 "Show video and sound details": "Bild- und Tondetails anzeigen",
 "The resolution, frame rate and sound format beside the channel's name.": "Auflösung, Bildrate und Tonformat neben dem Sendernamen.",
 "Episode %d": "Folge %d",
-"Solid black info bar": "Infoleiste ganz schwarz"
+"Solid black info bar": "Infoleiste ganz schwarz",
+"Updated %1$s: %2$d channels in %3$d groups": "Aktualisiert um %1$s: %2$d Sender in %3$d Gruppen",
+"New groups: %s": "Neue Gruppen: %s",
+"%1$d channels added, %2$d removed": "%1$d Sender hinzugekommen, %2$d entfernt",
+"Nothing changed at the provider since the last update.": "Beim Anbieter hat sich seit der letzten Aktualisierung nichts geändert."
 }

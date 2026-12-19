@@ -18,7 +18,74 @@ import okhttp3.OkHttpClient
 import okio.buffer
 import okio.source
 
-data class PlaylistSyncResult(val channels: Int, val skipped: Int, val detectedEpgUrl: String?, val serverTimezone: String? = null)
+data class PlaylistSyncResult(
+    val channels: Int,
+    val skipped: Int,
+    val detectedEpgUrl: String?,
+    val serverTimezone: String? = null,
+    /** What this update changed (set by [PlaylistSyncer.sync] once the whole playlist was read). */
+    val report: UpdateReport? = null,
+)
+
+/**
+ * What one playlist update changed, so "Update now" can show that it ran and what it brought (viewers pressed it
+ * several times and could not tell, r/Tiviate 18 Dec 2026). Kept in memory only: a stored column would travel with
+ * device sync.
+ */
+data class UpdateReport(
+    /** The update's time (its sync stamp). */
+    val at: Long,
+    /** Nothing was stored before: every channel is new, which says nothing about the provider's changes. */
+    val firstLoad: Boolean,
+    val channels: Int,
+    /** Named groups now in the playlist. */
+    val groups: Int,
+    val added: Int,
+    val removed: Int,
+    /** The first [MAX_NAMES] groups this update brought, of [newGroupCount]. */
+    val newGroups: List<String> = emptyList(),
+    val newGroupCount: Int = 0,
+    val removedGroups: List<String> = emptyList(),
+    val removedGroupCount: Int = 0,
+    /** False only when no channel came, went or moved to another group. */
+    val changed: Boolean,
+) {
+    companion object {
+        const val MAX_NAMES = 5
+
+        /**
+         * [before]: the playlist's channels per group before the update; [after]: per group, split into this
+         * update's rows (fresh) and the rows it did not send again (about to be deleted).
+         */
+        fun of(at: Long, before: List<app.tiviate.data.db.GroupSize>, after: List<app.tiviate.data.db.GroupTally>): UpdateReport {
+            val oldTotal = before.sumOf { it.channels }
+            val fresh = after.filter { it.fresh }
+            val total = fresh.sumOf { it.channels }
+            val removed = after.filter { !it.fresh }.sumOf { it.channels }
+            // A row that was kept replaced its old self (same stable key), so the old rows left are the removed ones.
+            val added = total - (oldTotal - removed)
+            val oldGroups = before.mapNotNull { it.name }.toSet()
+            val newGroups = fresh.mapNotNull { it.name }.toSet()
+            val came = newGroups.filter { it !in oldGroups }
+            val went = oldGroups.filter { it !in newGroups }
+            val sizesBefore = before.associate { it.name to it.channels }
+            val sizesAfter = fresh.associate { it.name to it.channels }
+            return UpdateReport(
+                at = at,
+                firstLoad = oldTotal == 0,
+                channels = total,
+                groups = newGroups.size,
+                added = added,
+                removed = removed,
+                newGroups = if (oldTotal == 0) emptyList() else came.take(MAX_NAMES),
+                newGroupCount = if (oldTotal == 0) 0 else came.size,
+                removedGroups = went.take(MAX_NAMES),
+                removedGroupCount = went.size,
+                changed = added != 0 || removed != 0 || sizesBefore != sizesAfter,
+            )
+        }
+    }
+}
 
 /**
  * Downloads and parses a playlist straight into the database in batches. Rows are stamped with
@@ -47,11 +114,15 @@ class PlaylistSyncer(
         val stamp = clock()
         // What to load: Live TV off (a films-only account) keeps no channels and asks for none.
         if (!playlist.loadLive) {
+            val before = db.channels().groupSizesBlocking(playlist.id)
             db.channels().deleteAll(playlist.id)
             db.playlists().markSynced(playlist.id, stamp, null)
-            return@withContext PlaylistSyncResult(0, 0, null)
+            return@withContext PlaylistSyncResult(0, 0, null, report = UpdateReport.of(stamp, before, emptyList()))
         }
         try {
+            // The groups and their sizes before this update, to tell what it changed (a scan of the
+            // (playlistId, groupName, sortIndex) index only: cheap even with 100,000 channels).
+            val before = db.channels().groupSizesBlocking(playlist.id)
             val writer = ChannelWriter(playlist.id, stamp, onProgress)
             val keepOneNumber = oneNumberForRepeats()
             val prefixes = NameEditor.parse(playlist.namePrefixes)
@@ -77,11 +148,13 @@ class PlaylistSyncer(
             // An empty answer (expired account page, provider hiccup) must not wipe the viewer's channels
             // and everything set up on them: keep what is stored and report it.
             if (writer.count == 0) throw SyncException("The provider sent no channels. Your channels were kept; try again later.")
+            // Before the old rows go: this update's rows against the ones it did not send again.
+            val report = UpdateReport.of(stamp, before, db.channels().groupTalliesBlocking(playlist.id, stamp))
             db.channels().deleteStale(playlist.id, keepStamp = stamp)
             db.playlists().markSynced(playlist.id, stamp, result.detectedEpgUrl)
             result.serverTimezone?.let { db.playlists().setServerTimezone(playlist.id, it) }
             EpgLinker(db, clock, looseGuideMatch(), guideIdOnly()).relink(playlist.id)
-            result
+            result.copy(report = report)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

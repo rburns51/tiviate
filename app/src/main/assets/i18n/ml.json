@@ -1067,5 +1067,9 @@
 "Show video and sound details": "വീഡിയോയുടെയും ശബ്ദത്തിന്റെയും വിവരങ്ങൾ കാണിക്കുക",
 "The resolution, frame rate and sound format beside the channel's name.": "ചാനലിന്റെ പേരിനടുത്ത് റെസല്യൂഷൻ, ഫ്രെയിം റേറ്റ്, ശബ്ദ ഫോർമാറ്റ്.",
 "Episode %d": "എപ്പിസോഡ് %d",
-"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ"
+"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ",
+"Updated %1$s: %2$d channels in %3$d groups": "അപ്ഡേറ്റ് ചെയ്തു %1$s: %3$d ഗ്രൂപ്പുകളിലായി %2$d ചാനലുകൾ",
+"New groups: %s": "പുതിയ ഗ്രൂപ്പുകൾ: %s",
+"%1$d channels added, %2$d removed": "%1$d ചാനലുകൾ ചേർത്തു, %2$d നീക്കം ചെയ്തു",
+"Nothing changed at the provider since the last update.": "കഴിഞ്ഞ അപ്ഡേറ്റിനു ശേഷം ദാതാവിന്റെ ഭാഗത്ത് ഒന്നും മാറിയിട്ടില്ല."
 }

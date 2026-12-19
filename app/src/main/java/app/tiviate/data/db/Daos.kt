@@ -94,6 +94,20 @@ interface ChannelDao {
     @Query("DELETE FROM channel WHERE playlistId = :playlistId AND syncStamp != :keepStamp")
     suspend fun deleteStale(playlistId: Long, keepStamp: Long): Int
 
+    /** Channels per group (null: no group), for an update's report. Read from the (playlistId, groupName, sortIndex) index alone. */
+    @Query("SELECT groupName AS name, COUNT(*) AS channels FROM channel WHERE playlistId = :playlistId GROUP BY groupName")
+    fun groupSizesBlocking(playlistId: Long): List<GroupSize>
+
+    /**
+     * Channels per group, split into the rows update [stamp] wrote (fresh) and the older ones it is about to delete.
+     * One pass over the playlist's rows by its index: the same rows [deleteStale] goes through right after.
+     */
+    @Query(
+        """SELECT groupName AS name, syncStamp = :stamp AS fresh, COUNT(*) AS channels FROM channel
+           WHERE playlistId = :playlistId GROUP BY groupName, syncStamp = :stamp""",
+    )
+    fun groupTalliesBlocking(playlistId: Long, stamp: Long): List<GroupTally>
+
     /** Guide channels the viewer assigned by hand ("<sourceId>:<xmltvId>") for one guide source. */
     @Query("SELECT DISTINCT epgOverride FROM channel WHERE epgOverride LIKE :sourceId || ':%'")
     suspend fun overridesForSource(sourceId: Long): List<String>
@@ -554,3 +568,9 @@ interface EpgDao {
     )
     suspend fun deleteEndedBefore(beforeMs: Long, archiveBeforeMs: Long): Int
 }
+
+/** [ChannelDao.groupSizesBlocking]. */
+data class GroupSize(val name: String?, val channels: Int)
+
+/** [ChannelDao.groupTalliesBlocking]. */
+data class GroupTally(val name: String?, val fresh: Boolean, val channels: Int)

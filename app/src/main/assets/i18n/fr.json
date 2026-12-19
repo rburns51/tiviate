@@ -1062,5 +1062,9 @@
 "Show video and sound details": "Afficher les détails image et son",
 "The resolution, frame rate and sound format beside the channel's name.": "La résolution, la fréquence d'images et le format du son à côté du nom de la chaîne.",
 "Episode %d": "Épisode %d",
-"Solid black info bar": "Bandeau d'infos noir opaque"
+"Solid black info bar": "Bandeau d'infos noir opaque",
+"Updated %1$s: %2$d channels in %3$d groups": "Mis à jour à %1$s : %2$d chaînes dans %3$d groupes",
+"New groups: %s": "Nouveaux groupes : %s",
+"%1$d channels added, %2$d removed": "%1$d chaînes ajoutées, %2$d retirées",
+"Nothing changed at the provider since the last update.": "Rien n'a changé chez le fournisseur depuis la dernière mise à jour."
 }

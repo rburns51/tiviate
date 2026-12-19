@@ -20,6 +20,10 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -61,6 +65,69 @@ class PlaylistRepository(
     private val syncLock = Mutex()
     private val guideLock = Mutex()
     private val libraryLock = Mutex()
+
+    private val running = MutableStateFlow<Set<Long>>(emptySet())
+
+    /** How many updates hold each playlist: a card's and the scheduled one can wait for the same playlist at once. */
+    private val holds = HashMap<Long, Int>()
+
+    private fun hold(ids: Collection<Long>, by: Int) = synchronized(holds) {
+        for (id in ids) if (holds.merge(id, by, Int::plus)!! <= 0) holds.remove(id)
+        running.value = holds.keys.toSet()
+    }
+
+    /**
+     * Playlists whose channels are updating now or waiting for another update to finish. "Update now" reads it, so
+     * the card still says "Updating…" after Settings was left and opened again, and a second press queues nothing.
+     */
+    val updating: StateFlow<Set<Long>> = running.asStateFlow()
+
+    private val reports = MutableStateFlow<Map<Long, app.tiviate.data.sync.UpdateReport>>(emptyMap())
+
+    /** What the last update of each playlist changed, since Tiviate started (kept in memory, like [libraryProblems]). */
+    val lastUpdates: StateFlow<Map<Long, app.tiviate.data.sync.UpdateReport>> = reports.asStateFlow()
+
+    /** [ids] count as updating until [block] ends, however it ends (done, failed or cancelled). */
+    private inline fun <T> updatingWhile(ids: Collection<Long>, block: () -> T): T {
+        hold(ids, 1)
+        try {
+            return block()
+        } finally {
+            hold(ids, -1)
+        }
+    }
+
+    /** Several playlists one after another: all count as updating from the start, each stops when its own ends. */
+    private suspend fun loadEach(ids: List<Long>) {
+        val left = ids.toMutableList()
+        hold(ids, 1)
+        try {
+            syncLock.withLock {
+                for (id in ids) {
+                    runCatching { loadChannels(id) }
+                    left.remove(id)
+                    hold(listOf(id), -1)
+                }
+            }
+        } finally {
+            hold(left, -1)
+        }
+    }
+
+    /** One playlist's channels (the caller holds [syncLock]); a successful update leaves its report. */
+    private suspend fun loadChannels(playlistId: Long, onProgress: (Int) -> Unit = {}): app.tiviate.data.sync.PlaylistSyncResult {
+        val result = playlistSyncer.sync(playlistId, onProgress)
+        result.report?.let { r ->
+            reports.update { it + (playlistId to r) }
+            // Numbers only: the log can be shared, and channel or group names say what someone watches.
+            EventLog.note(
+                "Playlist",
+                "$playlistId updated: ${r.channels} channels in ${r.groups} groups" +
+                    if (r.firstLoad) ", first load" else ", ${r.added} added, ${r.removed} removed, ${r.newGroupCount} new groups, ${r.removedGroupCount} groups gone",
+            )
+        }
+        return result
+    }
 
     suspend fun get(id: Long): PlaylistEntity? = db.playlists().get(id)
 
@@ -170,9 +237,13 @@ class PlaylistRepository(
 
     /** Playlist first, then its guide. Guide failures are recorded per source and never fail the playlist. */
     fun sync(playlistId: Long): Flow<SyncProgress> = channelFlow {
+        updatingWhile(listOf(playlistId)) { syncThenGuide(playlistId) }
+    }
+
+    private suspend fun kotlinx.coroutines.channels.ProducerScope<SyncProgress>.syncThenGuide(playlistId: Long) {
         send(SyncProgress.Channels(0))
         try {
-            syncLock.withLock { playlistSyncer.sync(playlistId) { trySend(SyncProgress.Channels(it)) } }
+            syncLock.withLock { loadChannels(playlistId) { trySend(SyncProgress.Channels(it)) } }
             send(SyncProgress.Guide(0))
             guideLock.withLock { epgSyncer.syncForPlaylist(playlistId) { trySend(SyncProgress.Guide(it)) } }
             send(SyncProgress.Done)
@@ -204,7 +275,7 @@ class PlaylistRepository(
     val guideProgress get() = epgSyncer.progress
 
     /** The playlist's channels only (a restore applies its channel choices to them; the guide can come later). */
-    suspend fun syncChannels(playlistId: Long) = syncLock.withLock { playlistSyncer.sync(playlistId) {} }
+    suspend fun syncChannels(playlistId: Long) = updatingWhile(listOf(playlistId)) { syncLock.withLock { loadChannels(playlistId) } }
 
     /** After a restore: each playlist's guide and Movies & Series, in the background. */
     fun loadGuidesAndLibraries() {
@@ -298,7 +369,7 @@ class PlaylistRepository(
 
     suspend fun syncAll() {
         val enabled = db.playlists().all().filter { it.enabled }.map { it.id }
-        syncLock.withLock { for (id in enabled) runCatching { playlistSyncer.sync(id) } }
+        loadEach(enabled)
         guideLock.withLock { runCatching { epgSyncer.syncPlaylists(enabled) } } // shared guide links download once
         libraryLock.withLock { for (id in enabled) runCatching { librarySyncer?.sync(id) } }
     }
@@ -312,7 +383,7 @@ class PlaylistRepository(
         val enabled = db.playlists().all().filter { it.enabled }
         val now = clock()
         val due = enabled.filter { SyncScheduler.playlistDue(mode, it.lastSyncAt, now, atStart, appUpdatedAt()) }
-        syncLock.withLock { for (p in due) runCatching { playlistSyncer.sync(p.id) } }
+        loadEach(due.map { it.id })
         if (!atStart || due.isNotEmpty() || SyncScheduler.shouldSyncOnStart(guideOnStart, oldestGuideUpdate(enabled), now)) {
             guideLock.withLock { runCatching { epgSyncer.syncPlaylists(enabled.map { it.id }) } } // shared guide links download once
         }

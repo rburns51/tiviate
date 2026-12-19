@@ -1175,6 +1175,15 @@ private fun PlaylistsSection() {
     }
 }
 
+/** What an update changed, in one to three short lines; the time has seconds, so two updates a minute apart differ. */
+private fun updateSummary(r: app.tiviate.data.sync.UpdateReport): String = buildList {
+    add(tf("Updated %1\$s: %2\$d channels in %3\$d groups", DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(r.at)), r.channels, r.groups))
+    if (r.firstLoad) return@buildList
+    if (r.newGroups.isNotEmpty()) add(tf("New groups: %s", (r.newGroups + listOfNotNull("…".takeIf { r.newGroupCount > r.newGroups.size })).joinToString(", ")))
+    if (r.added != 0 || r.removed != 0) add(tf("%1\$d channels added, %2\$d removed", r.added, r.removed))
+    if (!r.changed) add(t("Nothing changed at the provider since the last update."))
+}.joinToString("\n")
+
 @Composable
 private fun PlaylistCard(index: Int, p: PlaylistEntity, active: Boolean, movable: Boolean, onDelete: () -> Unit, onUse: () -> Unit) {
     val graph = LocalGraph.current
@@ -1182,7 +1191,9 @@ private fun PlaylistCard(index: Int, p: PlaylistEntity, active: Boolean, movable
     val scope = rememberCoroutineScope()
     var channels by remember(p.id) { mutableStateOf<Int?>(null) }
     var account by remember(p.id) { mutableStateOf<XtreamAccount?>(null) }
-    var syncing by remember(p.id) { mutableStateOf(false) }
+    // From the repository, not this card: still true after Settings was left and opened again during an update.
+    val syncing = p.id in graph.playlists.updating.collectAsStateWithLifecycle().value
+    val report = graph.playlists.lastUpdates.collectAsStateWithLifecycle().value[p.id]
     var namesEditor by remember(p.id) { mutableStateOf(false) }
     // Choose countries (an imd-tv idea, 0.7.4): offered when the groups name two countries or more.
     var choosingCountries by remember { mutableStateOf(false) }
@@ -1249,15 +1260,11 @@ private fun PlaylistCard(index: Int, p: PlaylistEntity, active: Boolean, movable
         p.lastError?.let { Text(it, style = TextStyle(color = Tokens.Danger, fontSize = Tokens.CaptionSize)) }
     }
     if (!active && p.enabled) NavRow(t("Use this playlist"), onUse, tag = "playlist_use_$index", icon = Icons.Rounded.PlayArrow)
+    // The last update's result under the label (viewers could not tell an update ran, r/Tiviate 18 Dec 2026). A
+    // caption of this row, not a row of its own: nothing new to focus, and the label keeps its place under the focus.
     NavRow(if (syncing) t("Updating…") else t("Update now"), {
-        if (!syncing) {
-            syncing = true
-            graph.appScope.launch {
-                graph.playlists.sync(p.id).collect { }
-                syncing = false
-            }
-        }
-    }, tag = "playlist_refresh_$index", icon = Icons.Rounded.Refresh)
+        if (p.id !in graph.playlists.updating.value) graph.appScope.launch { graph.playlists.sync(p.id).collect { } }
+    }, tag = "playlist_refresh_$index", icon = Icons.Rounded.Refresh, caption = report?.let { updateSummary(it) })
     NavRow(t("Edit"), { nav.push(Screen.AddPlaylist(p.type, editId = p.id)) }, tag = "playlist_edit_$index", icon = Icons.Rounded.Edit)
     NavRow(t("Names editor"), { namesEditor = !namesEditor }, tag = "playlist_names_$index", icon = Icons.Rounded.TextFields)
     if (namesEditor) {
