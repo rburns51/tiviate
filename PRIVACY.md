@@ -19,4 +19,14 @@ send a report to the developer, and to send crash and problem reports automatica
 sheet, and you choose where the log goes. Before it is shared, logins are taken out and links are cut down to their
 server name.
 
+## Google Drive for recordings (optional)
+
+If you sign in to Google Drive in Settings → Recording, Sedate TV uploads your finished recordings to a folder called
+"Sedate TV recordings" in your own Google Drive and plays them from there. Sedate TV asks Google only for access to
+files it creates itself; it cannot see or change your other Drive files. Your recordings go straight from your device
+to Google and are stored under your Google account; they are not sent to us or anyone else. The sign-in is kept only on
+your device and is never included in backups or device sync. You can sign out in Settings → Recording, and remove
+Sedate TV's access at any time at myaccount.google.com under "Third-party apps and services". Google's own privacy
+policy applies to what is stored in your Drive.
+
 Everything else works as in Tiviate.
