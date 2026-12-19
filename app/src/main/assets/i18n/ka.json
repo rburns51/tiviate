@@ -1067,5 +1067,6 @@
 "Show video and sound details": "ვიდეოსა და ხმის დეტალების ჩვენება",
 "The resolution, frame rate and sound format beside the channel's name.": "გარჩევადობა, კადრების სიხშირე და ხმის ფორმატი არხის სახელთან.",
 "Episode %d": "ეპიზოდი %d",
-"Solid black info bar": "სრულად შავი ინფორმაციის ზოლი"
+"Solid black info bar": "სრულად შავი ინფორმაციის ზოლი",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "ძალიან ბევრი არასწორი კოდი. დაელოდეთ %d წამს, შემდეგ აკრიფეთ ტელევიზორზე ნაჩვენები ახალი კოდი."
 }

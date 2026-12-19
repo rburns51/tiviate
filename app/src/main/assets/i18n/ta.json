@@ -1067,5 +1067,6 @@
 "Show video and sound details": "வீடியோ, ஒலி விவரங்களைக் காட்டு",
 "The resolution, frame rate and sound format beside the channel's name.": "சேனல் பெயருக்கு அருகில் தெளிவுத்திறன், பிரேம் வீதம், ஒலி வடிவம்.",
 "Episode %d": "அத்தியாயம் %d",
-"Solid black info bar": "முழு கருப்பு தகவல் பட்டை"
+"Solid black info bar": "முழு கருப்பு தகவல் பட்டை",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "பல தவறான குறியீடுகள். %d வினாடிகள் காத்திருந்து, டிவியில் காட்டப்படும் புதிய குறியீட்டை உள்ளிடவும்."
 }

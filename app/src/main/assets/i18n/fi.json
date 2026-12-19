@@ -1066,5 +1066,6 @@
 "Show video and sound details": "Näytä kuvan ja äänen tiedot",
 "The resolution, frame rate and sound format beside the channel's name.": "Tarkkuus, kuvataajuus ja äänimuoto kanavan nimen vieressä.",
 "Episode %d": "Jakso %d",
-"Solid black info bar": "Täysin musta tietopalkki"
+"Solid black info bar": "Täysin musta tietopalkki",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Liian monta väärää koodia. Odota %d s ja kirjoita sitten TV:ssä näkyvä uusi koodi."
 }

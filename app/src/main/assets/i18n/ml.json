@@ -1067,5 +1067,6 @@
 "Show video and sound details": "വീഡിയോയുടെയും ശബ്ദത്തിന്റെയും വിവരങ്ങൾ കാണിക്കുക",
 "The resolution, frame rate and sound format beside the channel's name.": "ചാനലിന്റെ പേരിനടുത്ത് റെസല്യൂഷൻ, ഫ്രെയിം റേറ്റ്, ശബ്ദ ഫോർമാറ്റ്.",
 "Episode %d": "എപ്പിസോഡ് %d",
-"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ"
+"Solid black info bar": "പൂർണ്ണമായും കറുത്ത വിവര ബാർ",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "വളരെയധികം തെറ്റായ കോഡുകൾ. %d സെക്കൻഡ് കാത്തിരിക്കുക, തുടർന്ന് ടിവിയിൽ കാണിക്കുന്ന പുതിയ കോഡ് ടൈപ്പ് ചെയ്യുക."
 }

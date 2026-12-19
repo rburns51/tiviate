@@ -14,18 +14,20 @@ import java.net.Socket
 import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
  * "Easier with your phone": while a screen shows it, the TV serves a small page on the home network. The phone
  * opens it (QR code or address), and with the 4-digit code shown on the TV sends a playlist (login, link or M3U
  * file) or API keys, or (ORGANISE) organises the channels through [onAsk], whose answer goes back as JSON.
- * Only the right code is accepted; after [MAX_WRONG] wrong ones the TV shows a new code.
+ * Only the right code is accepted; after each [MAX_WRONG] wrong ones the TV shows a new code and refuses every code
+ * for a while, twice as long each time (see [checkCode]), so the 10,000 codes can't simply all be tried.
  */
 class PhoneLink(
     private val form: Form,
     private val onAsk: ((Map<String, String>) -> String)? = null,
+    /** Milliseconds from a clock that never jumps (not the wall clock); tests pass their own. */
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val onReceive: (Map<String, String>) -> Unit,
 ) {
     /** SYNC: another device on the Wi-Fi syncs with this one (Settings → Sync); it has no page of its own. */
@@ -37,12 +39,19 @@ class PhoneLink(
     @Volatile var port = 0
         private set
     @Volatile private var server: ServerSocket? = null
-    private val wrong = AtomicInteger()
+    // Guessing: wrong codes since the last lock, locks so far, and when the current lock ends (by [clock]).
+    private val guard = Any()
+    private var wrong = 0
+    private var locks = 0
+    private var lockedUntil: Long? = null
 
     /** Starts listening (first free port of 8765–8775); false when none is free. */
-    fun start(): Boolean {
+    fun start(): Boolean = start(8765..8775)
+
+    /** Tests use port 0 (any free port), so another app on 8765 can't answer in this server's place. */
+    internal fun start(ports: IntRange): Boolean {
         if (server != null) return true
-        val ss = (8765..8775).firstNotNullOfOrNull { p -> runCatching { ServerSocket(p) }.getOrNull() } ?: return false
+        val ss = ports.firstNotNullOfOrNull { p -> runCatching { ServerSocket(p) }.getOrNull() } ?: return false
         server = ss
         port = ss.localPort
         thread(name = "phone-link", isDaemon = true) {
@@ -84,6 +93,8 @@ class PhoneLink(
         when {
             method == "GET" && path == "/" -> respond(out, 200, "text/html; charset=utf-8", if (form == Form.ORGANISE) organiserPage() else page())
             method == "POST" && (path == "/send" || (path == "/api" && onAsk != null)) -> {
+                // Locked: every code is refused anyway, so answer before reading (up to 40 MB of) a body to compare one.
+                lockLeft().takeIf { it > 0 }?.let { return tooMany(socket, input, out, it, length) }
                 if (length !in 0..MAX_BODY) return respond(out, 413, JSON, """{"ok":false}""")
                 val body = ByteArray(length)
                 var read = 0
@@ -93,11 +104,9 @@ class PhoneLink(
                     read += n
                 }
                 val fields = parseForm(String(body, 0, read, Charsets.UTF_8))
-                if (!MessageDigest.isEqual(fields["code"].orEmpty().trim().toByteArray(), code.value.toByteArray())) {
-                    if (wrong.incrementAndGet() >= MAX_WRONG) { wrong.set(0); _code.value = newCode() }
-                    return respond(out, 403, JSON, """{"ok":false}""")
-                }
-                wrong.set(0)
+                val waitMs = checkCode(fields["code"].orEmpty().trim())
+                if (waitMs > 0) return respond(out, 429, JSON, waitBody(waitMs))
+                if (waitMs < 0) return respond(out, 403, JSON, """{"ok":false}""")
                 if (path == "/api") {
                     val answer = runCatching { onAsk!!.invoke(fields - "code") }.getOrElse { """{"error":"failed"}""" }
                     return respond(out, 200, JSON, answer)
@@ -106,6 +115,46 @@ class PhoneLink(
                 respond(out, 200, JSON, """{"ok":true}""")
             }
             else -> respond(out, 404, "text/plain; charset=utf-8", "Not found")
+        }
+    }
+
+    /**
+     * 0 for the right code, -1 for a wrong one, or the milliseconds left while every code is refused. Each
+     * [MAX_WRONG] wrong codes start a lock of [FIRST_LOCK_MS], doubling up to [MAX_LOCK_MS]: about 35 guesses in the
+     * first hour, then 5 an hour, against 10,000 codes. A right code doesn't reset the count, or a guesser could
+     * slip 4 tries between each of the real phone's requests forever. Checked under a lock, so guesses sent at the
+     * same moment can't all be compared before the first lock starts; nothing sleeps, so no thread is held.
+     */
+    private fun checkCode(given: String): Long = synchronized(guard) {
+        val now = clock()
+        lockedUntil?.let { if (now < it) return it - now }
+        if (MessageDigest.isEqual(given.toByteArray(), code.value.toByteArray())) return 0
+        if (++wrong >= MAX_WRONG) {
+            wrong = 0
+            _code.value = newCode()
+            lockedUntil = now + (FIRST_LOCK_MS shl locks.coerceAtMost(20)).coerceAtMost(MAX_LOCK_MS)
+            locks++
+        }
+        -1
+    }
+
+    /** The milliseconds left of the current lock, or 0 when codes are being checked. Changes no count. */
+    private fun lockLeft(): Long = synchronized(guard) { lockedUntil?.let { (it - clock()).coerceAtLeast(0) } ?: 0 }
+
+    private fun waitBody(waitMs: Long) = """{"ok":false,"wait":${(waitMs + 999) / 1000}}"""
+
+    /**
+     * 429 without reading the body. Then up to 64 KB of what the client already sent is read and dropped (1 s at
+     * most), because closing with unread data resets the connection and a phone could lose the answer to that.
+     */
+    private fun tooMany(socket: Socket, input: InputStream, out: OutputStream, waitMs: Long, length: Int) {
+        respond(out, 429, JSON, waitBody(waitMs))
+        runCatching {
+            socket.shutdownOutput()
+            socket.soTimeout = 1_000
+            val buf = ByteArray(8_192)
+            var left = length.coerceIn(0, 65_536)
+            while (left > 0) { val n = input.read(buf, 0, minOf(buf.size, left)); if (n < 0) break; left -= n }
         }
     }
 
@@ -122,7 +171,7 @@ class PhoneLink(
 
     private fun respond(out: OutputStream, status: Int, type: String, body: String) {
         val bytes = body.toByteArray(Charsets.UTF_8)
-        val reason = when (status) { 200 -> "OK"; 403 -> "Forbidden"; 404 -> "Not Found"; else -> "Error" }
+        val reason = when (status) { 200 -> "OK"; 403 -> "Forbidden"; 404 -> "Not Found"; 429 -> "Too Many Requests"; else -> "Error" }
         out.write("HTTP/1.1 $status $reason\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".toByteArray())
         out.write(bytes)
         out.flush()
@@ -186,7 +235,8 @@ $('f').addEventListener('submit', async e => {
   status.textContent = ${js(t("Sending…"))};
   try {
     const r = await fetch('/send', { method: 'POST', body: data });
-    status.textContent = r.ok ? ${js(t("Sent. Look at your TV."))} : r.status === 403 ? ${js(t("Wrong code. Check the code on the TV."))} : ${js(t("The TV couldn't take it. Try again."))};
+    status.textContent = r.ok ? ${js(t("Sent. Look at your TV."))} : r.status === 403 ? ${js(t("Wrong code. Check the code on the TV."))}
+      : r.status === 429 ? ${js(t("Too many wrong codes. Wait %d s, then type the new code shown on the TV."))}.replace('%d', (await r.json()).wait) : ${js(t("The TV couldn't take it. Try again."))};
   } catch (x) { status.textContent = ${js(t("Couldn't reach the TV. Is the phone on the same Wi-Fi?"))}; }
 });
 </script></body></html>"""
@@ -223,7 +273,10 @@ let code = new URLSearchParams(location.search).get('code') || '';
 const say = s => $('status').textContent = s;
 async function api(action, extra) {
   const r = await fetch('/api', { method: 'POST', body: new URLSearchParams(Object.assign({ code, action }, extra || {})) });
-  if (r.status === 403) { $('app').classList.add('hide'); $('login').classList.remove('hide'); say(${js(t("Wrong code. Check the code on the TV."))}); throw 0; }
+  if (r.status === 403 || r.status === 429) {
+    const text = r.status === 429 ? ${js(t("Too many wrong codes. Wait %d s, then type the new code shown on the TV."))}.replace('%d', (await r.json()).wait) : ${js(t("Wrong code. Check the code on the TV."))};
+    $('app').classList.add('hide'); $('login').classList.remove('hide'); say(text); throw 0;
+  }
   return r.json();
 }
 function button(label, onClick) { const b = document.createElement('button'); b.textContent = label; b.onclick = onClick; return b; }
@@ -286,6 +339,8 @@ if (code) open();
         /** Big enough for an M3U with tens of thousands of channels. */
         private const val MAX_BODY = 40 * 1024 * 1024
         private const val MAX_WRONG = 5
+        private const val FIRST_LOCK_MS = 30_000L
+        private const val MAX_LOCK_MS = 3_600_000L
 
         fun parseForm(body: String): Map<String, String> = body.split('&').filter { it.isNotEmpty() }.associate { pair ->
             val i = pair.indexOf('=')

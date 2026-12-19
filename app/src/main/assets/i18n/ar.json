@@ -1067,5 +1067,6 @@
 "Show video and sound details": "إظهار تفاصيل الصورة والصوت",
 "The resolution, frame rate and sound format beside the channel's name.": "الدقة ومعدل الإطارات وصيغة الصوت بجانب اسم القناة.",
 "Episode %d": "الحلقة %d",
-"Solid black info bar": "شريط معلومات أسود بالكامل"
+"Solid black info bar": "شريط معلومات أسود بالكامل",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "رموز خاطئة كثيرة. انتظر %d ث، ثم اكتب الرمز الجديد الظاهر على التلفزيون."
 }

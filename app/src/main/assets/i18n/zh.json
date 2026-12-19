@@ -1066,5 +1066,6 @@
 "Show video and sound details": "显示画面和声音信息",
 "The resolution, frame rate and sound format beside the channel's name.": "频道名称旁显示分辨率、帧率和声音格式。",
 "Episode %d": "第 %d 集",
-"Solid black info bar": "纯黑信息栏"
+"Solid black info bar": "纯黑信息栏",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "验证码错误次数过多。请等待 %d 秒，然后输入电视上显示的新验证码。"
 }

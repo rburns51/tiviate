@@ -5,11 +5,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 class PhoneLinkTest {
     private val received = LinkedBlockingQueue<Map<String, String>>()
@@ -64,6 +67,107 @@ class PhoneLinkTest {
         val first = link.code.value
         repeat(5) { send("code" to (if (first == "9999") "8888" else "9999")) }
         assertNotEquals(first, link.code.value)
+    }
+
+    /** A server on any free port with a clock the test moves, so the lock is checked without waiting for it. */
+    private val now = AtomicLong(5_000)
+    private val guarded = PhoneLink(PhoneLink.Form.PLAYLIST, clock = { now.get() }) { received.add(it) }
+
+    private fun post(vararg fields: Pair<String, String>): Pair<Int, String> {
+        val body = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
+        return http.newCall(Request.Builder().url("http://127.0.0.1:${guarded.port}/send").post(body).build()).execute().use { it.code to it.body.string() }
+    }
+
+    private fun wrongCode() = if (guarded.code.value == "0000") "1111" else "0000"
+
+    /** Guessing (4 digits): after 5 wrong codes every code is refused for a while, even the right one. */
+    @Test
+    fun wrongCodesLockOutEveryCodeForAWhile() {
+        assertTrue(guarded.start(0..0))
+        try {
+            repeat(5) { assertEquals(403, post("code" to wrongCode()).first) }
+            val (status, body) = post("code" to guarded.code.value, "type" to "xtream")
+            assertEquals("the right code is refused while locked", 429, status)
+            assertTrue("the page is told how long to wait", "\"wait\":30" in body)
+            now.addAndGet(29_000)
+            assertEquals(429, post("code" to guarded.code.value).first)
+            assertTrue("nothing reached the TV", received.isEmpty())
+            now.addAndGet(1_000)
+            assertEquals("the right code works once the wait is over", 200, post("code" to guarded.code.value, "type" to "xtream").first)
+            assertEquals("xtream", received.poll(5, TimeUnit.SECONDS)!!["type"])
+        } finally {
+            guarded.stop()
+        }
+    }
+
+    /** Each lock is twice as long as the last, up to an hour: about 35 guesses in the first hour, then 5 an hour. */
+    @Test
+    fun guessesPerHourStayFew() {
+        assertTrue(guarded.start(0..0))
+        try {
+            val end = now.get() + 3_600_000
+            var guesses = 0
+            for (i in 0 until 200) {
+                if (now.get() >= end) break
+                val (status, body) = post("code" to wrongCode())
+                if (status == 429) now.addAndGet(Regex("\"wait\":(\\d+)").find(body)!!.groupValues[1].toLong() * 1_000) else guesses++
+            }
+            assertEquals(35, guesses)
+        } finally {
+            guarded.stop()
+        }
+    }
+
+    /** Guesses sent at the same moment still get only 5 tries at a code. */
+    @Test
+    fun guessesAtOnceStillGetFiveTries() {
+        assertTrue(guarded.start(0..0))
+        val pool = Executors.newFixedThreadPool(20)
+        try {
+            val wrong = wrongCode()
+            val answers = (1..20).map { pool.submit<Int> { post("code" to wrong).first } }.map { it.get(10, TimeUnit.SECONDS) }
+            assertEquals(5, answers.count { it == 403 })
+            assertEquals(15, answers.count { it == 429 })
+        } finally {
+            pool.shutdownNow()
+            guarded.stop()
+        }
+    }
+
+    /** While locked every code is refused, so the TV answers at once instead of first reading (up to 40 MB of) a body. */
+    @Test
+    fun aLockedTvAnswersBeforeReadingTheBody() {
+        assertTrue(guarded.start(0..0))
+        try {
+            repeat(5) { assertEquals(403, post("code" to wrongCode()).first) }
+            java.net.Socket("127.0.0.1", guarded.port).use { s ->
+                s.soTimeout = 5_000
+                val started = System.nanoTime()
+                s.getOutputStream().apply { write("POST /send HTTP/1.1\r\nHost: tv\r\nContent-Length: 40000000\r\n\r\n".toByteArray()); flush() }
+                val status = s.getInputStream().bufferedReader().readLine()
+                assertEquals("HTTP/1.1 429 Too Many Requests", status)
+                assertTrue("answered promptly", System.nanoTime() - started < 3_000_000_000L)
+            }
+            now.addAndGet(30_000)
+            assertEquals("the count of wrong codes is unchanged", 403, post("code" to wrongCode()).first)
+        } finally {
+            guarded.stop()
+        }
+    }
+
+    /** The real user: a typo, then the right code, goes straight through and keeps the code on the TV. */
+    @Test
+    fun aTypoThenTheRightCodeGoesThrough() {
+        assertTrue(guarded.start(0..0))
+        try {
+            val code = guarded.code.value
+            assertEquals(403, post("code" to wrongCode()).first)
+            assertEquals(200, post("code" to code, "type" to "m3u").first)
+            assertEquals(code, guarded.code.value)
+            assertFalse(received.poll(5, TimeUnit.SECONDS).isNullOrEmpty())
+        } finally {
+            guarded.stop()
+        }
     }
 
     @Test

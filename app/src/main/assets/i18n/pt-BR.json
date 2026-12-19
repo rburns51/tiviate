@@ -1065,5 +1065,6 @@
 "Show video and sound details": "Mostrar detalhes de imagem e som",
 "The resolution, frame rate and sound format beside the channel's name.": "A resolução, a taxa de quadros e o formato do som ao lado do nome do canal.",
 "Episode %d": "Episódio %d",
-"Solid black info bar": "Barra de informações preta sólida"
+"Solid black info bar": "Barra de informações preta sólida",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Muitos códigos errados. Aguarde %d s e digite o novo código mostrado na TV."
 }

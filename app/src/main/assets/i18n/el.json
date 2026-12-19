@@ -1067,5 +1067,6 @@
 "Show video and sound details": "Εμφάνιση στοιχείων εικόνας και ήχου",
 "The resolution, frame rate and sound format beside the channel's name.": "Η ανάλυση, ο ρυθμός καρέ και η μορφή ήχου δίπλα στο όνομα του καναλιού.",
 "Episode %d": "Επεισόδιο %d",
-"Solid black info bar": "Συμπαγής μαύρη γραμμή πληροφοριών"
+"Solid black info bar": "Συμπαγής μαύρη γραμμή πληροφοριών",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Πάρα πολλοί λάθος κωδικοί. Περιμένετε %d δ και μετά πληκτρολογήστε τον νέο κωδικό της τηλεόρασης."
 }

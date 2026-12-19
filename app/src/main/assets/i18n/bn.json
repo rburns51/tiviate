@@ -1067,5 +1067,6 @@
 "Show video and sound details": "ভিডিও ও সাউন্ডের তথ্য দেখান",
 "The resolution, frame rate and sound format beside the channel's name.": "চ্যানেলের নামের পাশে রেজোলিউশন, ফ্রেম রেট আর সাউন্ডের ফরম্যাট।",
 "Episode %d": "পর্ব %d",
-"Solid black info bar": "নিরেট কালো তথ্য বার"
+"Solid black info bar": "নিরেট কালো তথ্য বার",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "অনেকবার ভুল কোড। %d সেকেন্ড অপেক্ষা করুন, তারপর টিভিতে দেখানো নতুন কোডটি লিখুন।"
 }

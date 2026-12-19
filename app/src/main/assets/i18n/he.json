@@ -1067,5 +1067,6 @@
 "Show video and sound details": "הצגת פרטי תמונה וקול",
 "The resolution, frame rate and sound format beside the channel's name.": "הרזולוציה, קצב הפריימים ותבנית הקול ליד שם הערוץ.",
 "Episode %d": "פרק %d",
-"Solid black info bar": "פס מידע שחור אטום"
+"Solid black info bar": "פס מידע שחור אטום",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "יותר מדי קודים שגויים. יש להמתין %d שנ׳ ואז להקליד את הקוד החדש שמוצג בטלוויזיה."
 }

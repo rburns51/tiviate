@@ -1067,5 +1067,6 @@
 "Show video and sound details": "Показване на данни за картина и звук",
 "The resolution, frame rate and sound format beside the channel's name.": "Резолюцията, кадрите в секунда и форматът на звука до името на канала.",
 "Episode %d": "Епизод %d",
-"Solid black info bar": "Плътна черна информационна лента"
+"Solid black info bar": "Плътна черна информационна лента",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Твърде много грешни кодове. Изчакайте %d с, след това въведете новия код от телевизора."
 }

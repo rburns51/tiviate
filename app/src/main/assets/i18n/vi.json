@@ -1067,5 +1067,6 @@
 "Show video and sound details": "Hiện thông tin hình và âm thanh",
 "The resolution, frame rate and sound format beside the channel's name.": "Độ phân giải, số khung hình và định dạng âm thanh cạnh tên kênh.",
 "Episode %d": "Tập %d",
-"Solid black info bar": "Thanh thông tin đen hoàn toàn"
+"Solid black info bar": "Thanh thông tin đen hoàn toàn",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Nhập sai mã quá nhiều. Đợi %d giây, rồi nhập mã mới hiện trên TV."
 }

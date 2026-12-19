@@ -1067,5 +1067,6 @@
 "Show video and sound details": "Görüntü ve ses ayrıntılarını göster",
 "The resolution, frame rate and sound format beside the channel's name.": "Kanal adının yanında çözünürlük, kare hızı ve ses biçimi.",
 "Episode %d": "%d. bölüm",
-"Solid black info bar": "Tamamen siyah bilgi çubuğu"
+"Solid black info bar": "Tamamen siyah bilgi çubuğu",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Çok fazla yanlış kod. %d sn bekleyin, ardından TV'de gösterilen yeni kodu yazın."
 }

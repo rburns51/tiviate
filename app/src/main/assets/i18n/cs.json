@@ -1066,5 +1066,6 @@
 "Show video and sound details": "Zobrazit údaje o obrazu a zvuku",
 "The resolution, frame rate and sound format beside the channel's name.": "Rozlišení, snímková frekvence a formát zvuku vedle názvu kanálu.",
 "Episode %d": "Díl %d",
-"Solid black info bar": "Plná černá informační lišta"
+"Solid black info bar": "Plná černá informační lišta",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Příliš mnoho chybných kódů. Počkejte %d s a pak zadejte nový kód z televize."
 }

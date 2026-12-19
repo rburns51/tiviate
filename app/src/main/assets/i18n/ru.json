@@ -1067,5 +1067,6 @@
 "Show video and sound details": "Показывать данные изображения и звука",
 "The resolution, frame rate and sound format beside the channel's name.": "Разрешение, частота кадров и формат звука рядом с названием канала.",
 "Episode %d": "Серия %d",
-"Solid black info bar": "Сплошная чёрная инфопанель"
+"Solid black info bar": "Сплошная чёрная инфопанель",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Слишком много неверных кодов. Подождите %d с, затем введите новый код с телевизора."
 }

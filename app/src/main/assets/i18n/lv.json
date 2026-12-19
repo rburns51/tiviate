@@ -1065,5 +1065,6 @@
 "Show video and sound details": "Rādīt attēla un skaņas datus",
 "The resolution, frame rate and sound format beside the channel's name.": "Izšķirtspēja, kadru nomaiņas ātrums un skaņas formāts blakus kanāla nosaukumam.",
 "Episode %d": "%d. sērija",
-"Solid black info bar": "Pilnīgi melna informācijas josla"
+"Solid black info bar": "Pilnīgi melna informācijas josla",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Pārāk daudz nepareizu kodu. Uzgaidiet %d s, tad ievadiet jauno kodu no televizora."
 }

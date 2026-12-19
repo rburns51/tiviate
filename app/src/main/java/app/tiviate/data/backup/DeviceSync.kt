@@ -33,7 +33,9 @@ enum class SyncResult { IN_SYNC, SENT, RECEIVED, MERGED, CHOOSE, FAILED }
 enum class SyncProblem { WRONG_CODE, UNREACHABLE, OTHER }
 
 fun syncProblem(e: Throwable): SyncProblem = when {
-    e.message?.contains("HTTP 403") == true || e.message?.contains("HTTP 401") == true -> SyncProblem.WRONG_CODE
+    // 429: the other device refuses every code for a while after too many wrong ones (PhoneLink).
+    e.message?.contains("HTTP 403") == true || e.message?.contains("HTTP 401") == true ||
+        e.message?.contains("HTTP 429") == true -> SyncProblem.WRONG_CODE
     e is java.net.ConnectException || e is java.net.SocketTimeoutException || e is java.net.NoRouteToHostException ||
         e is java.net.UnknownHostException -> SyncProblem.UNREACHABLE
     else -> SyncProblem.OTHER

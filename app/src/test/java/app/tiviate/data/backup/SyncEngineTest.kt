@@ -140,6 +140,12 @@ class SyncEngineTest {
         assertEquals(SyncProblem.OTHER, syncProblem(org.json.JSONException("bad")))
     }
 
+    /** The other device refuses every code for a while after too many wrong ones: still a code problem, not "HTTP 429". */
+    @Test
+    fun aLockedDeviceIsAWrongCode() {
+        assertEquals(SyncProblem.WRONG_CODE, syncProblem(java.io.IOException("HTTP 429")))
+    }
+
     /** GitHub #104, Reddit (Jack2102, n8th8n): "Sync failed: NetworkOnMainThreadException": the other device's answer was read on the screen's thread. */
     @Test
     fun aSyncTalksToTheOtherDeviceOffTheMainThread() = runBlocking {

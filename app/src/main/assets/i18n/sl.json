@@ -1066,5 +1066,6 @@
 "Show video and sound details": "Prikaži podatke o sliki in zvoku",
 "The resolution, frame rate and sound format beside the channel's name.": "Ločljivost, hitrost sličic in oblika zvoka ob imenu kanala.",
 "Episode %d": "Epizoda %d",
-"Solid black info bar": "Povsem črna informacijska vrstica"
+"Solid black info bar": "Povsem črna informacijska vrstica",
+"Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Preveč napačnih kod. Počakajte %d s, nato vpišite novo kodo s televizorja."
 }
