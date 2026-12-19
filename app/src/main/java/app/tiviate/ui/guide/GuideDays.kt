@@ -27,7 +27,11 @@ enum class HoldStep { None, Step, Jump }
  * is held do nothing until [thresholdMs], then each jumps a day ([everyMs] apart). Repeats of a press the guide never
  * saw begin (Right held in the player that opened the guide) are ignored.
  */
-class DayHold(private val thresholdMs: Long = DAY_HOLD_MS, private val everyMs: Long = DAY_HOLD_AGAIN_MS) {
+class DayHold(
+    private val thresholdMs: Long = DAY_HOLD_MS, private val everyMs: Long = DAY_HOLD_AGAIN_MS,
+    /** Off (Robert, 12/19): a held Left or Right scrolls programme by programme, as it always did; it does not jump a day. */
+    private val jumpsDays: Boolean = false,
+) {
     private var press = NONE
     private var jumps = 0
 
@@ -41,6 +45,7 @@ class DayHold(private val thresholdMs: Long = DAY_HOLD_MS, private val everyMs: 
             return HoldStep.Step
         }
         if (!owns(downTime)) return HoldStep.None
+        if (!jumpsDays) return HoldStep.Step
         val due = thresholdMs + jumps * everyMs
         if (eventTime - downTime < due) return HoldStep.None
         jumps++

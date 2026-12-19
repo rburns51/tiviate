@@ -572,6 +572,13 @@ private fun TileStopped(modifier: Modifier) {
             maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
         )
+        // Robert, 12/19: say how to change the channel too, since OK no longer opens the list on a stopped tile.
+        if (!phone) Text(
+            t("Hold OK for the channel list."),
+            modifier = Modifier.testTag("multiview_tile_stopped_hold"),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+        )
     }
 }
 

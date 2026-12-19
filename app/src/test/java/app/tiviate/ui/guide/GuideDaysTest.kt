@@ -24,7 +24,7 @@ class GuideDaysTest {
 
     @Test
     fun aShortPressStepsOnceAsBefore() {
-        val hold = DayHold()
+        val hold = DayHold(jumpsDays = true)
         assertEquals(HoldStep.Step, hold.onDown(repeatCount = 0, downTime = 1_000, eventTime = 1_000))
         hold.onUp()
         assertEquals(HoldStep.Step, hold.onDown(repeatCount = 0, downTime = 1_200, eventTime = 1_200))
@@ -32,7 +32,7 @@ class GuideDaysTest {
 
     @Test
     fun theRemotesRepeatsBeforeTheThresholdDoNothing() {
-        val hold = DayHold()
+        val hold = DayHold(jumpsDays = true)
         hold.onDown(0, 1_000, 1_000)
         // A remote repeating fast (every 50 ms from 400 ms): dozens of repeats, none of them a jump or a step.
         var t = 1_400L
@@ -51,7 +51,7 @@ class GuideDaysTest {
 
     @Test
     fun holdingPastTheThresholdJumpsOnceThenAgainWhileStillHeld() {
-        val hold = DayHold()
+        val hold = DayHold(jumpsDays = true)
         hold.onDown(0, 1_000, 1_000)
         assertEquals(HoldStep.Jump, hold.onDown(20, 1_000, 1_000 + DAY_HOLD_MS))
         assertEquals(HoldStep.None, hold.onDown(21, 1_000, 1_000 + DAY_HOLD_MS + 50))
@@ -67,7 +67,7 @@ class GuideDaysTest {
     fun repeatsOfAPressThatBeganElsewhereNeverJump() {
         // Right pressed in the player opened the guide and is still held: its repeats arrive here with a down time the
         // guide never saw start (fix/archive-held-right-opens-guide handles the player's side of the same press).
-        val hold = DayHold()
+        val hold = DayHold(jumpsDays = true)
         assertEquals(HoldStep.None, hold.onDown(12, 1_000, 1_000 + DAY_HOLD_MS + 5_000))
         assertFalse(hold.owns(1_000))
         // Also after an earlier press of the guide's own.
@@ -78,7 +78,7 @@ class GuideDaysTest {
     @Test
     fun aPressAnotherHandlerStartedCanBeAdopted() {
         // Left on what is on now: the groups column's long press moved back one programme; held on, it jumps a day.
-        val hold = DayHold()
+        val hold = DayHold(jumpsDays = true)
         hold.adopt(1_000)
         assertTrue(hold.owns(1_000))
         assertEquals(HoldStep.None, hold.onDown(10, 1_000, 1_600))
@@ -152,5 +152,14 @@ class GuideDaysTest {
         assertEquals("Today", label(now))
         assertEquals("Monday 21 December", label(now + 2 * day))
         assertEquals("Thursday 17 December", label(now - 2 * day))
+    }
+
+    @Test
+    fun aHeldKeyScrollsProgrammeByProgrammeAndNeverJumpsADay() {
+        val hold = DayHold()
+        org.junit.Assert.assertEquals(HoldStep.Step, hold.onDown(0, 1_000, 1_000))
+        org.junit.Assert.assertEquals(HoldStep.Step, hold.onDown(1, 1_000, 1_500))
+        org.junit.Assert.assertEquals(HoldStep.Step, hold.onDown(30, 1_000, 4_000))
+        org.junit.Assert.assertEquals("a press the guide never saw start", HoldStep.None, DayHold().onDown(3, 500, 900))
     }
 }
