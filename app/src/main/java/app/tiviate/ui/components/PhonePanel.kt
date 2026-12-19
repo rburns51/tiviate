@@ -17,7 +17,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -101,13 +100,9 @@ fun PhonePanel(
     // it opened. The first address goes into the QR code; any others (Wi-Fi and Ethernet together) are listed.
     // The port is the state above, so the address and QR code also follow a restart on another port.
     val context = LocalContext.current.applicationContext
+    // Only a changed answer reaches the panel, and the waiting happens off Compose's clock (see PhoneAddress.updates).
     val first = remember { PhoneAddress.find(context) }
-    val reach by produceState(first) {
-        while (true) {
-            delay(ADDRESS_CHECK_MS)
-            value = withContext(Dispatchers.IO) { PhoneAddress.find(context) }
-        }
-    }
+    val reach by remember { PhoneAddress.updates(ADDRESS_CHECK_MS) { PhoneAddress.find(context) } }.collectAsState(first)
     val addresses = if (running) reach.hosts.map { "http://$it:$port" } else emptyList()
     val address = addresses.firstOrNull()
     // A rounded panel as in Settings: a phone badge and title, the steps, the code beside the QR in a pill.

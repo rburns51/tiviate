@@ -3,6 +3,12 @@ package app.tiviate.data
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
@@ -102,6 +108,19 @@ object PhoneAddress {
         }.getOrDefault(emptyList())
         return Reach(pick(candidates), vpn)
     }
+
+    /**
+     * [find] now and again every [everyMs] while collected, passed on only when the answer changed. It is looked up on a
+     * background thread and waits in real time, not on Compose's frame clock: a screen showing it has nothing to redraw
+     * while the network stays the same, and a UI test's clock, which runs ahead while it waits for the screen to settle,
+     * doesn't make it ask again and again.
+     */
+    fun updates(everyMs: Long, find: () -> Reach): Flow<Reach> = flow {
+        while (true) {
+            emit(find())
+            delay(everyMs)
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     private const val MAX_SHOWN = 3
 
