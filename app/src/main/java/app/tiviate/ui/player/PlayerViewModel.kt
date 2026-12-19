@@ -205,8 +205,10 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
     fun peek(forward: Boolean) {
         val pid = _playlist.value?.id ?: return
         val from = _pending.value ?: controller.current.value ?: return
+        val generation = cancelled
         viewModelScope.launch {
             val next = repo.neighbor(pid, _category.value, from, forward) ?: return@launch
+            if (generation != cancelled) return@launch // Stop or leaving the player came first: no peek for OK to tune
             tuneJob?.cancel()
             peeking = true
             _pending.value = next
