@@ -1,3 +1,8 @@
+> **This is Sedate TV**, an unofficial fork of [Tiviate](https://github.com/Amitk2108/tiviate) by Amitk2108, kept
+> by rburns51. It is not made or supported by Tiviate's developer: please do not send him reports
+> about Sedate TV. Like Tiviate, it is free software under the GNU GPL v3.0 (see [LICENSE](LICENSE)); all credit for
+> Tiviate itself, below, stays with its author and contributors. Sedate TV builds with `gradle -Psedate`.
+
 <div align="center">
 
 # Tiviate

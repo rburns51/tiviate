@@ -22,12 +22,16 @@ object Reports {
     const val RELAY = "https://tiviate-reports.tiviate-report-relay.workers.dev"
 
     /** The relay in use (tests point it at their own server). */
-    @Volatile var relay: String = RELAY
+    @Volatile var relay: String = relayFor(BuildConfig.SEDATE)
+
+    /** Sedate TV (gradle -Psedate) is a fork: nothing goes to Tiviate's developer, so no relay and no report rows. */
+    internal fun relayFor(sedate: Boolean): String = if (sedate) "" else RELAY
 
     val available: Boolean get() = relay.isNotEmpty()
 
     /** Sends a [kind] ("report" or "crash") report with the viewer's [note]; the report's number, or an [IOException]. */
     suspend fun send(context: Context, http: OkHttpClient, kind: String, note: String): Int {
+        if (!available) throw IOException("No report relay in this build")
         val log = Logs.reportText(context, maxSystemLog = 60_000).takeLast(200_000)
         val number = post(http, relay, kind, note, log, BuildConfig.VERSION_NAME, Build.VERSION.RELEASE, "${Build.MANUFACTURER} ${Build.MODEL}")
         Logs.forgetCrash(context.filesDir)

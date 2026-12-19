@@ -21,10 +21,13 @@ data class Release(val version: String, val apkUrl: String, val apkSize: Long, v
  * its APK and hands it to the system installer. Nothing else is sent — just one request to GitHub.
  */
 object UpdateChecker {
-    const val LATEST_URL = "https://api.github.com/repos/Amitk2108/tiviate/releases/latest"
+    /** Sedate TV (gradle -Psedate) takes its updates from Robert's fork; every other build from Tiviate's. */
+    internal fun repo(sedate: Boolean): String = if (sedate) "rburns51/tiviate" else "Amitk2108/tiviate"
+
+    val LATEST_URL = "https://api.github.com/repos/${repo(app.tiviate.BuildConfig.SEDATE)}/releases/latest"
     private const val DAY_MS = 24 * 3_600_000L
 
-    const val RELEASES_URL = "https://api.github.com/repos/Amitk2108/tiviate/releases?per_page=10"
+    val RELEASES_URL = "https://api.github.com/repos/${repo(app.tiviate.BuildConfig.SEDATE)}/releases?per_page=10"
 
     /**
      * True when [remote] is newer than [current]. Releases are x.y.z; test builds x.y.z-test.N (GitHub pre-releases), offered
