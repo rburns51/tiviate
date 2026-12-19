@@ -464,7 +464,7 @@ async function open() {
 $('open').onclick = () => { code = $('code').value.trim(); open(); };
 $('backup').onclick = async () => {
   const text = JSON.stringify(await api('backup'));
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = '${app.tiviate.APP_NAME.lowercase()}-backup.json'; a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = '${app.tiviate.DATA_NAME.lowercase()}-backup.json'; a.click();
 };
 $('addGuide').onclick = async () => {
   const url = $('guide').value.trim(); if (!url) return;

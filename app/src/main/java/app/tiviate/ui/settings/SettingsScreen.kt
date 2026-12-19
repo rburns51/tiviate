@@ -2050,8 +2050,8 @@ private fun AppearanceSection() {
             ToggleRow(t("Show the date"), settings.clockShowDate, { update { it.copy(clockShowDate = !it.clockShowDate) } }, tag = "setting_clock_date")
             ValueRow(t("Clock on the video"), settings.clockCorner.label, "setting_clock_corner") { update { it.copy(clockCorner = app.tiviate.data.ClockCorner.entries.after(it.clockCorner)) } }
         }
-        // The Play build has its own single icon (TVphile's); the picker's choices are Tiviate's.
-        if (!BuildConfig.PLAY) {
+        // The Play build has its own single icon (TVphile's), as has Sedate TV; the picker's choices are Tiviate's.
+        if (!BuildConfig.PLAY && !BuildConfig.SEDATE) {
             // Discussion #83: set once, so folded away.
             Folded(t("App icon"), "setting_app_icon_group") { AppIconPicker() }
         }
@@ -2180,8 +2180,8 @@ private fun AboutHero() {
                 Text("AK", style = TextStyle(color = Tokens.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(tf("Made by %s", AUTHOR_NAME), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
-                Text("github.com/$AUTHOR_GITHUB", style = TextStyle(color = Tokens.Cyan, fontSize = 14.sp, fontWeight = FontWeight.Medium))
+                Text(tf(if (BuildConfig.SEDATE) app.tiviate.SedateText.CREDIT else "Made by %s", AUTHOR_NAME), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+                Text(if (BuildConfig.SEDATE) app.tiviate.SedateText.ORIGINAL_URL else "github.com/$AUTHOR_GITHUB", style = TextStyle(color = Tokens.Cyan, fontSize = 14.sp, fontWeight = FontWeight.Medium))
                 // Google Play builds update only through Play.
                 Text(
                     if (BuildConfig.PLAY) tf("Source code: %s", PROJECT_URL) else tf("Source code and updates: %s", PROJECT_URL),
@@ -2202,8 +2202,8 @@ private fun SupportRows() {
     fun open(uri: String) = runCatching {
         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
-    Heading(t("Support Tiviate"))
-    Caption(t("Tiviate is free. If you like it, you can support it with PayPal or UPI."))
+    Heading(t(if (BuildConfig.SEDATE) app.tiviate.SedateText.SUPPORT else "Support Tiviate"))
+    Caption(if (BuildConfig.SEDATE) tf(app.tiviate.SedateText.SUPPORT_CAPTION, AUTHOR_NAME) else t("Tiviate is free. If you like it, you can support it with PayPal or UPI."))
     if (LocalFormFactor.current == FormFactor.TV) {
         Row(Modifier.fillMaxWidth().reachableByRemote().infoPanel().padding(if (Tokens.minimal) Tokens.RowPadH else 20.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             for ((label, uri, shown, tag) in listOf(
@@ -2231,7 +2231,7 @@ const val UPI_URI = "upi://pay?pa=$UPI_ID&pn=Amit%20Kumar&cu=INR"
 /** The maker of Tiviate, shown in Settings → About (and in the README). */
 const val AUTHOR_NAME = "Amit Kumar"
 const val AUTHOR_GITHUB = "Amitk2108"
-const val PROJECT_URL = "github.com/Amitk2108/tiviate"
+val PROJECT_URL = if (BuildConfig.SEDATE) app.tiviate.SedateText.SOURCE_URL else "github.com/Amitk2108/tiviate"
 
 /** Google Play wants the privacy policy reachable in the app: a QR code on TVs (Fire TV has no browser), a button on phones. */
 @Composable

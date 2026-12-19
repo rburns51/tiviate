@@ -34,7 +34,7 @@ class Backup(
     suspend fun toJson(nowMs: Long = System.currentTimeMillis()): String = withContext(Dispatchers.IO) {
         val sql = db.openHelper.readableDatabase
         val out = JSONObject()
-            .put("app", app.tiviate.APP_NAME)
+            .put("app", app.tiviate.DATA_NAME)
             .put("format", FORMAT)
             .put("version", appVersion)
             .put("createdAt", nowMs)
