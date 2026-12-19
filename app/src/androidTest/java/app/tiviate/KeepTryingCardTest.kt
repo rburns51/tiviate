@@ -49,21 +49,24 @@ class KeepTryingCardTest {
 
     private fun cardUp() = rule.onAllNodesWithTagExists("error_card") && graph.player.engine.state.value.issue == PlaybackIssue.NO_CONNECTION
 
-    /** While the card shows, nothing starts for [quietMs]; then, by [byMs], the card has started one new connection. */
-    private fun triesAgainAfter(quietMs: Long, byMs: Long) {
+    /**
+     * While the card shows, nothing starts until its [pauseMs] is nearly over; just after it, the card has started one new
+     * connection. Effect delays run on the test's clock, which only moves with frames: it is moved on instead of waiting.
+     */
+    private fun triesAgainAfter(pauseMs: Long) {
         rule.waitUntil(60_000) { cardUp() }
         val starts = graph.player.engine.startCount
-        Thread.sleep(quietMs)
-        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(pauseMs - 2_000)
         assertEquals("no connection while the card waits", starts, graph.player.engine.startCount)
         assertTrue("the card is still up", cardUp())
-        rule.waitUntil(byMs - quietMs) { graph.player.engine.startCount > starts }
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitUntil(5_000) { graph.player.engine.startCount > starts }
         assertEquals("exactly one new connection", starts + 1, graph.player.engine.startCount)
     }
 
     @Test
     fun theCantReachCardTriesAgainByItselfSlowerEachTime() {
-        triesAgainAfter(quietMs = 12_000, byMs = 25_000)
-        triesAgainAfter(quietMs = 26_000, byMs = 40_000) // the card came back: 30 s now, not 15 s again
+        triesAgainAfter(15_000)
+        triesAgainAfter(30_000) // the card came back: 30 s now, not 15 s again
     }
 }
