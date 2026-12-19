@@ -261,7 +261,7 @@ fun AppRoot() {
                 libraryStates.SaveableStateProvider(key, content)
             }
             when (val screen = nav.current) {
-                Screen.Loading -> Unit
+                Screen.Loading -> if (SedateSplashMotion.shows(app.tiviate.BuildConfig.SEDATE, screen)) SedateSplash() // Sedate TV
                 Screen.Welcome -> WelcomeScreen()
                 is Screen.AddPlaylist -> AddPlaylistScreen(screen.type, screen.editId)
                 is Screen.Syncing -> SyncingScreen(screen.playlistId, screen.isEdit)
