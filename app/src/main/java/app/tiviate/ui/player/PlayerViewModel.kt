@@ -144,6 +144,8 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
     private var toastJob: Job? = null
     private val numberEntry = NumberEntry()
     private val zapLock = kotlinx.coroutines.sync.Mutex()
+    /** Counts [cancelPending] calls. */
+    private var cancelled = 0
 
     /**
      * Resumes the last watched channel (or the first one) unless something is already playing.
@@ -224,11 +226,12 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
     /** Zaps within the current category. Rapid presses only move the banner; the stream follows 250 ms after the last press. */
     fun zap(forward: Boolean) {
         val pid = _playlist.value?.id ?: return
+        val generation = cancelled
         viewModelScope.launch {
             // One press at a time: each starts from where the previous one landed (CH+ x3 = three channels on).
             val next = zapLock.withLock {
                 val from = _pending.value ?: controller.current.value ?: return@launch
-                repo.neighbor(pid, _category.value, from, forward)?.also { _pending.value = it }
+                repo.neighbor(pid, _category.value, from, forward)?.takeIf { generation == cancelled }?.also { _pending.value = it }
             } ?: return@launch
             showBanner()
             tuneJob?.cancel()
@@ -351,6 +354,20 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
                 showToast(tf("No channel %d", number))
             }
         }
+    }
+
+    /**
+     * Drops a channel number being typed and a CH+/CH- that has not tuned yet. This view model outlives the
+     * player screen, so without this they tuned after Stop, or behind Settings once the player had left.
+     */
+    fun cancelPending() {
+        cancelled++ // a zap still looking up its channel drops it too
+        numberJob?.cancel()
+        tuneJob?.cancel()
+        numberEntry.clear()
+        _numberText.value = ""
+        _pending.value = null
+        peeking = false
     }
 
     /**
