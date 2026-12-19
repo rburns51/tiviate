@@ -107,6 +107,9 @@ private const val SERIES_GROUP_HIDDEN = "EXISTS (SELECT 1 FROM vod_mark k WHERE 
 private const val MOVIE_GROUP_ORDER = "COALESCE((SELECT k.addedAt FROM vod_mark k WHERE k.playlistId = :playlistId AND k.itemKey = 'mcat:' || IFNULL(category, '') AND k.kind = 4), 1000000000 + MIN(sortIndex))"
 private const val SERIES_GROUP_ORDER = "COALESCE((SELECT k.addedAt FROM vod_mark k WHERE k.playlistId = :playlistId AND k.itemKey = 'scat:' || IFNULL(category, '') AND k.kind = 4), 1000000000 + MIN(sortIndex))"
 
+/** A film or series id with the group it is stored in. */
+data class StoredGroup(val id: Long, val category: String, val sortIndex: Int)
+
 /** How a Movies & Series grid is ordered. */
 object VodSort {
     const val PROVIDER = 0
@@ -124,6 +127,9 @@ interface VodDao {
     @Query("DELETE FROM series WHERE playlistId = :playlistId AND syncStamp != :keep") fun deleteStaleSeriesBlocking(playlistId: Long, keep: Long): Int
     @Query("SELECT COUNT(*) FROM movie WHERE playlistId = :playlistId") fun movieCountBlocking(playlistId: Long): Int
     @Query("SELECT COUNT(*) FROM series WHERE playlistId = :playlistId") fun seriesCountBlocking(playlistId: Long): Int
+    /** Each title's stored group and place: what a load keeps when the provider's group list fails to come. */
+    @Query("SELECT streamId AS id, category, sortIndex FROM movie WHERE playlistId = :playlistId AND category IS NOT NULL") fun movieGroupsBlocking(playlistId: Long): List<StoredGroup>
+    @Query("SELECT seriesId AS id, category, sortIndex FROM series WHERE playlistId = :playlistId AND category IS NOT NULL") fun seriesGroupsBlocking(playlistId: Long): List<StoredGroup>
     @Query("DELETE FROM movie WHERE playlistId = :playlistId") suspend fun deleteMovies(playlistId: Long)
     @Query("DELETE FROM series WHERE playlistId = :playlistId") suspend fun deleteSeries(playlistId: Long)
 

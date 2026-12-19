@@ -187,4 +187,75 @@ class LibrarySyncerTest {
         assertEquals("Dark", h.db.vod().seriesItem(id, 9)?.name)
         assertEquals(null, syncer.problems.value[id])
     }
+
+    @Test
+    fun filmGroupsFailingToLoadKeepEveryTitlesGroup() = runBlocking {
+        val id = account()
+        serve("""[{"stream_id":1,"name":"Fast","category_id":"1"},{"stream_id":2,"name":"Sad","category_id":"2"}]""")
+        LibrarySyncer(h.db, h.http, clock = { 100 }).sync(id)
+        // The viewer hid the "Action" films.
+        h.db.vod().addMark(app.tiviate.data.db.VodMarkEntity(id, "mcat:Action", 2, 1))
+        assertEquals(listOf("Drama"), h.db.vod().movieCategories(id).first().map { it.name })
+
+        // The panel answers its film groups with an error object or an empty list once; the films come as usual, with a new one.
+        for (answer in listOf("""{"user_info":{"auth":0}}""", """{"error":"busy"}""", "[]")) {
+            h.routes[api + "get_vod_categories"] = { text(answer) }
+            h.routes[api + "get_vod_streams"] = {
+                text("""[{"stream_id":1,"name":"Fast","category_id":"1"},{"stream_id":2,"name":"Sad","category_id":"2"},{"stream_id":3,"name":"Faster","category_id":"1"}]""")
+            }
+            LibrarySyncer(h.db, h.http, clock = { 200 }).sync(id)
+            assertEquals("groups kept for '$answer'", "Action", h.db.vod().movie(id, 1)?.category)
+            assertEquals("Drama", h.db.vod().movie(id, 2)?.category)
+            assertEquals("a new film of a known group joins it", "Action", h.db.vod().movie(id, 3)?.category)
+            assertEquals("the hidden group stays hidden", listOf("Drama"), h.db.vod().movieCategories(id).first().map { it.name })
+        }
+
+        // Next time the groups come again: the provider's names and order apply as before.
+        serve("""[{"stream_id":1,"name":"Fast","category_id":"1"},{"stream_id":2,"name":"Sad","category_id":"2"}]""")
+        LibrarySyncer(h.db, h.http, clock = { 300 }).sync(id)
+        assertEquals(listOf("Drama"), h.db.vod().movieCategories(id).first().map { it.name })
+        assertEquals(listOf("Drama", "Action"), h.db.vod().movieGroups(id).first().map { it.name })
+    }
+
+    @Test
+    fun seriesGroupsFailingToLoadKeepEverySeriesGroup() = runBlocking {
+        val id = account()
+        serve("""[{"stream_id":1,"name":"Fast","category_id":"1"}]""")
+        LibrarySyncer(h.db, h.http, clock = { 100 }).sync(id)
+        h.routes[api + "get_series_categories"] = { text("""{"error":"busy"}""") }
+        LibrarySyncer(h.db, h.http, clock = { 200 }).sync(id)
+        assertEquals("Crime", h.db.vod().seriesItem(id, 9)?.category)
+        assertEquals(listOf("Crime"), h.db.vod().seriesCategories(id).first().map { it.name })
+    }
+
+    @Test
+    fun aProviderThatNeverHadGroupsStillLoads() = runBlocking {
+        val id = account()
+        h.routes[api + "get_vod_categories"] = { text("[]") }
+        h.routes[api + "get_vod_streams"] = { text("""[{"stream_id":1,"name":"Fast","category_id":"1"}]""") }
+        h.routes[api + "get_series_categories"] = { text("[]") }
+        h.routes[api + "get_series"] = { text("[]") }
+        val reports = ArrayList<String>()
+        app.tiviate.data.EventLog.onProblem = { reports += it }
+        try {
+            assertEquals(1, LibrarySyncer(h.db, h.http, clock = { 100 }).sync(id))
+            assertEquals(1, LibrarySyncer(h.db, h.http, clock = { 200 }).sync(id))
+        } finally {
+            app.tiviate.data.EventLog.onProblem = null
+        }
+        assertEquals(null, h.db.vod().movie(id, 1)?.category)
+        assertEquals("nothing to report", emptyList<String>(), reports)
+    }
+
+    @Test
+    fun filmsWithoutAGroupStayAfterTheKeptGroups() = runBlocking {
+        val id = account()
+        serve("""[{"stream_id":1,"name":"Fast","category_id":"1"},{"stream_id":2,"name":"Sad","category_id":"2"},{"stream_id":3,"name":"Odd"}]""")
+        LibrarySyncer(h.db, h.http, clock = { 100 }).sync(id)
+        val before = h.db.vod().movieGroups(id).first().map { it.name }
+        h.routes[api + "get_vod_categories"] = { text("""{"error":"busy"}""") }
+        LibrarySyncer(h.db, h.http, clock = { 200 }).sync(id)
+        assertEquals(listOf("Drama", "Action", null), before)
+        assertEquals(before, h.db.vod().movieGroups(id).first().map { it.name })
+    }
 }
