@@ -28,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.currentStateAsState
 import app.tiviate.data.sync.SyncScheduler
 import app.tiviate.ui.guide.GuideScreen
 import app.tiviate.ui.player.PlayerScreen
@@ -38,7 +37,6 @@ import app.tiviate.ui.theme.Tokens
 import app.tiviate.ui.welcome.AddPlaylistScreen
 import app.tiviate.ui.welcome.SyncingScreen
 import app.tiviate.ui.welcome.WelcomeScreen
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -221,17 +219,11 @@ fun AppRoot() {
             }
             val otherDialog = app.tiviate.ui.components.UpdatePrompt.release != null || pinRequest != null || settingsLocked || reminderDue != null || askProfile || crashOffer || restoreUri != null
             // "Ask if you are still watching" (Settings → Playback, off by default): only while a live channel is in view.
-            // A boolean, so a channel change doesn't redraw everything here.
-            val liveChannel by remember { graph.player.current.map { it != null }.distinctUntilChanged() }.collectAsState(false)
             val idleStopped by graph.player.idleStopped.collectAsState()
-            val inPip by graph.player.inPip.collectAsState()
-            val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+            val stillWatchingHours = appSettings.stillWatchingLiveHours
             val stillWatching = app.tiviate.ui.player.rememberStillWatchingLive(
-                graph.player, appSettings.stillWatchingLiveHours,
-                app.tiviate.player.StillWatchingLive.counts(
-                    channelOn = liveChannel, multiView = nav.current == Screen.MultiView, inPip = inPip,
-                    onScreen = lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED), otherDialog = otherDialog,
-                ),
+                graph.player, stillWatchingHours,
+                if (stillWatchingHours > 0) app.tiviate.ui.player.stillWatchingLiveCounts(graph.player, multiView = nav.current == Screen.MultiView, otherDialog = otherDialog) else false,
             )
             val dialogOpen = otherDialog || stillWatching.secondsLeft != null || idleStopped
             // The dialog kept the focus away from the screen; when it closes, hand the focus back

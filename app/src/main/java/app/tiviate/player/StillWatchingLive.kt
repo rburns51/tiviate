@@ -29,18 +29,25 @@ object StillWatchingLive {
 
     fun now(): Long = SystemClock.elapsedRealtime()
 
-    enum class Step { IDLE, ASK, STOP }
+    /** WAIT: answered by a key whose release is still to come; the question stays up to take it. */
+    enum class Step { IDLE, ASK, WAIT, STOP }
+
+    /** How long a press may wait for its release before the question closes anyway (repeats of a held key renew it). */
+    const val ANSWER_GRACE_MS = 1_000L
 
     /**
      * What is due now. [askedAtMs]: when the question appeared, null while it is not showing. [lastInputMs] is never
-     * earlier than the moment live TV started counting (the caller passes the later of the two).
+     * earlier than the moment live TV started counting (the caller passes the later of the two). [open]: the question
+     * is still on screen. Back reaches the app only on its release, so a question that closed on the press would leave
+     * that release to the screen behind (the guide opens, or Tiviate closes).
      */
-    fun step(hours: Int, counting: Boolean, lastInputMs: Long, nowMs: Long, askedAtMs: Long?, hourMs: Long = this.hourMs, countdownMs: Long = this.countdownMs): Step {
+    fun step(hours: Int, counting: Boolean, lastInputMs: Long, nowMs: Long, askedAtMs: Long?, hourMs: Long = this.hourMs, countdownMs: Long = this.countdownMs, open: Boolean = false): Step {
         if (hours <= 0 || !counting) return Step.IDLE
         // A clock that went back (elapsedRealtime restarts only with the device): count again from now, never stop.
         if (nowMs < lastInputMs) return Step.IDLE
         if (askedAtMs != null) {
-            if (lastInputMs > askedAtMs) return Step.IDLE // answered: a key or a touch after the question appeared
+            // Answered: a key or a touch after the question appeared. The question itself closes on the key's release.
+            if (lastInputMs > askedAtMs) return if (open && nowMs - lastInputMs < ANSWER_GRACE_MS) Step.WAIT else Step.IDLE
             return if (nowMs - askedAtMs >= countdownMs) Step.STOP else Step.ASK
         }
         return if (nowMs - lastInputMs >= hours * hourMs) Step.ASK else Step.IDLE

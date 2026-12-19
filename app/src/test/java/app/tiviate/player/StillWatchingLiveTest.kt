@@ -55,6 +55,21 @@ class StillWatchingLiveTest {
     }
 
     @Test
+    fun theQuestionWaitsForTheAnsweringKeysRelease() {
+        val asked = start + 2 * hour
+        val pressed = asked + 10_000
+        // Back reaches the app only on its release: the question must still be up then to take it, or Back
+        // would also act on the screen behind (open the guide, or close Tiviate).
+        assertEquals(Step.WAIT, StillWatchingLive.step(2, true, pressed, pressed + 300, asked, hourMs = hour, countdownMs = minute, open = true))
+        // Never a stop while the answer is on its way, even with the minute over.
+        assertEquals(Step.WAIT, StillWatchingLive.step(2, true, asked + minute - 1, asked + minute + 500, asked, hourMs = hour, countdownMs = minute, open = true))
+        // A press that never reached the question (a tap beside the buttons): it closes a moment later.
+        assertEquals(Step.IDLE, StillWatchingLive.step(2, true, pressed, pressed + 1_000, asked, hourMs = hour, countdownMs = minute, open = true))
+        // Answered (the question closed itself on the release): counting starts again.
+        assertEquals(Step.IDLE, StillWatchingLive.step(2, true, pressed, pressed + 300, asked, hourMs = hour, countdownMs = minute, open = false))
+    }
+
+    @Test
     fun aClockGoingBackNeverStops() {
         assertEquals(Step.IDLE, step(2, start, start - 5 * hour))
         assertEquals(Step.IDLE, step(2, start, start - 1, askedAt = start + hour))

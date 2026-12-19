@@ -6,17 +6,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import app.tiviate.player.PlayerController
 import app.tiviate.player.StillWatchingLive
 import app.tiviate.ui.t
 import app.tiviate.ui.tf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** "Still watching?" on live TV (see [StillWatchingLive]): what shows, and the key that answered it. */
 @Stable
@@ -58,7 +64,7 @@ internal fun rememberStillWatchingLive(player: PlayerController, hours: Int, cou
         while (true) {
             val now = StillWatchingLive.now()
             val last = maxOf(StillWatchingLive.lastInputMs, startedAt)
-            when (StillWatchingLive.step(hours, true, last, now, askedAt)) {
+            when (StillWatchingLive.step(hours, true, last, now, askedAt, open = state.secondsLeft != null)) {
                 StillWatchingLive.Step.IDLE -> {
                     askedAt = null
                     state.secondsLeft = null
@@ -69,6 +75,8 @@ internal fun rememberStillWatchingLive(player: PlayerController, hours: Int, cou
                     state.secondsLeft = StillWatchingLive.secondsLeft(now, at)
                     delay(250)
                 }
+                // The prompt answers on the release (and takes Back's); it closes itself then.
+                StillWatchingLive.Step.WAIT -> delay(100)
                 StillWatchingLive.Step.STOP -> {
                     state.secondsLeft = null
                     player.stopForIdle()
@@ -78,6 +86,22 @@ internal fun rememberStillWatchingLive(player: PlayerController, hours: Int, cou
         }
     }
     return state
+}
+
+/**
+ * Whether the idle time counts now (see [StillWatchingLive.counts]). Called only with the setting on: off, nothing is
+ * collected, so a channel change or the app pausing redraws nothing more than before.
+ */
+@Composable
+internal fun stillWatchingLiveCounts(player: PlayerController, multiView: Boolean, otherDialog: Boolean): Boolean {
+    // A boolean, so a channel change doesn't redraw everything around it.
+    val liveChannel by remember { player.current.map { it != null }.distinctUntilChanged() }.collectAsState(false)
+    val inPip by player.inPip.collectAsState()
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    return StillWatchingLive.counts(
+        channelOn = liveChannel, multiView = multiView, inPip = inPip,
+        onScreen = lifecycleState.isAtLeast(Lifecycle.State.STARTED), otherDialog = otherDialog,
+    )
 }
 
 /** The question with its countdown, or the note after it stopped the channel; any key, touch or Back answers. */

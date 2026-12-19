@@ -86,6 +86,34 @@ class StillWatchingLiveTest {
         assertTrue(graph.player.engine.state.value.isPlaying)
     }
 
+    /** Back reaches the app only on its release; held here past the question's 250 ms tick, as a slow thumb does. */
+    private fun slowBack() {
+        val ui = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        val downAt = android.os.SystemClock.uptimeMillis()
+        fun key(action: Int) = android.view.KeyEvent(downAt, android.os.SystemClock.uptimeMillis(), action, android.view.KeyEvent.KEYCODE_BACK, 0, 0, -1, 0, 0, android.view.InputDevice.SOURCE_KEYBOARD)
+        ui.injectInputEvent(key(android.view.KeyEvent.ACTION_DOWN), true)
+        Thread.sleep(450)
+        ui.injectInputEvent(key(android.view.KeyEvent.ACTION_UP), true)
+        Thread.sleep(200)
+    }
+
+    @Test
+    fun backOnlyAnswersTheQuestion() {
+        watch(hours = 2)
+        val channel = graph.player.current.value
+        rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("live_still_watching") }
+        slowBack()
+        rule.waitUntil(2_000) { !rule.onAllNodesWithTagExists("live_still_watching") }
+        rule.waitForIdle()
+        // Back's release went to the question, not to the player: no guide, Tiviate still open, same channel.
+        assertFalse("Back only answered, the guide didn't open", rule.onAllNodesWithTagExists("guide_screen"))
+        var finishing = true
+        scenario?.onActivity { finishing = it.isFinishing }
+        assertFalse(finishing)
+        assertEquals(channel?.stableKey, graph.player.current.value?.stableKey)
+        assertTrue(graph.player.engine.state.value.isPlaying)
+    }
+
     @Test
     fun noAnswerStopsTheStreamAndAKeyBringsItBack() {
         watch(hours = 2)
