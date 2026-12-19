@@ -1047,6 +1047,7 @@
 "Movies purple, series pink, sports orange, news blue, kids yellow, documentaries teal. Not every guide says the genre.": "Filmi vijolično, serije roza, šport oranžno, novice modro, otroški rumeno, dokumentarci turkizno. Žanra ne navede vsak vodnik.",
 "Optional": "Neobvezno",
 "TV guide address": "Naslov TV-vodnika",
+"TV guide address/EPG (optional)": "Naslov TV-vodnika/EPG",
 "User-Agent": "User-Agent",
 "Serial number": "Serijska številka",
 "Device ID": "ID naprave",

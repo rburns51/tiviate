@@ -58,19 +58,28 @@ fun PhonePanel(
     form: PhoneLink.Form, onReceive: suspend (Map<String, String>) -> Unit, modifier: Modifier = Modifier,
     /** Organise from your phone: the page's questions, answered as JSON (on the page's own thread). */
     onAsk: (suspend (Map<String, String>) -> String)? = null,
+    /** PLAYLIST: the kind of playlist this screen shows, and what to do when the phone picks another ([PhoneLink.TYPES]). */
+    startType: String? = null,
+    onType: ((String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val receive by rememberUpdatedState(onReceive)
     val ask by rememberUpdatedState(onAsk)
+    val typed by rememberUpdatedState(onType)
     var status by remember { mutableStateOf<String?>(null) }
     val link = remember(form) {
-        PhoneLink(form, onAsk = if (onAsk == null) null else { fields -> kotlinx.coroutines.runBlocking { ask?.invoke(fields) ?: "{}" } }) { fields ->
+        PhoneLink(
+            form,
+            onAsk = if (onAsk == null) null else { fields -> kotlinx.coroutines.runBlocking { ask?.invoke(fields) ?: "{}" } },
+            onType = if (onType == null) null else { type -> scope.launch(Dispatchers.Main) { typed?.invoke(type) } },
+        ) { fields ->
             scope.launch(Dispatchers.Main) {
                 status = t("Received from your phone.")
                 receive(fields)
             }
         }
     }
+    if (startType != null) link.startType = startType
     var running by remember { mutableStateOf(false) }
     // The port is state: a restart may land on another one, and the address and QR code must follow it.
     var port by remember { mutableIntStateOf(0) }

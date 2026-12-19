@@ -1048,6 +1048,7 @@
 "Movies purple, series pink, sports orange, news blue, kids yellow, documentaries teal. Not every guide says the genre.": "সিনেমা বেগুনি, সিরিজ গোলাপি, খেলা কমলা, খবর নীল, শিশুদের হলুদ, তথ্যচিত্র টিল। সব গাইডে ধরন থাকে না।",
 "Optional": "ঐচ্ছিক",
 "TV guide address": "টিভি গাইডের ঠিকানা",
+"TV guide address/EPG (optional)": "টিভি গাইডের ঠিকানা/EPG",
 "User-Agent": "User-Agent",
 "Serial number": "সিরিয়াল নম্বর",
 "Device ID": "ডিভাইস আইডি",

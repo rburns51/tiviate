@@ -1043,6 +1043,7 @@
 "Movies purple, series pink, sports orange, news blue, kids yellow, documentaries teal. Not every guide says the genre.": "Films en violet, séries en rose, sport en orange, infos en bleu, jeunesse en jaune, documentaires en turquoise. Tous les guides n'indiquent pas le genre.",
 "Optional": "Facultatif",
 "TV guide address": "Adresse du guide TV",
+"TV guide address/EPG (optional)": "Adresse du guide TV/EPG",
 "User-Agent": "User-Agent",
 "Serial number": "Numéro de série",
 "Device ID": "Identifiant de l'appareil",
