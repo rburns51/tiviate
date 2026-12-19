@@ -1086,5 +1086,10 @@
 "Length": "Trukmė",
 "Record %s – %s": "Įrašyti %s – %s",
 "Record now until %s": "Įrašyti dabar iki %s",
-"Record for": "Įrašyti"
+"Record for": "Įrašyti",
+"Ask if you are still watching": "Klausti, ar vis dar žiūrite",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Po tiek laiko be mygtuko paspaudimo tiesioginė TV paklausia ir sustoja, jei per minutę negauna atsakymo. Taip atlaisvinamas tiekėjo ryšys.",
+"Keep watching": "Žiūrėti toliau",
+"The channel stops in %d s": "Kanalas sustos po %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Kurį laiką niekas nespaudė mygtukų. Paspauskite bet kurį mygtuką, kad vėl žiūrėtumėte."
 }

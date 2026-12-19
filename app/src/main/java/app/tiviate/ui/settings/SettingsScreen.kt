@@ -1819,6 +1819,14 @@ private fun PlayerSection() {
         if (settings.repeatsAsSources) {
             ToggleRow(t("Try the channel's other sources in the same list"), settings.failoverWithinPlaylist, { update { it.copy(failoverWithinPlaylist = !it.failoverWithinPlaylist) } }, tag = "setting_failover_siblings", caption = t("Multi-source lists (one channel listed with several links) play the next link when one fails."))
         }
+        // A TV switched off while the box plays on holds a provider connection all night (off by default).
+        ValueRow(
+            t("Ask if you are still watching"),
+            settings.stillWatchingLiveHours.let { if (it <= 0) t("Off") else tf("%d hours", it) }, "setting_still_watching_live",
+            caption = t("After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection."),
+        ) {
+            update { it.copy(stillWatchingLiveHours = app.tiviate.player.StillWatchingLive.HOURS.after(it.stillWatchingLiveHours)) }
+        }
         Heading(t("Films and series"))
         ToggleRow(t("Speed button for films and episodes"), settings.filmSpeed, { update { it.copy(filmSpeed = !it.filmSpeed) } }, tag = "setting_film_speed", caption = t("Play films and episodes from 0.5× to 2×. Live channels always play at normal speed."))
         ToggleRow(t("Play the next episode automatically"), settings.autoNextEpisode, { update { it.copy(autoNextEpisode = !it.autoNextEpisode) } }, tag = "setting_auto_next")

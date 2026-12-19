@@ -1086,5 +1086,10 @@
 "Length": "Dolžina",
 "Record %s – %s": "Snemaj %s – %s",
 "Record now until %s": "Snemaj zdaj do %s",
-"Record for": "Snemaj"
+"Record for": "Snemaj",
+"Ask if you are still watching": "Vprašaj, ali še gledate",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Po tolikšnem času brez pritiska tipke TV v živo vpraša in se ustavi, če v minuti ni odgovora. Tako se sprosti povezava s ponudnikom.",
+"Keep watching": "Gledaj naprej",
+"The channel stops in %d s": "Kanal se ustavi čez %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Že nekaj časa nihče ni pritisnil tipke. Pritisnite katero koli tipko za ponovno gledanje."
 }

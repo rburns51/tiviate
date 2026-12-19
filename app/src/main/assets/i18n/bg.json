@@ -1087,5 +1087,10 @@
 "Length": "Продължителност",
 "Record %s – %s": "Запис %s – %s",
 "Record now until %s": "Запис от сега до %s",
-"Record for": "Запис за"
+"Record for": "Запис за",
+"Ask if you are still watching": "Питане дали още гледате",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "След толкова време без натиснат бутон телевизията на живо пита и спира след минута без отговор. Така връзката с доставчика се освобождава.",
+"Keep watching": "Продължете да гледате",
+"The channel stops in %d s": "Каналът спира след %d с",
+"Nobody pressed a key for a while. Press any key to watch again.": "Никой не е натискал бутон от известно време. Натиснете който и да е бутон, за да гледате отново."
 }

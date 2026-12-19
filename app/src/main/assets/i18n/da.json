@@ -1081,5 +1081,10 @@
 "Length": "Længde",
 "Record %s – %s": "Optag %s – %s",
 "Record now until %s": "Optag nu til %s",
-"Record for": "Optag i"
+"Record for": "Optag i",
+"Ask if you are still watching": "Spørg, om du stadig ser med",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Efter så lang tid uden et tastetryk spørger live-tv og stopper efter et minut uden svar. Det frigør udbyderens forbindelse.",
+"Keep watching": "Bliv ved med at se",
+"The channel stops in %d s": "Kanalen stopper om %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Ingen har trykket på en tast i et stykke tid. Tryk på en vilkårlig tast for at se igen."
 }

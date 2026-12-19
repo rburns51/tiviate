@@ -1087,5 +1087,10 @@
 "Length": "משך",
 "Record %s – %s": "הקלטה %s – %s",
 "Record now until %s": "הקלטה עכשיו עד %s",
-"Record for": "משך ההקלטה"
+"Record for": "משך ההקלטה",
+"Ask if you are still watching": "לשאול אם עדיין צופים",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "אחרי זמן כזה ללא לחיצה על מקש, השידור החי שואל ונעצר אם אין תשובה תוך דקה. כך מתפנה החיבור לספק.",
+"Keep watching": "להמשיך לצפות",
+"The channel stops in %d s": "הערוץ ייעצר בעוד %d שנ׳",
+"Nobody pressed a key for a while. Press any key to watch again.": "איש לא לחץ על מקש כבר זמן מה. לחצו על מקש כלשהו כדי לצפות שוב."
 }

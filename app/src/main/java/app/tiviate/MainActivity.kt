@@ -116,6 +116,8 @@ class TiviateActivity : ComponentActivity() {
     private var failsafeFired = false
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // "Still watching?" on live TV: every key the viewer presses (Back included) is a sign of life. Just a clock read.
+        app.tiviate.player.StillWatchingLive.noteInput()
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
@@ -136,6 +138,12 @@ class TiviateActivity : ComponentActivity() {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** A finger (or a mouse button) on the screen counts as watching too; a hovering mouse does not come here. */
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) app.tiviate.player.StillWatchingLive.noteInput()
+        return super.dispatchTouchEvent(event)
     }
 
     private fun restoreNormalKeys() = lifecycleScope.launch {

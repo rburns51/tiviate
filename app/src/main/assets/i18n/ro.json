@@ -1081,5 +1081,10 @@
 "Length": "Durata",
 "Record %s – %s": "Înregistrează %s – %s",
 "Record now until %s": "Înregistrează acum până la %s",
-"Record for": "Înregistrează timp de"
+"Record for": "Înregistrează timp de",
+"Ask if you are still watching": "Întreabă dacă mai urmărești",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "După atât timp fără apăsarea unei taste, TV-ul live întreabă și se oprește dacă nu primește răspuns într-un minut. Astfel se eliberează conexiunea furnizorului.",
+"Keep watching": "Continuă vizionarea",
+"The channel stops in %d s": "Canalul se oprește în %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Nimeni nu a apăsat o tastă de ceva vreme. Apasă orice tastă pentru a viziona din nou."
 }

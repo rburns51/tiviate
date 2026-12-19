@@ -1087,5 +1087,10 @@
 "Length": "Διάρκεια",
 "Record %s – %s": "Εγγραφή %s – %s",
 "Record now until %s": "Εγγραφή τώρα έως %s",
-"Record for": "Εγγραφή για"
+"Record for": "Εγγραφή για",
+"Ask if you are still watching": "Ερώτηση αν βλέπετε ακόμα",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Μετά από τόσο χρόνο χωρίς πάτημα πλήκτρου, η ζωντανή τηλεόραση ρωτά και σταματά μετά από ένα λεπτό χωρίς απάντηση. Έτσι ελευθερώνεται η σύνδεση του παρόχου.",
+"Keep watching": "Συνέχεια παρακολούθησης",
+"The channel stops in %d s": "Το κανάλι σταματά σε %d δ",
+"Nobody pressed a key for a while. Press any key to watch again.": "Κανείς δεν πάτησε πλήκτρο για αρκετή ώρα. Πατήστε οποιοδήποτε πλήκτρο για να δείτε ξανά."
 }

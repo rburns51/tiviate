@@ -1087,5 +1087,10 @@
 "Length": "अवधि",
 "Record %s – %s": "रिकॉर्ड %s – %s",
 "Record now until %s": "अभी से %s तक रिकॉर्ड",
-"Record for": "कितनी देर रिकॉर्ड करें"
+"Record for": "कितनी देर रिकॉर्ड करें",
+"Ask if you are still watching": "पूछें कि क्या आप अभी भी देख रहे हैं",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "इतनी देर तक कोई बटन न दबाने पर लाइव टीवी पूछता है, और एक मिनट में जवाब न मिलने पर रुक जाता है। इससे प्रदाता का कनेक्शन खाली हो जाता है।",
+"Keep watching": "देखते रहें",
+"The channel stops in %d s": "चैनल %d सेकंड में रुक जाएगा",
+"Nobody pressed a key for a while. Press any key to watch again.": "कुछ समय से किसी ने कोई बटन नहीं दबाया। फिर से देखने के लिए कोई भी बटन दबाएँ।"
 }

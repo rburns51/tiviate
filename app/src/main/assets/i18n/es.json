@@ -1087,5 +1087,10 @@
 "Length": "Duración",
 "Record %s – %s": "Grabar %s – %s",
 "Record now until %s": "Grabar ahora hasta %s",
-"Record for": "Grabar durante"
+"Record for": "Grabar durante",
+"Ask if you are still watching": "Preguntar si sigues viendo",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Tras este tiempo sin pulsar ninguna tecla, la TV en directo pregunta y se detiene si no hay respuesta en un minuto. Así se libera la conexión del proveedor.",
+"Keep watching": "Seguir viendo",
+"The channel stops in %d s": "El canal se detiene en %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Nadie ha pulsado una tecla en un rato. Pulsa cualquier tecla para volver a verlo."
 }

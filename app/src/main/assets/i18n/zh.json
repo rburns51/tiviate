@@ -1086,5 +1086,10 @@
 "Length": "时长",
 "Record %s – %s": "录制 %s – %s",
 "Record now until %s": "立即录制至 %s",
-"Record for": "录制时长"
+"Record for": "录制时长",
+"Ask if you are still watching": "询问您是否还在观看",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "如果这么长时间内没有按任何键，直播电视会询问，一分钟内无人回答就会停止。这样可以释放服务商的连接。",
+"Keep watching": "继续观看",
+"The channel stops in %d s": "频道将在 %d 秒后停止",
+"Nobody pressed a key for a while. Press any key to watch again.": "已经有一段时间没有人按键了。按任意键即可继续观看。"
 }

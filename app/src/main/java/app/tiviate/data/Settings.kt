@@ -299,6 +299,8 @@ data class AppSettings(
     val liveRewindMinutes: Int = 30,
     /** How far Left/Right (and the remote's rewind and fast-forward keys) skip in the archive, in seconds (GitHub #53). */
     val archiveSkipSec: Int = 10,
+    /** "Ask if you are still watching" on live TV after this many hours without a key press (0 = off, the default). */
+    val stillWatchingLiveHours: Int = 0,
     /** A crash is sent to the developer by itself at the next start (Settings → About; off until the viewer turns it on). */
     val autoCrashReports: Boolean = false,
     /** Household profiles (Settings → Profiles, off by default) and the one watching now. */
@@ -600,6 +602,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p[LIVE_REWIND] = next.liveRewind
             p[LIVE_REWIND_MIN] = next.liveRewindMinutes
             p[ARCHIVE_SKIP] = next.archiveSkipSec
+            p[STILL_WATCHING_LIVE] = next.stillWatchingLiveHours
             p[AUTO_CRASH_REPORTS] = next.autoCrashReports
             p[PROFILES] = next.profiles
             p.setOrRemove(ACTIVE_PROFILE, next.activeProfileId)
@@ -790,6 +793,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         liveRewind = p[LIVE_REWIND] ?: false,
         liveRewindMinutes = p[LIVE_REWIND_MIN] ?: 30,
         archiveSkipSec = p[ARCHIVE_SKIP] ?: 10,
+        stillWatchingLiveHours = p[STILL_WATCHING_LIVE] ?: 0,
         autoCrashReports = p[AUTO_CRASH_REPORTS] ?: false,
         profiles = p[PROFILES] ?: false,
         activeProfileId = p[ACTIVE_PROFILE],
@@ -990,6 +994,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val LIVE_REWIND = booleanPreferencesKey("live_rewind")
         private val LIVE_REWIND_MIN = intPreferencesKey("live_rewind_minutes")
         private val ARCHIVE_SKIP = intPreferencesKey("archive_skip_sec")
+        private val STILL_WATCHING_LIVE = intPreferencesKey("still_watching_live_hours")
         private val AUTO_CRASH_REPORTS = booleanPreferencesKey("auto_crash_reports")
         private val PROFILES = booleanPreferencesKey("profiles")
         private val ACTIVE_PROFILE = longPreferencesKey("active_profile")

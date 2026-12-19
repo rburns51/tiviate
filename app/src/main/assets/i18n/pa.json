@@ -1087,5 +1087,10 @@
 "Length": "ਮਿਆਦ",
 "Record %s – %s": "ਰਿਕਾਰਡ %s – %s",
 "Record now until %s": "ਹੁਣ ਤੋਂ %s ਤੱਕ ਰਿਕਾਰਡ",
-"Record for": "ਕਿੰਨੀ ਦੇਰ ਰਿਕਾਰਡ ਕਰਨਾ ਹੈ"
+"Record for": "ਕਿੰਨੀ ਦੇਰ ਰਿਕਾਰਡ ਕਰਨਾ ਹੈ",
+"Ask if you are still watching": "ਪੁੱਛੋ ਕਿ ਕੀ ਤੁਸੀਂ ਹਾਲੇ ਵੀ ਦੇਖ ਰਹੇ ਹੋ",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "ਇੰਨੇ ਸਮੇਂ ਤੱਕ ਕੋਈ ਬਟਨ ਨਾ ਦਬਾਉਣ 'ਤੇ ਲਾਈਵ ਟੀਵੀ ਪੁੱਛਦਾ ਹੈ, ਅਤੇ ਇੱਕ ਮਿੰਟ ਵਿੱਚ ਜਵਾਬ ਨਾ ਮਿਲਣ 'ਤੇ ਰੁਕ ਜਾਂਦਾ ਹੈ। ਇਸ ਨਾਲ ਪ੍ਰਦਾਤਾ ਦਾ ਕਨੈਕਸ਼ਨ ਖਾਲੀ ਹੋ ਜਾਂਦਾ ਹੈ।",
+"Keep watching": "ਦੇਖਦੇ ਰਹੋ",
+"The channel stops in %d s": "ਚੈਨਲ %d ਸਕਿੰਟ ਵਿੱਚ ਰੁਕ ਜਾਵੇਗਾ",
+"Nobody pressed a key for a while. Press any key to watch again.": "ਕੁਝ ਸਮੇਂ ਤੋਂ ਕਿਸੇ ਨੇ ਕੋਈ ਬਟਨ ਨਹੀਂ ਦਬਾਇਆ। ਦੁਬਾਰਾ ਦੇਖਣ ਲਈ ਕੋਈ ਵੀ ਬਟਨ ਦਬਾਓ।"
 }

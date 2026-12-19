@@ -1085,5 +1085,10 @@
 "Length": "Ilgums",
 "Record %s – %s": "Ierakstīt %s – %s",
 "Record now until %s": "Ierakstīt tagad līdz %s",
-"Record for": "Ierakstīšanas ilgums"
+"Record for": "Ierakstīšanas ilgums",
+"Ask if you are still watching": "Jautāt, vai joprojām skatāties",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Pēc tik ilga laika bez taustiņa nospiešanas tiešraide pajautā un apstājas, ja minūtes laikā nav atbildes. Tā tiek atbrīvots pakalpojumu sniedzēja savienojums.",
+"Keep watching": "Turpināt skatīties",
+"The channel stops in %d s": "Kanāls apstāsies pēc %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Kādu laiku neviens nav nospiedis taustiņu. Nospiediet jebkuru taustiņu, lai skatītos atkal."
 }

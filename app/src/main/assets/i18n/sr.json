@@ -1087,5 +1087,10 @@
 "Length": "Трајање",
 "Record %s – %s": "Сними %s – %s",
 "Record now until %s": "Сними одмах до %s",
-"Record for": "Снимај"
+"Record for": "Снимај",
+"Ask if you are still watching": "Питај да ли још гледате",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "После толико времена без притиска тастера ТВ уживо пита и зауставља се ако у минути нема одговора. Тако се ослобађа веза са провајдером.",
+"Keep watching": "Настави гледање",
+"The channel stops in %d s": "Канал се зауставља за %d с",
+"Nobody pressed a key for a while. Press any key to watch again.": "Нико већ неко време није притиснуо тастер. Притисните било који тастер да бисте поново гледали."
 }

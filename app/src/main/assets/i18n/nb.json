@@ -1082,5 +1082,10 @@
 "Length": "Lengde",
 "Record %s – %s": "Ta opp %s – %s",
 "Record now until %s": "Ta opp nå til %s",
-"Record for": "Ta opp i"
+"Record for": "Ta opp i",
+"Ask if you are still watching": "Spør om du fortsatt ser på",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Etter så lang tid uten tastetrykk spør direkte-TV, og stopper etter ett minutt uten svar. Det frigjør forbindelsen til leverandøren.",
+"Keep watching": "Fortsett å se",
+"The channel stops in %d s": "Kanalen stopper om %d s",
+"Nobody pressed a key for a while. Press any key to watch again.": "Ingen har trykket på en tast på en stund. Trykk på en hvilken som helst tast for å se igjen."
 }

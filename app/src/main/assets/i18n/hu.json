@@ -1087,5 +1087,10 @@
 "Length": "Hossz",
 "Record %s – %s": "Felvétel %s – %s",
 "Record now until %s": "Felvétel most, eddig: %s",
-"Record for": "Felvétel hossza"
+"Record for": "Felvétel hossza",
+"Ask if you are still watching": "Kérdezze meg, hogy még nézi-e",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Ennyi idő gombnyomás nélkül után az élő adás rákérdez, és ha egy percen belül nincs válasz, leáll. Így felszabadul a szolgáltatói kapcsolat.",
+"Keep watching": "Nézem tovább",
+"The channel stops in %d s": "A csatorna %d mp múlva leáll",
+"Nobody pressed a key for a while. Press any key to watch again.": "Egy ideje senki nem nyomott meg gombot. Nyomjon meg bármelyik gombot az újbóli nézéshez."
 }

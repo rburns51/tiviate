@@ -1087,5 +1087,10 @@
 "Length": "ხანგრძლივობა",
 "Record %s – %s": "ჩაწერა %s – %s",
 "Record now until %s": "ჩაწერა ახლავე %s-მდე",
-"Record for": "ჩაწერის ხანგრძლივობა"
+"Record for": "ჩაწერის ხანგრძლივობა",
+"Ask if you are still watching": "კითხვა, ისევ უყურებთ თუ არა",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "ამდენი ხნის განმავლობაში ღილაკზე დაუჭერლობის შემდეგ პირდაპირი ეთერი გეკითხებათ და ჩერდება, თუ წუთში პასუხი არ იქნება. ასე პროვაიდერის კავშირი თავისუფლდება.",
+"Keep watching": "ყურების გაგრძელება",
+"The channel stops in %d s": "არხი შეჩერდება %d წმ-ში",
+"Nobody pressed a key for a while. Press any key to watch again.": "დიდი ხანია არავის დაუჭერია ღილაკზე. ხელახლა საყურებლად დააჭირეთ ნებისმიერ ღილაკს."
 }

@@ -1087,5 +1087,10 @@
 "Length": "Длительность",
 "Record %s – %s": "Записать %s – %s",
 "Record now until %s": "Записать сейчас до %s",
-"Record for": "Записывать"
+"Record for": "Записывать",
+"Ask if you are still watching": "Спрашивать, смотрите ли вы ещё",
+"After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "Если за это время не нажата ни одна кнопка, прямой эфир спросит и остановится, если ответа не будет в течение минуты. Так освобождается подключение у провайдера.",
+"Keep watching": "Продолжить просмотр",
+"The channel stops in %d s": "Канал остановится через %d с",
+"Nobody pressed a key for a while. Press any key to watch again.": "Некоторое время никто не нажимал кнопки. Нажмите любую кнопку, чтобы смотреть снова."
 }

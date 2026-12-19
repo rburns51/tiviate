@@ -217,7 +217,15 @@ fun AppRoot() {
                     graph.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.tiviate.data.Reports.send(appContext, graph.http, "crash", "") } }
                 }
             }
-            val dialogOpen = app.tiviate.ui.components.UpdatePrompt.release != null || pinRequest != null || settingsLocked || reminderDue != null || askProfile || crashOffer || restoreUri != null
+            val otherDialog = app.tiviate.ui.components.UpdatePrompt.release != null || pinRequest != null || settingsLocked || reminderDue != null || askProfile || crashOffer || restoreUri != null
+            // "Ask if you are still watching" (Settings → Playback, off by default): only while a live channel is in view.
+            val idleStopped by graph.player.idleStopped.collectAsState()
+            val stillWatchingHours = appSettings.stillWatchingLiveHours
+            val stillWatching = app.tiviate.ui.player.rememberStillWatchingLive(
+                graph.player, stillWatchingHours,
+                if (stillWatchingHours > 0) app.tiviate.ui.player.stillWatchingLiveCounts(graph.player, multiView = nav.current == Screen.MultiView, otherDialog = otherDialog) else false,
+            )
+            val dialogOpen = otherDialog || stillWatching.secondsLeft != null || idleStopped
             // The dialog kept the focus away from the screen; when it closes, hand the focus back
             // (otherwise nothing is focused and the first key press is lost).
             val screensFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -234,7 +242,7 @@ fun AppRoot() {
             Box(
                 Modifier.fillMaxSize().then(if (opaque) Modifier.background(Tokens.Background) else Modifier).graphicsLayer { alpha = fade.value }
                     // While the update dialog is open the screen behind it gets no focus and no keys.
-                    .onPreviewKeyEvent { dialogOpen }
+                    .onPreviewKeyEvent { dialogOpen || stillWatching.swallow(it.nativeKeyEvent) }
                     .focusProperties { onEnter = { if (dialogOpen) cancelFocusChange() } }
                     .focusRequester(screensFocus)
                     .focusGroup()
@@ -384,6 +392,8 @@ fun AppRoot() {
                         graph.openChannel.value = r.playlistId to r.stableKey // plays it fullscreen (locked channels ask for the PIN)
                     }, onDismiss = { graph.reminderDue.value = null }, autoSwitch = appSettings.reminderAutoSwitch)
                 }
+                stillWatching.secondsLeft != null || idleStopped ->
+                    app.tiviate.ui.player.StillWatchingLivePrompt(stillWatching, idleStopped) { graph.player.resumeAfterIdle() }
             }
         }
     }
