@@ -1071,6 +1071,6 @@
 "Ask if you are still watching": "ఇంకా చూస్తున్నారా అని అడుగు",
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "ఇంత సమయం ఏ బటన్ నొక్కకపోతే లైవ్ టీవీ అడుగుతుంది, ఒక నిమిషంలో జవాబు రాకపోతే ఆగిపోతుంది. దీనివల్ల ప్రొవైడర్ కనెక్షన్ ఖాళీ అవుతుంది.",
 "Keep watching": "చూస్తూ ఉండండి",
-"The channel stops in %d s": "ఛానెల్ %d సె లో ఆగిపోతుంది",
+"The channel stops in %d s": "ఛానెల్ %d సెకన్లలో ఆగిపోతుంది",
 "Nobody pressed a key for a while. Press any key to watch again.": "కొంతసేపటి నుండి ఎవరూ బటన్ నొక్కలేదు. మళ్లీ చూడటానికి ఏదైనా బటన్ నొక్కండి."
 }

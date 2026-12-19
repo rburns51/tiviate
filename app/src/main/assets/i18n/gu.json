@@ -1071,6 +1071,6 @@
 "Ask if you are still watching": "હજી જોઈ રહ્યા છો કે નહીં તે પૂછો",
 "After this long without a key press, live TV asks, and stops after a minute without an answer. This frees the provider's connection.": "આટલા સમય સુધી કોઈ બટન ન દબાય તો લાઇવ ટીવી પૂછે છે, અને એક મિનિટમાં જવાબ ન મળે તો બંધ થાય છે. આથી પ્રદાતાનું જોડાણ મુક્ત થાય છે.",
 "Keep watching": "જોવાનું ચાલુ રાખો",
-"The channel stops in %d s": "ચેનલ %d સે માં બંધ થશે",
+"The channel stops in %d s": "ચેનલ %d સેકન્ડમાં બંધ થશે",
 "Nobody pressed a key for a while. Press any key to watch again.": "થોડા સમયથી કોઈએ બટન દબાવ્યું નથી. ફરી જોવા માટે કોઈપણ બટન દબાવો."
 }
