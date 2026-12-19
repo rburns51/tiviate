@@ -6,6 +6,8 @@
   merged into sedate/main (and that worktree be on it) first. If the Mac sleeps at 03:00, launchd runs it on wake.
   Result: ~/Developer/tiviate-artifacts/nightly-merge/LATEST.md
 -->
+<!-- __HOME__ is replaced with your home folder when installing:
+     sed "s#__HOME__#$HOME#g" sedate-tools/us.sedation.tv.nightly-merge.plist > ~/Library/LaunchAgents/us.sedation.tv.nightly-merge.plist -->
 <plist version="1.0">
 <dict>
     <key>Label</key>
