@@ -201,10 +201,10 @@ fun PhoneHome() {
                     items(found.size, key = { found[it].id }) { i ->
                         val ch = found[i]
                         ChannelRow(
-                            channel = ch, isPlaying = ch.stableKey == current?.stableKey, isFavorite = ch.stableKey in favorites,
+                            channel = ch, isPlaying = ch.sameAs(current), isFavorite = ch.stableKey in favorites,
                             info = ch.epgRef?.let { vm.nowNext[it] }, now = now, showNumber = settings.showChannelNumbers,
                             modifier = Modifier.testTag("phone_channel_found_$i"),
-                            onClick = { if (ch.stableKey == current?.stableKey && playback.channelKey != null) fullscreen() else vm.tune(ch) },
+                            onClick = { if (ch.sameAs(current) && playback.channelKey != null) fullscreen() else vm.tune(ch) },
                             onLongClick = { sheet = SheetTarget(ch.playlistId, ch, category) },
                             onLogoClick = { closeSearch(); PhoneHomeView.showProgrammes(ch) },
                         )
@@ -266,7 +266,7 @@ fun PhoneHome() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ChannelRow(
                             channel = ch,
-                            isPlaying = ch != null && ch.stableKey == current?.stableKey,
+                            isPlaying = ch != null && ch.sameAs(current),
                             isFavorite = ch != null && ch.stableKey in favorites,
                             info = info,
                             now = now,
@@ -275,7 +275,7 @@ fun PhoneHome() {
                             onClick = {
                                 ch ?: return@ChannelRow
                                 // Tapping the channel already playing goes fullscreen.
-                                if (ch.stableKey == current?.stableKey && playback.channelKey != null) fullscreen() else vm.tune(ch)
+                                if (ch.sameAs(current) && playback.channelKey != null) fullscreen() else vm.tune(ch)
                             },
                             onLongClick = { ch?.let { sheet = SheetTarget(it.playlistId, it, category) } },
                             onLogoClick = { ch?.let { PhoneHomeView.showProgrammes(it) } },
@@ -317,7 +317,7 @@ private fun ThisChannel(
         if (programmes.isNotEmpty()) state.scrollToItem((app.tiviate.ui.guide.onAirIndex(programmes, System.currentTimeMillis()) - 2).coerceAtLeast(0))
     }
     var details by remember { mutableStateOf<app.tiviate.ui.guide.FocusBlock?>(null) }
-    val other = channel != null && channel.stableKey != playing?.stableKey
+    val other = channel != null && !channel.sameAs(playing)
     Column(modifier.background(Tokens.Background)) {
         // Which channel this is; another channel than the one playing gets Watch.
         if (channel != null) {

@@ -175,7 +175,7 @@ class PlayerController(
         if (needsPin(channel) { tune(channel, playlistUserAgent) }) return
         val already = _current.value?.stableKey == channel.stableKey && _current.value?.playlistId == channel.playlistId
         if (already && engine.state.value.error == null && (engine.state.value.channelKey == channel.stableKey || _playingFrom.value != null)) return
-        _current.value?.takeIf { it.stableKey != channel.stableKey }?.let { _previous.value = it }
+        _current.value?.takeIf { !it.sameAs(channel) }?.let { _previous.value = it }
         _current.value = channel
         _catchup.value = null
         engineOrNull?.archiveSpan = null
@@ -321,7 +321,7 @@ class PlayerController(
             "Archive", "${channel.name}: type ${type ?: "none"}, ${(stopMs - startMs) / 60_000} min, ${(now - startMs) / 60_000} min ago; " +
                 urls.joinToString { app.tiviate.data.Logs.archiveForm(it) },
         )
-        _current.value?.takeIf { it.stableKey != channel.stableKey }?.let { _previous.value = it }
+        _current.value?.takeIf { !it.sameAs(channel) }?.let { _previous.value = it }
         // The live channel's watch time and programme history stop here: they counted on while the archive played.
         historyJob?.cancel()
         _current.value = channel

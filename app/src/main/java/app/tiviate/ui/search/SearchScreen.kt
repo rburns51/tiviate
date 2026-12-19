@@ -741,7 +741,7 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
     }
     choosing?.let { rows ->
         ChoiceDialog(
-            t("Choose a channel"), rows.map { (label, c) -> Choice(label, c.stableKey == current?.stableKey) { closeChoice(); play(c) } },
+            t("Choose a channel"), rows.map { (label, c) -> Choice(label, c.sameAs(current)) { closeChoice(); play(c) } },
             tag = "sports_channels", onDismiss = ::closeChoice,
         )
         BackHandler { closeChoice() }

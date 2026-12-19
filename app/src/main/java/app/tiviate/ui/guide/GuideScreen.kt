@@ -282,7 +282,7 @@ private fun GuideScreenBody() {
         }
         // Other programmes play the channel live; a programme's description is in the long-OK menu.
         when {
-            channel.stableKey == current?.stableKey -> nav.back() // already playing: go fullscreen, no reconnect
+            channel.sameAs(current) -> nav.back() // already playing (Global favorites: the same key in another playlist is not): go fullscreen, no reconnect
             settings.alwaysExternalPlayer -> app.tiviate.player.ExternalPlayer.open(activity ?: return false, channel.streamUrl, channel.name, useRemembered = true)
             else -> vm.tune(channel) // preview it here; a second OK goes fullscreen
         }
@@ -661,7 +661,7 @@ private fun GuideScreenBody() {
                                 windowMs = state.windowMs,
                                 nowMs = now,
                                 stripWidth = stripWidth,
-                                isPlaying = channel != null && channel.stableKey == current?.stableKey,
+                                isPlaying = channel != null && channel.sameAs(current),
                                 showNumber = settings.showChannelNumbers,
                                 focused = if (isFocusedRow) focusedBlock else null,
                                 highlight = settings.guideHighlight,

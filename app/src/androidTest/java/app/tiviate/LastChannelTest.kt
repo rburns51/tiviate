@@ -1,5 +1,8 @@
 package app.tiviate
 
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -62,5 +65,45 @@ class LastChannelTest {
         val ntv = runBlocking { graph.channels.byNumber(second, 1)!! }
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync { graph.player.tune(ntv, null) }
         rule.waitUntil(5_000) { runBlocking { graph.settings.settings.first().let { it.lastChannelKey == ntv.stableKey && it.lastChannelPlaylistId == second } } }
+    }
+
+    /**
+     * The same playlist added twice gives its channels the same keys. In Global favorites, OK on the second
+     * playlist's copy of the channel playing switches to that copy (it used to close the list as if already playing).
+     */
+    @Test
+    fun theSameChannelFromAnotherPlaylistPlaysFromGlobalFavorites() {
+        val (first, second) = runBlocking {
+            val a = graph.playlists.addM3uUrl("Main", fixtures.url("/list.m3u"), null, null)
+            graph.playlists.sync(a).first { it is SyncProgress.Done || it is SyncProgress.Failed }
+            val b = graph.playlists.addM3uUrl("Main again", fixtures.url("/list.m3u"), null, null)
+            graph.playlists.sync(b).first { it is SyncProgress.Done || it is SyncProgress.Failed }
+            val channel = graph.channels.byNumber(a, 1)!!
+            graph.channels.toggleFavorite(a, channel.stableKey)
+            graph.channels.toggleFavorite(b, channel.stableKey)
+            graph.settings.update {
+                it.copy(
+                    activePlaylistId = a, startFullscreen = true, okOpensChannelList = true, lastGroup = "tiviate:allfavorites",
+                    lastChannelKey = channel.stableKey, lastChannelPlaylistId = a,
+                )
+            }
+            a to b
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        rule.waitUntil(15_000) { graph.player.engine.state.value.isPlaying && graph.player.current.value?.playlistId == first }
+        val key = graph.player.current.value!!.stableKey
+        rule.waitForIdle()
+        Remote.ok() // the list opens on Global favorites, on the first playlist's copy
+        rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("channel_panel") }
+        // The list puts the focus on the playing row a moment after it opens; Down before that would be lost.
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(isFocused() and hasAnyAncestor(hasTestTag("channel_panel")), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.waitForIdle()
+        Remote.down() // the second playlist's copy
+        Remote.ok()
+        rule.waitUntil(5_000) { graph.player.current.value?.playlistId == second }
+        assertEquals(key, graph.player.current.value?.stableKey)
+        rule.waitUntil(15_000) { graph.player.engine.state.value.isPlaying }
     }
 }
