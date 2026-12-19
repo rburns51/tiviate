@@ -24,6 +24,18 @@ class SettingsTest {
         store.update { it.copy(numberEachGroup = true) } // must not throw
     }
 
+    /** A settings file cut off by a kill mid-write or a flash error: Tiviate starts with the defaults, not a crash on every start. */
+    @Test
+    fun aDamagedSettingsFileStartsFromTheDefaults() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val file = File(context.filesDir, "settings-damaged-${System.nanoTime()}.preferences_pb")
+        file.writeBytes(byteArrayOf(0x0A, 0x7F, 0x01, 0x02, 0x03)) // a record that claims 127 bytes and ends after 3
+        val store = SettingsStore.forFile(file)
+        assertEquals(AppSettings().numberEachGroup, store.settings.first().numberEachGroup)
+        store.update { it.copy(numberEachGroup = true) }
+        assertTrue("saving works again", store.settings.first().numberEachGroup)
+    }
+
     /** Owner (0.7.7): features most viewers never find in Settings are on, also on earlier installs, once. */
     @Test
     fun usefulFeaturesAreOnAlsoForEarlierInstallsOnce() = runBlocking {

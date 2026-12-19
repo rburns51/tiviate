@@ -87,4 +87,21 @@ class ProfilesTest {
         profiles.switchTo(me)
         assertEquals(listOf("News One", "Toon Time", "Sport Two", "Puppet Show"), all(pid))
     }
+
+    /** Settings lost (a damaged file starts from the defaults) while a kid watched: profiles are off, so no kids limits stay. */
+    @Test
+    fun withProfilesOffAtStartNoKidsLimitsStay() = runBlocking {
+        val pid = seed()
+        profiles.enable("Me")
+        profiles.switchTo(profiles.add("Kid", kids = true, allowed = setOf(Profiles.groupKey(pid, "Kids"))))
+        profiles.dropKidsLimitsWhenOff() // profiles on with the kid watching: the limits are theirs and stay
+        assertEquals(listOf("Toon Time", "Puppet Show"), all(pid))
+
+        val damaged = File(ApplicationProvider.getApplicationContext<android.content.Context>().filesDir, "settings-damaged-${System.nanoTime()}.preferences_pb")
+        damaged.writeBytes(byteArrayOf(0x0A, 0x7F, 0x01, 0x02, 0x03))
+        val fresh = Profiles(db, SettingsStore.forFile(damaged))
+        assertEquals(false, fresh.kidsOn.first())
+        fresh.dropKidsLimitsWhenOff()
+        assertEquals(listOf("News One", "Toon Time", "Sport Two", "Puppet Show"), all(pid))
+    }
 }
