@@ -16,7 +16,13 @@ import org.json.JSONObject
  * and all settings: what a move to the renamed app on Google Play carries (owner, 8 Dec 2026). Channels,
  * programmes and the film lists are not saved, they load again from the provider; recordings stay behind.
  */
-class Backup(private val db: TiviateDatabase, private val settings: SettingsStore, private val appVersion: String) {
+class Backup(
+    private val db: TiviateDatabase,
+    private val settings: SettingsStore,
+    private val appVersion: String,
+    /** Where a playlist's channel choices wait when it doesn't load at restore time; none: they're applied only now. */
+    private val choices: ChannelChoices = ChannelChoices(db, null),
+) {
 
     /** Tables copied row by row. */
     private val tables = listOf(
@@ -93,7 +99,7 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
             }
         }
         importSettings(root, app.tiviate.data.SettingsStore::syncLocal)
-        applyChannelChoices(root)
+        choices.apply(root)
     }
 
     private fun checkHeader(root: JSONObject) {
@@ -110,7 +116,7 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
 
     /**
      * Replaces everything with [json]. [reloadPlaylist] fetches a playlist's channels and guide again
-     * (the real sync); the channel choices are applied once the channels are back.
+     * (the real sync); the channel choices are applied once the channels are back, or wait for a playlist that didn't load.
      */
     suspend fun restore(json: String, own: (String) -> Boolean = app.tiviate.data.SettingsStore::deviceOnly, reloadPlaylist: suspend (Long) -> Unit) {
         val root = JSONObject(json)
@@ -134,47 +140,10 @@ class Backup(private val db: TiviateDatabase, private val settings: SettingsStor
         importSettings(root, own)
 
         val playlistIds = (0 until (t.optJSONArray("playlist")?.length() ?: 0)).map { t.getJSONArray("playlist").getJSONObject(it).getLong("id") }
+        choices.forget()
         for (id in playlistIds) runCatching { reloadPlaylist(id) }
-        applyChannelChoices(root)
+        choices.apply(root)
     }
-
-    /** Hidden, sorted, renamed channels, their guide links and own numbers: once the channels are there. */
-    private suspend fun applyChannelChoices(root: JSONObject) {
-        val channels = root.optJSONArray("channels") ?: JSONArray()
-        val oldAutoSource = HashMap<Long, Long>() // old guide source id -> its playlist
-        root.optJSONArray("autoSources")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let { oldAutoSource[it.getLong("id")] = it.getLong("playlistId") } }
-        withContext(Dispatchers.IO) {
-            val sql = db.openHelper.writableDatabase
-            for (i in 0 until channels.length()) {
-                val c = channels.getJSONObject(i)
-                val override = c.optString("epgOverride").takeIf { !c.isNull("epgOverride") && it.isNotEmpty() }
-                    ?.let { remapGuideRef(it, oldAutoSource) }
-                sql.execSQL(
-                    "UPDATE channel SET hidden = ?, customSort = ?, renamed = ?, " +
-                        "name = CASE WHEN ? = 1 THEN ? ELSE name END, epgOverride = ?, " +
-                        "epgRef = CASE WHEN ? = 'none' THEN NULL ELSE COALESCE(?, epgRef) END, " +
-                        "ownNumber = ?, number = COALESCE(?, number) WHERE playlistId = ? AND stableKey = ?",
-                    arrayOf<Any?>(
-                        c.optInt("hidden"), if (c.isNull("customSort")) null else c.getInt("customSort"), c.optInt("renamed"),
-                        c.optInt("renamed"), c.optString("name"), override, override, override,
-                        c.optInt("ownNumber").takeIf { c.has("ownNumber") && !c.isNull("ownNumber") },
-                        c.optInt("ownNumber").takeIf { c.has("ownNumber") && !c.isNull("ownNumber") },
-                        c.getLong("playlistId"), c.getString("stableKey"),
-                    ),
-                )
-            }
-        }
-    }
-
-
-    /** "oldSourceId:xmltvId" pointing at a playlist's own guide → the same channel in that guide's new source. */
-    private suspend fun remapGuideRef(ref: String, oldAutoSource: Map<Long, Long>): String {
-        val sourceId = ref.substringBefore(':').toLongOrNull() ?: return ref
-        val playlistId = oldAutoSource[sourceId] ?: return ref
-        val newId = db.epg().autoSource(playlistId)?.id ?: return ref
-        return "$newId:${ref.substringAfter(':')}"
-    }
-
 
     companion object {
         /** A table's rows as JSON (also how [app.tiviate.data.Profiles] keeps a profile's own rows). */

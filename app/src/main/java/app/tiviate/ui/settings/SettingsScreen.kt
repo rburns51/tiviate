@@ -1971,7 +1971,7 @@ internal fun restoreBackup(graph: app.tiviate.AppGraph, activity: android.app.Ac
 /** A backup's data, settings and channels; then the guides and films in the background. */
 internal suspend fun restoreJson(graph: app.tiviate.AppGraph, json: String) {
     graph.player.stop()
-    app.tiviate.data.backup.Backup(graph.db, graph.settings, BuildConfig.VERSION_NAME).restore(json) { id -> graph.playlists.syncChannels(id) }
+    app.tiviate.data.backup.Backup(graph.db, graph.settings, BuildConfig.VERSION_NAME, graph.channelChoices).restore(json) { id -> graph.playlists.syncChannels(id) }
     graph.playlists.loadGuidesAndLibraries()
 }
 

@@ -32,7 +32,7 @@ class DeviceSyncManager(private val graph: AppGraph, private val context: Contex
     @Volatile private var lastAutoAt = 0L
 
     val side = object : SyncSide {
-        private fun backup() = Backup(graph.db, graph.settings, BuildConfig.VERSION_NAME)
+        private fun backup() = Backup(graph.db, graph.settings, BuildConfig.VERSION_NAME, graph.channelChoices)
         override suspend fun snapshot() = backup().snapshot()
         override suspend fun apply(json: String) {
             var reloaded = false
