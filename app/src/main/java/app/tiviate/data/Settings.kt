@@ -287,6 +287,17 @@ data class AppSettings(
     val recordEarlyMin: Int = 1,
     /** …and runs this many minutes past the guide's end. */
     val recordLateMin: Int = 2,
+    // Sedate TV: automatic deletion of finished recordings ([app.tiviate.data.record.AutoDelete]), every rule off by default.
+    /** A series recording keeps only its last this many episodes; 0 = all. */
+    val autoDeleteKeepLast: Int = 0,
+    /** A series rule's own number, "N␞key" ([app.tiviate.data.record.AutoDelete.encodePerSeries]); 0 = all. */
+    val autoDeleteKeepLastPerSeries: Set<String> = emptySet(),
+    /** Finished recordings go after this many days; 0 = never. */
+    val autoDeleteAfterDays: Int = 0,
+    /** The oldest go while less than this many GB is free where recordings are saved; 0 = never. */
+    val autoDeleteBelowFreeGb: Int = 0,
+    /** Recordings' order ([app.tiviate.data.record.RecordingsList.Sort]). */
+    val recordingsSort: String = "NEWEST",
     /** Films and episodes get a Speed button, 0.5× to 2×. */
     val filmSpeed: Boolean = true,
     /** Multi-view: one big tile and three small ones, instead of 2 × 2 (off by default). */
@@ -602,6 +613,11 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p[RECORDING_ALLOWED] = next.recordingAllowed
             p[RECORD_EARLY] = next.recordEarlyMin
             p[RECORD_LATE] = next.recordLateMin
+            p[AUTO_DELETE_KEEP_LAST] = next.autoDeleteKeepLast
+            p[AUTO_DELETE_PER_SERIES] = next.autoDeleteKeepLastPerSeries
+            p[AUTO_DELETE_DAYS] = next.autoDeleteAfterDays
+            p[AUTO_DELETE_FREE_GB] = next.autoDeleteBelowFreeGb
+            p[RECORDINGS_SORT] = next.recordingsSort
             p[FILM_SPEED] = next.filmSpeed
             p[MULTIVIEW_BIG] = next.multiViewBig
             p[MULTIVIEW_TWO] = next.multiViewTwo
@@ -796,6 +812,11 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         recordingAllowed = p[RECORDING_ALLOWED] ?: true,
         recordEarlyMin = p[RECORD_EARLY] ?: 1,
         recordLateMin = p[RECORD_LATE] ?: 2,
+        autoDeleteKeepLast = p[AUTO_DELETE_KEEP_LAST] ?: 0,
+        autoDeleteKeepLastPerSeries = p[AUTO_DELETE_PER_SERIES] ?: emptySet(),
+        autoDeleteAfterDays = p[AUTO_DELETE_DAYS] ?: 0,
+        autoDeleteBelowFreeGb = p[AUTO_DELETE_FREE_GB] ?: 0,
+        recordingsSort = p[RECORDINGS_SORT] ?: "NEWEST",
         filmSpeed = p[FILM_SPEED] ?: true,
         multiViewBig = p[MULTIVIEW_BIG] ?: false,
         multiViewTwo = p[MULTIVIEW_TWO] ?: false,
@@ -1083,6 +1104,12 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val LANGUAGE = stringPreferencesKey("language")
         private val TV_GUIDE_MINUTES = intPreferencesKey("tv_guide_minutes")
         private val MULTIVIEW_LAYOUT = stringPreferencesKey("multiview_layout")
+        // Sedate TV: automatic deletion and the Recordings order.
+        private val AUTO_DELETE_KEEP_LAST = intPreferencesKey("auto_delete_keep_last")
+        private val AUTO_DELETE_PER_SERIES = stringSetPreferencesKey("auto_delete_keep_last_per_series")
+        private val AUTO_DELETE_DAYS = intPreferencesKey("auto_delete_after_days")
+        private val AUTO_DELETE_FREE_GB = intPreferencesKey("auto_delete_below_free_gb")
+        private val RECORDINGS_SORT = stringPreferencesKey("recordings_sort")
 
         fun create(context: Context): SettingsStore = forFile(context.preferencesDataStoreFile("settings"))
 

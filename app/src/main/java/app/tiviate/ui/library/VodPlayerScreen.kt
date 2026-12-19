@@ -130,6 +130,7 @@ fun VodPlayerScreen(item: VodPlay) {
     DisposableEffect(item) {
         onDispose { save(); graph.player.stopVod() }
     }
+    HoldWhilePlaying(item.itemKey) // Sedate TV: a recording being played is never deleted automatically
     LaunchedEffect(ended) { onMain {
         if (!ended) return@onMain
         if (!item.itemKey.startsWith("recording:")) engine.seekInfo()?.let { graph.library.saveProgress(item, it.durationMs, it.durationMs) }
