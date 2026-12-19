@@ -59,6 +59,10 @@ fun RecordingsScreen() {
         nav.push(Screen.VodPlayer(VodPlay(r.playlistId, "recording:${r.id}", "${r.title} · ${r.channelName}", null, File(path).toURI().toString())))
     }
 
+    // Sedate TV (watch while recording): a recording in progress plays from its start through its growing list.
+    fun playGrowing(r: RecordingEntity, list: File) =
+        nav.push(Screen.VodPlayer(VodPlay(r.playlistId, "recording:${r.id}", "${r.title} · ${r.channelName}", null, list.toURI().toString(), startAtMs = 1)))
+
     Column(Modifier.fillMaxSize().padding(Tokens.SafeMargin).testTag("recordings_screen"), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap * 1.5f else 14.dp)) {
         Text(t("Recordings"), style = TextStyle(color = Tokens.Text, fontSize = if (Tokens.minimal) 22.sp else Tokens.TitleSize, fontWeight = if (Tokens.minimal) FontWeight.Bold else FontWeight.SemiBold))
         if (recordings.isEmpty()) {
@@ -92,7 +96,12 @@ fun RecordingsScreen() {
                         val firstModifier = if (i == 0) Modifier.focusRequester(first) else Modifier
                         when (r.status) {
                             RecordingStatus.DONE -> ActionButton(t("Play"), { play(r) }, firstModifier, primary = true, tag = "recording_play_$i")
-                            RecordingStatus.RECORDING -> ActionButton(if (r.url != null) t("Stop download") else t("Stop recording"), { graph.appScope.launch { Recordings.stop(context, r.id) } }, firstModifier, tag = "recording_stop_$i")
+                            RecordingStatus.RECORDING -> {
+                                // Sedate TV: Play while it records, once its first seconds are written (r.bytes changes every few seconds).
+                                val growing = if (r.url == null) remember(r.id, r.bytes) { app.tiviate.data.record.RecordingList.playable(Recordings.listRoot(context), r.id) } else null
+                                growing?.let { ActionButton(t("Play"), { playGrowing(r, it) }, firstModifier, primary = true, tag = "recording_play_$i") }
+                                ActionButton(if (r.url != null) t("Stop download") else t("Stop recording"), { graph.appScope.launch { Recordings.stop(context, r.id) } }, if (growing == null) firstModifier else Modifier, tag = "recording_stop_$i")
+                            }
                             RecordingStatus.SCHEDULED -> ActionButton(t("Cancel"), { graph.appScope.launch { Recordings.stop(context, r.id) } }, firstModifier, tag = "recording_cancel_$i")
                         }
                         if (r.status != RecordingStatus.RECORDING) {

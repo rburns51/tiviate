@@ -25,7 +25,11 @@ import okhttp3.Response
  * [windowMs] on any channel. A plain MPEG-TS stream is cut at its keyframes ([TsSegmenter]); an HLS one has its
  * segments copied as they come. It is the one connection to the provider, as before. Encrypted HLS isn't buffered.
  */
-class LiveBuffer(private val dir: File, private val http: OkHttpClient, val windowMs: Long, private val startTimeoutMs: Long = START_TIMEOUT_MS, private val maxBytes: Long = MAX_BYTES) {
+class LiveBuffer(
+    private val dir: File, private val http: OkHttpClient, val windowMs: Long, private val startTimeoutMs: Long = START_TIMEOUT_MS, private val maxBytes: Long = MAX_BYTES,
+    // Sedate TV (dvr-connection): a plain stream's connection is shared with a recording of the same channel.
+    private val share: StreamShare = StreamShare.shared,
+) {
     private class Segment(val sequence: Long, val file: File, val durationUs: Long, val discontinuity: Boolean, val bytes: Long)
 
     /**
@@ -36,6 +40,8 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
         @Volatile var alive = true
         @Volatile var cancelled = false
         @Volatile var call: Call? = null
+        /** Sedate TV (dvr-connection): this run's place on a shared connection; leaving it keeps a recording's going. */
+        @Volatile var reader: StreamShare.Reader? = null
 
         fun cancel() {
             cancelled = true
@@ -43,6 +49,7 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
             job.cancel()
             // Cancelling the job doesn't end a blocking read; cancelling the call does.
             call?.cancel()
+            reader?.close()
         }
     }
 
@@ -117,6 +124,8 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
     }
 
     private suspend fun fill(run: Run, url: String, userAgent: String, headers: Map<String, String>, onAdded: () -> Unit) {
+        // Sedate TV (dvr-connection): a recording of this channel already has its connection open: no second one.
+        share.join(url)?.let { return fillPlain(run, it, onAdded) }
         val first = get(run, url, userAgent, headers)
         val source = first.body.source()
         source.request(16)
@@ -125,7 +134,8 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
         // Report #178: a ".m3u8" link that streams video (TS packets start with 'G', 0x47) isn't a list; read as one it
         // grew to 272 MB and ran out of memory. A list is also never read past 2 MB.
         val hls = Hls.isPlaylist(head) || (claimsHls && !head.startsWith("G"))
-        if (hls) fillHls(run, url, first.use { playlistText(it) }, userAgent, headers, onAdded) else fillPlain(run, url, first, userAgent, headers, onAdded)
+        if (hls) fillHls(run, url, first.use { playlistText(it) }, userAgent, headers, onAdded)
+        else fillPlain(run, share.adopt(url, userAgent, headers, http, first), onAdded) // Sedate TV (dvr-connection): shared
     }
 
     private fun playlistText(response: Response): String {
@@ -134,37 +144,29 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
         return source.buffer.readUtf8()
     }
 
-    private suspend fun fillPlain(run: Run, url: String, first: Response, userAgent: String, headers: Map<String, String>, onAdded: () -> Unit) {
-        var response: Response? = first
-        var failures = 0
-        val bytes = ByteArray(64 * 1024)
-        while (true) {
-            coroutineContext.ensureActive()
-            val r = response ?: runCatching { get(run, url, userAgent, headers) }.getOrNull()
-            response = null
-            var got = 0L
-            if (r != null) {
+    /**
+     * Sedate TV (dvr-connection): a plain stream is read from its shared connection ([StreamShare]), which opens it again
+     * when it drops (8 drops in a row end it, as before) and stays open for a recording when this run leaves it.
+     */
+    private suspend fun fillPlain(run: Run, reader: StreamShare.Reader, onAdded: () -> Unit) {
+        // The connection is the share's now: leaving it must not cut it (a recording may be reading it).
+        run.call = null
+        run.reader = reader
+        if (run.cancelled) reader.close()
+        try {
+            var segmenter: TsSegmenter? = null
+            while (true) {
+                coroutineContext.ensureActive()
+                val chunk = reader.read() ?: throw IOException("The channel kept stopping")
                 // Each connection gets its own cutter: the stream's clock may start over, so the next segment says so.
-                synchronized(lock) { if (current === run) newConnection = segments.isNotEmpty() }
-                val segmenter = TsSegmenter(TARGET_US) { data, us, jumped -> if (add(run, data, "ts", us, jumped)) onAdded() }
-                try {
-                    val input = r.body.byteStream()
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        val n = input.read(bytes)
-                        if (n < 0) break
-                        segmenter.write(bytes, 0, n)
-                        got += n
-                    }
-                } catch (e: IOException) {
-                    // Dropped: opened again below.
-                } finally {
-                    r.close()
+                if (segmenter == null || chunk.newConnection) {
+                    synchronized(lock) { if (current === run) newConnection = segments.isNotEmpty() }
+                    segmenter = TsSegmenter(TARGET_US) { data, us, jumped -> if (add(run, data, "ts", us, jumped)) onAdded() }
                 }
+                segmenter.write(chunk.bytes, chunk.offset, chunk.length)
             }
-            failures = if (got > WORKING_BYTES) 1 else failures + 1
-            if (failures > MAX_FAILURES) throw IOException("The channel kept stopping")
-            delay(RETRY_MS)
+        } finally {
+            reader.close()
         }
     }
 
