@@ -98,6 +98,8 @@ class Media3Engine(
     private var bufferedLink: String? = null
     private var bufferedLocal: String? = null
     private var unbufferable: String? = null
+    /** The rewind buffer is taking a channel in (it holds a connection to the provider). */
+    internal val rewindBufferAlive: Boolean get() = liveBuffer?.alive == true
     /** An HLS link that listed no sound: started again reading the stream itself instead of trusting its playlist. */
     private var hlsReadStream: String? = null
     private val bufferScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
@@ -172,6 +174,7 @@ class Media3Engine(
     internal fun gaveUp(issue: PlaybackIssue, detail: String?) {
         handingOver = true // set before stop(): its idle event must not hide the spinner
         player.stop() // a stalled stream still holds the account's connection
+        dropBuffer() // and so does the rewind buffer; "Try again" takes the channel in afresh
         when {
             onGiveUp?.invoke(issue, detail) != true -> showIssue(issue, detail)
             handingOver -> _state.update { it.copy(isBuffering = true, retrying = 0, notice = null) } // not answered at once: still looking
@@ -465,6 +468,8 @@ class Media3Engine(
         }
         // Rewind live TV: an ordinary live link plays from the buffer once it has a few seconds (else as usual).
         val local = if (bufferable(r)) bufferedLocal?.takeIf { bufferedLink == r.url && liveBuffer?.alive == true } ?: run { startBuffer(r); return } else null
+        // What plays now isn't buffered (an archive, a film, DRM): the buffer of the channel before it lets go of its connection.
+        if (local == null) dropBuffer()
         val item = MediaItem.Builder()
             .setUri(local ?: r.url)
             .setMimeType(if (local != null) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else r.forcedMime ?: r.manifestMime ?: StreamType.mimeFromUrl(r.url))
@@ -505,6 +510,14 @@ class Media3Engine(
     private fun bufferable(r: Request): Boolean = settings.liveRewind && !isFilm() && r.drm == null && unbufferable != r.url &&
         r.manifestMime != androidx.media3.common.MimeTypes.APPLICATION_MPD && (r.url.startsWith("http://") || r.url.startsWith("https://")) &&
         !r.url.substringBefore('?').endsWith(".mpd") && UdpProxy.rewrite(r.url, settings.udpProxy) == r.url
+
+    /** The rewind buffer stops downloading and forgets what it kept: one-connection accounts need the connection back. */
+    private fun dropBuffer() {
+        if (bufferedLink == null && liveBuffer?.alive != true) return
+        liveBuffer?.clear()
+        bufferedLink = null
+        bufferedLocal = null
+    }
 
     private fun startBuffer(r: Request) {
         val window = settings.liveRewindMinutes * 60_000L
