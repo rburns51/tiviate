@@ -29,12 +29,16 @@ class FixtureServer {
     /** When true the Xtream account's status (max_connections) takes 3 s to answer. */
     @Volatile var slowAccount = false
 
+    /** Every request's path and query, in order (a stream asked for again was opened again). */
+    val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
+
     /** Reports posted to the stand-in relay (/report), as sent. */
     val reports = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     fun start(): FixtureServer {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                request.path?.let { requests += it }
                 val path = request.requestUrl?.encodedPath.orEmpty()
                 val query = request.requestUrl?.queryParameter("action")
                 val vodId = request.requestUrl?.queryParameter("vod_id")?.toLongOrNull()
