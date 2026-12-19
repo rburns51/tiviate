@@ -167,32 +167,49 @@ class PlaylistSyncer(
         val band = Int.MAX_VALUE.toLong() / (categoryList.size + 2)
 
         val keys = StableKeyAssigner()
+        val extraKeys = HashSet<String>()
+        var loaded = 0
         val count = http.getOrThrow(XtreamUrls.api(creds, "get_live_streams"), p.userAgent, "Channels").use { response ->
             XtreamJson.liveStreams(response.body.source()) { s ->
-                val position = writer.count + 1
-                val group = s.categoryId?.let(categories::get)
-                writer.add(
-                    ChannelEntity(
-                        playlistId = writer.playlistId,
-                        stableKey = keys.keyFor(s.streamId, s.epgChannelId, s.name, group),
-                        number = position, // provider "num" values often repeat; list order keeps number entry unambiguous
-                        name = s.name,
-                        groupName = group,
-                        logoUrl = s.icon,
-                        streamUrl = XtreamUrls.live(creds, s.streamId, ext),
-                        tvgId = s.epgChannelId,
-                        tvgName = null,
-                        userAgent = null,
-                        referrer = null,
-                        epgRef = null,
-                        logoFallback = null,
-                        catchupDays = if (s.tvArchive) s.tvArchiveDays else null,
-                        catchupType = if (s.tvArchive) "xc" else null,
-                        sortIndex = ((s.categoryId?.let(rank::get) ?: categoryList.size) * band + position)
-                            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                        syncStamp = writer.stamp,
-                    ),
+                // provider "num" values often repeat; list order keeps number entry unambiguous. A channel listed in
+                // several groups has one number: its rows are one channel, and later channels keep their numbers.
+                val position = loaded + 1
+                val before = writer.count
+                fun row(key: String, categoryId: String?, group: String?) = ChannelEntity(
+                    playlistId = writer.playlistId,
+                    stableKey = key,
+                    number = position,
+                    name = s.name,
+                    groupName = group,
+                    logoUrl = s.icon,
+                    streamUrl = XtreamUrls.live(creds, s.streamId, ext),
+                    tvgId = s.epgChannelId,
+                    tvgName = null,
+                    userAgent = null,
+                    referrer = null,
+                    epgRef = null,
+                    logoFallback = null,
+                    catchupDays = if (s.tvArchive) s.tvArchiveDays else null,
+                    catchupType = if (s.tvArchive) "xc" else null,
+                    sortIndex = ((categoryId?.let(rank::get) ?: categoryList.size) * band + position)
+                        .coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    syncStamp = writer.stamp,
                 )
+                // Newer panels put a stream in several groups (category_ids). Its first known group keeps the key it
+                // always had ("x:<id>"), so favourites and history stay attached; each other group gets a row of its own
+                // ("x:<id>@<category>", not a "#k" repeat, so "Play a channel's repeats as its sources" keeps it in that group).
+                val ids = listOfNotNull(s.categoryId) + s.otherCategoryIds
+                val primary = ids.firstOrNull { it in categories } ?: s.categoryId
+                val group = primary?.let(categories::get)
+                writer.add(row(keys.keyFor(s.streamId, s.epgChannelId, s.name, group), primary, group))
+                val shown = hashSetOf(group)
+                for (id in ids) {
+                    val other = categories[id] ?: continue
+                    if (!shown.add(other)) continue
+                    val key = "x:${s.streamId}@$id"
+                    if (extraKeys.add(key)) writer.add(row(key, id, other))
+                }
+                if (writer.count > before) loaded++
             }
         }
         return PlaylistSyncResult(count, 0, XtreamUrls.xmltv(creds), account.timezone)

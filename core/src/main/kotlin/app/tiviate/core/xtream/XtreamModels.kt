@@ -24,4 +24,6 @@ data class XtreamLiveStream(
     val categoryId: String?,
     val tvArchive: Boolean,
     val tvArchiveDays: Int?,
+    /** The stream's other groups (category_ids besides [categoryId]): it is listed in each of them too. */
+    val otherCategoryIds: List<String> = emptyList(),
 )
