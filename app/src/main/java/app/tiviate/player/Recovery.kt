@@ -244,15 +244,22 @@ class Reconnector(
  * card presses Try again by itself after these pauses. Each Try again runs the [Reconnector]'s 31 s schedule and may bring
  * the card back; the pauses keep growing for the same channel (a network that is down for long isn't hammered), and
  * start over when the channel plays or another one is tuned. Slow on purpose: one attempt every 5 minutes at most once
- * the first few have failed, which a provider never sees as a flood.
+ * the first few have failed, which a provider never sees as a flood. After [maxTries] (pauses of 28 min 45 s in all, about
+ * 33 min with the reconnects) it stops for that channel: a TV left on the card must not reconnect at 3 am and hold a
+ * one-connection account all night. The card's own Try again button still works then.
  */
-class KeepTrying(private val pausesMs: List<Long> = listOf(15_000, 30_000, 60_000, 120_000), private val thenMs: Long = 300_000) {
+class KeepTrying(
+    private val pausesMs: List<Long> = listOf(15_000, 30_000, 60_000, 120_000),
+    private val thenMs: Long = 300_000,
+    private val maxTries: Int = 9,
+) {
     private var channel: String? = null
     private var tries = 0
 
-    /** How long the card waits before its next Try again on [channel] (asking doesn't count as a try). */
-    fun pauseMs(channel: String): Long {
+    /** How long the card waits before its next Try again on [channel] (asking doesn't count as a try); null once it has tried enough. */
+    fun pauseMs(channel: String): Long? {
         follow(channel)
+        if (tries >= maxTries) return null
         return pausesMs.getOrElse(tries) { thenMs }
     }
 

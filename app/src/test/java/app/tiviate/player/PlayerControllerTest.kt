@@ -297,6 +297,26 @@ class PlayerControllerTest {
         assertEquals(before, controller.engine.startCount)
     }
 
+    /** A locked channel whose unlock ran out is not reconnected behind the viewer's back (nor does it ask for the PIN). */
+    @Test
+    fun theCardNeverReconnectsALockedChannelOnceTheUnlockEnded() {
+        change { it.copy(failoverToOtherPlaylists = false) }
+        val mine = playlist("Mine")
+        val own = row(mine, "k", "News One", "news.uk", "/own")
+        change { it.copy(pinHash = Parental.hash("1234"), lockedChannels = setOf("$mine:k")) }
+        controller.unlock()
+        controller.tune(own, null)
+        assertEquals("$base/own", controller.engine.currentUrl)
+        controller.engine.gaveUp(PlaybackIssue.NO_CONNECTION, null)
+        controller.unlocked.value = false // "Stay unlocked" ran out while the card showed
+        val starts = controller.engine.startCount
+        assertFalse(controller.retryAutomatically())
+        assertEquals(starts, controller.engine.startCount)
+        assertNull(controller.pinRequest.value)
+        controller.unlock()
+        assertTrue("unlocked again: it tries", controller.retryAutomatically())
+    }
+
     @Test
     fun aTimedUnlockOutlivesLeavingTheScreen() {
         controller.unlock()
