@@ -1069,5 +1069,8 @@
 "Episode %d": "भाग %d",
 "Solid black info bar": "पूर्ण काळी माहिती पट्टी",
 "Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "खूप चुकीचे कोड. %d सेकंद थांबा, मग टीव्हीवर दाखवलेला नवीन कोड टाइप करा.",
-"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "फोनसाठीचे पेज या डिव्हाइसवर सुरू होऊ शकले नाही. हे बंद करून पुन्हा उघडा. असेच राहिल्यास, ॲप रीस्टार्ट करा."
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "फोनसाठीचे पेज या डिव्हाइसवर सुरू होऊ शकले नाही. हे बंद करून पुन्हा उघडा. असेच राहिल्यास, ॲप रीस्टार्ट करा.",
+"If that doesn't open, try: %s": "ते उघडले नाही, तर हे वापरून पहा: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN सुरू आहे. फोनवर पेज उघडत नसल्यास, थोड्या वेळासाठी VPN बंद करा, किंवा VPN ॲपमध्ये लोकल नेटवर्क ॲक्सेसला परवानगी द्या.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "पेज उघडत नाही? फोन याच नेटवर्कवर असला पाहिजे, मोबाइल डेटा किंवा गेस्ट Wi-Fi वर नाही, आणि VPN शिवाय."
 }

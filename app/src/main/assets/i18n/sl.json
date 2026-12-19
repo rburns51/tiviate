@@ -1068,5 +1068,8 @@
 "Episode %d": "Epizoda %d",
 "Solid black info bar": "Povsem črna informacijska vrstica",
 "Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Preveč napačnih kod. Počakajte %d s, nato vpišite novo kodo s televizorja.",
-"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Strani za telefon na tej napravi ni bilo mogoče zagnati. Zaprite to okno in ga znova odprite. Če ostane tako, znova zaženite aplikacijo."
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Strani za telefon na tej napravi ni bilo mogoče zagnati. Zaprite to okno in ga znova odprite. Če ostane tako, znova zaženite aplikacijo.",
+"If that doesn't open, try: %s": "Če se to ne odpre, poskusite: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Vklopljen je VPN. Če se stran na telefonu ne odpre, za trenutek izklopite VPN ali v aplikaciji VPN dovolite dostop do lokalnega omrežja.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Se stran ne odpre? Telefon mora biti v tem istem omrežju, ne na mobilnih podatkih ali v omrežju Wi-Fi za goste, in brez VPN-ja."
 }

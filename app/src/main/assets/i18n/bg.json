@@ -1069,5 +1069,8 @@
 "Episode %d": "Епизод %d",
 "Solid black info bar": "Плътна черна информационна лента",
 "Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Твърде много грешни кодове. Изчакайте %d с, след това въведете новия код от телевизора.",
-"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Страницата за телефона не можа да се стартира на това устройство. Затворете това и го отворете отново. Ако остане така, рестартирайте приложението."
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Страницата за телефона не можа да се стартира на това устройство. Затворете това и го отворете отново. Ако остане така, рестартирайте приложението.",
+"If that doesn't open, try: %s": "Ако не се отвори, опитайте: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Включен е VPN. Ако страницата не се отваря на телефона, изключете VPN за малко или разрешете достъпа до локалната мрежа в приложението за VPN.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Страницата не се отваря? Телефонът трябва да е в същата тази мрежа, а не на мобилни данни или в Wi-Fi мрежа за гости, и без VPN."
 }

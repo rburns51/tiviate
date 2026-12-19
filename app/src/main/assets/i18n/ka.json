@@ -1069,5 +1069,8 @@
 "Episode %d": "ეპიზოდი %d",
 "Solid black info bar": "სრულად შავი ინფორმაციის ზოლი",
 "Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "ძალიან ბევრი არასწორი კოდი. დაელოდეთ %d წამს, შემდეგ აკრიფეთ ტელევიზორზე ნაჩვენები ახალი კოდი.",
-"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ტელეფონის გვერდი ამ მოწყობილობაზე ვერ გაეშვა. დახურეთ ეს და ხელახლა გახსენით. თუ ასე დარჩა, გადატვირთეთ აპი."
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ტელეფონის გვერდი ამ მოწყობილობაზე ვერ გაეშვა. დახურეთ ეს და ხელახლა გახსენით. თუ ასე დარჩა, გადატვირთეთ აპი.",
+"If that doesn't open, try: %s": "თუ ის არ გაიხსნა, სცადეთ: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN ჩართულია. თუ გვერდი ტელეფონზე არ იხსნება, ცოტა ხნით გამორთეთ VPN, ან VPN აპში დაუშვით ლოკალურ ქსელზე წვდომა.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "გვერდი არ იხსნება? ტელეფონი სწორედ ამავე ქსელში უნდა იყოს, არა მობილურ ინტერნეტზე ან სტუმრების Wi-Fi-ზე, და VPN-ის გარეშე."
 }

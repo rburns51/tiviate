@@ -1068,5 +1068,8 @@
 "Episode %d": "第 %d 集",
 "Solid black info bar": "纯黑信息栏",
 "Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "验证码错误次数过多。请等待 %d 秒，然后输入电视上显示的新验证码。",
-"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "手机页面无法在此设备上启动。请关闭此界面后重新打开。如果问题依旧，请重启应用。"
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "手机页面无法在此设备上启动。请关闭此界面后重新打开。如果问题依旧，请重启应用。",
+"If that doesn't open, try: %s": "如果无法打开，请尝试：%s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN 已开启。如果手机上无法打开页面，请暂时关闭 VPN，或在 VPN 应用中允许访问本地网络。",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "页面打不开？手机必须连接同一网络，不能使用移动数据或访客 Wi-Fi，也不能开启 VPN。"
 }

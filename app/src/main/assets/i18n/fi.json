@@ -1068,5 +1068,8 @@
 "Episode %d": "Jakso %d",
 "Solid black info bar": "Täysin musta tietopalkki",
 "Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Liian monta väärää koodia. Odota %d s ja kirjoita sitten TV:ssä näkyvä uusi koodi.",
-"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Puhelimen sivua ei voitu käynnistää tällä laitteella. Sulje tämä ja avaa se uudelleen. Jos tilanne jatkuu, käynnistä sovellus uudelleen."
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Puhelimen sivua ei voitu käynnistää tällä laitteella. Sulje tämä ja avaa se uudelleen. Jos tilanne jatkuu, käynnistä sovellus uudelleen.",
+"If that doesn't open, try: %s": "Jos se ei aukea, kokeile: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN on päällä. Jos sivu ei aukea puhelimessa, laita VPN hetkeksi pois päältä tai salli paikallisen verkon käyttö VPN-sovelluksessa.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Eikö sivu aukea? Puhelimen täytyy olla tässä samassa verkossa, ei mobiilidatalla eikä vieras-Wi-Fi-verkossa, ja ilman VPN:ää."
 }

@@ -1069,5 +1069,8 @@
 "Episode %d": "அத்தியாயம் %d",
 "Solid black info bar": "முழு கருப்பு தகவல் பட்டை",
 "Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "பல தவறான குறியீடுகள். %d வினாடிகள் காத்திருந்து, டிவியில் காட்டப்படும் புதிய குறியீட்டை உள்ளிடவும்.",
-"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ஃபோனுக்கான பக்கத்தை இந்தச் சாதனத்தில் தொடங்க முடியவில்லை. இதை மூடிவிட்டு மீண்டும் திறக்கவும். இப்படியே தொடர்ந்தால், ஆப்ஸை மீண்டும் தொடங்கவும்."
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ஃபோனுக்கான பக்கத்தை இந்தச் சாதனத்தில் தொடங்க முடியவில்லை. இதை மூடிவிட்டு மீண்டும் திறக்கவும். இப்படியே தொடர்ந்தால், ஆப்ஸை மீண்டும் தொடங்கவும்.",
+"If that doesn't open, try: %s": "அது திறக்கவில்லை என்றால், இதை முயற்சிக்கவும்: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN இயக்கத்தில் உள்ளது. ஃபோனில் பக்கம் திறக்கவில்லை என்றால், சிறிது நேரம் VPN-ஐ முடக்கவும், அல்லது VPN ஆப்ஸில் லோக்கல் நெட்வொர்க் அணுகலை அனுமதிக்கவும்.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "பக்கம் திறக்கவில்லையா? ஃபோன் இதே நெட்வொர்க்கில் இருக்க வேண்டும், மொபைல் டேட்டா அல்லது விருந்தினர் Wi-Fi இல் அல்ல, VPN இல்லாமலும் இருக்க வேண்டும்."
 }

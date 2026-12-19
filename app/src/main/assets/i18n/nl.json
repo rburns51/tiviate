@@ -1062,5 +1062,8 @@
 "Episode %d": "Aflevering %d",
 "Solid black info bar": "Volledig zwarte infobalk",
 "Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Te veel onjuiste codes. Wacht %d s en typ dan de nieuwe code op de tv.",
-"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "De pagina voor de telefoon kon op dit apparaat niet starten. Sluit dit en open het opnieuw. Blijft het zo, start de app dan opnieuw."
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "De pagina voor de telefoon kon op dit apparaat niet starten. Sluit dit en open het opnieuw. Blijft het zo, start de app dan opnieuw.",
+"If that doesn't open, try: %s": "Opent dat niet, probeer dan: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "Er staat een VPN aan. Opent de pagina niet op de telefoon, zet de VPN dan even uit of sta toegang tot het lokale netwerk toe in de VPN-app.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "Opent de pagina niet? De telefoon moet op ditzelfde netwerk zitten, niet op mobiele data of een gasten-Wi-Fi-netwerk, en zonder VPN."
 }

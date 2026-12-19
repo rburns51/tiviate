@@ -1069,5 +1069,8 @@
 "Episode %d": "ఎపిసోడ్ %d",
 "Solid black info bar": "పూర్తి నలుపు సమాచార పట్టీ",
 "Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "చాలా తప్పు కోడ్‌లు. %d సెకన్లు ఆగి, ఆపై టీవీలో చూపిన కొత్త కోడ్‌ను టైప్ చేయండి.",
-"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ఫోన్ కోసం పేజీని ఈ పరికరంలో ప్రారంభించలేకపోయాము. దీన్ని మూసివేసి మళ్లీ తెరవండి. ఇలాగే ఉంటే, యాప్‌ను రీస్టార్ట్ చేయండి."
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "ఫోన్ కోసం పేజీని ఈ పరికరంలో ప్రారంభించలేకపోయాము. దీన్ని మూసివేసి మళ్లీ తెరవండి. ఇలాగే ఉంటే, యాప్‌ను రీస్టార్ట్ చేయండి.",
+"If that doesn't open, try: %s": "అది తెరుచుకోకపోతే, దీన్ని ప్రయత్నించండి: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "VPN ఆన్‌లో ఉంది. ఫోన్‌లో పేజీ తెరుచుకోకపోతే, కాసేపు VPN ఆఫ్ చేయండి, లేదా VPN యాప్‌లో లోకల్ నెట్‌వర్క్ యాక్సెస్‌ను అనుమతించండి.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "పేజీ తెరుచుకోవడం లేదా? ఫోన్ ఇదే నెట్‌వర్క్‌లో ఉండాలి, మొబైల్ డేటా లేదా గెస్ట్ Wi-Fiలో కాదు, VPN లేకుండా ఉండాలి."
 }

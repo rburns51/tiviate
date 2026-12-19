@@ -1063,5 +1063,8 @@
 "Episode %d": "Episodio %d",
 "Solid black info bar": "Barra informazioni nera opaca",
 "Too many wrong codes. Wait %d s, then type the new code shown on the TV.": "Troppi codici errati. Attendi %d s, poi digita il nuovo codice mostrato sulla TV.",
-"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Non è stato possibile avviare la pagina per il telefono su questo dispositivo. Chiudi questa schermata e riaprila. Se resta così, riavvia l'app."
+"The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app.": "Non è stato possibile avviare la pagina per il telefono su questo dispositivo. Chiudi questa schermata e riaprila. Se resta così, riavvia l'app.",
+"If that doesn't open, try: %s": "Se non si apre, prova: %s",
+"A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.": "È attiva una VPN. Se la pagina non si apre sul telefono, disattiva la VPN per un momento o consenti l'accesso alla rete locale nell'app della VPN.",
+"Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.": "La pagina non si apre? Il telefono deve essere su questa stessa rete, non con i dati mobili né su un Wi-Fi ospiti, e senza VPN."
 }
