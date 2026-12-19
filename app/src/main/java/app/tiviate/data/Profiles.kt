@@ -1,6 +1,7 @@
 package app.tiviate.data
 
 import androidx.room.withTransaction
+import androidx.sqlite.db.SupportSQLiteDatabase
 import app.tiviate.data.backup.Backup
 import app.tiviate.data.db.ProfileEntity
 import app.tiviate.data.db.TiviateDatabase
@@ -79,23 +80,35 @@ class Profiles(private val db: TiviateDatabase, private val settings: SettingsSt
         settings.update { it.copy(activeProfileId = id, sportsTeams = target.teams.split(RS).filter { t -> t.isNotEmpty() }.toSet()) }
     }
 
-    /** kids_group: [p]'s groups and a (0, "") row while [p] is a kids profile, else nothing. */
-    private fun applyKids(p: ProfileEntity?) {
-        val sql = db.openHelper.writableDatabase
-        sql.execSQL("DELETE FROM kids_group")
-        if (p?.kids != true) return
-        sql.execSQL("INSERT INTO kids_group (playlistId, name) VALUES (0, '')")
-        for (key in decode(p.allowed)) {
-            val playlistId = key.substringBefore(US).toLongOrNull() ?: continue
-            sql.execSQL("INSERT OR IGNORE INTO kids_group (playlistId, name) VALUES (?, ?)", arrayOf<Any>(playlistId, key.substringAfter(US)))
-        }
-    }
+    private fun applyKids(p: ProfileEntity?) = writeKids(db.openHelper.writableDatabase, p?.kids == true, p?.allowed.orEmpty())
 
     companion object {
         /** The tables that belong to whoever watches. */
         private val OWN = listOf("favorite", "history", "watch_progress", "vod_mark")
         private const val US = "\u001F"
         private const val RS = "\u001E"
+
+        /**
+         * kids_group as the profile [activeId] needs it, read from the profile table [sql] holds now: a backup or a
+         * synced setup brings the profiles, but which one watches (and so which groups are allowed) is this device's.
+         */
+        internal fun applyKids(sql: SupportSQLiteDatabase, activeId: Long?) {
+            val p = activeId?.let { id ->
+                sql.query("SELECT kids, allowed FROM profile WHERE id = ?", arrayOf<Any>(id)).use { c -> if (c.moveToFirst()) (c.getInt(0) == 1) to c.getString(1) else null }
+            }
+            writeKids(sql, p?.first == true, p?.second.orEmpty())
+        }
+
+        /** kids_group: the [allowed] groups and a (0, "") row while a kids profile watches, else nothing. */
+        private fun writeKids(sql: SupportSQLiteDatabase, kids: Boolean, allowed: String) {
+            sql.execSQL("DELETE FROM kids_group")
+            if (!kids) return
+            sql.execSQL("INSERT INTO kids_group (playlistId, name) VALUES (0, '')")
+            for (key in decode(allowed)) {
+                val playlistId = key.substringBefore(US).toLongOrNull() ?: continue
+                sql.execSQL("INSERT OR IGNORE INTO kids_group (playlistId, name) VALUES (?, ?)", arrayOf<Any>(playlistId, key.substringAfter(US)))
+            }
+        }
 
         /** Switching from [active] to [target] needs the PIN: leaving a kids profile, or a grown-up one that asks for it. */
         fun needsPin(s: AppSettings, active: ProfileEntity?, target: ProfileEntity): Boolean =
