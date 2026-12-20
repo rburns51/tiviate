@@ -188,9 +188,9 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
 
     /** Previous channel ("last channel"): swaps back and forth between the last two. */
     /** Up to three channels watched before [except] (the one playing and the previous one), newest first (Reddit). */
-    suspend fun earlierChannels(except: Set<Long>): List<ChannelEntity> {
+    suspend fun earlierChannels(except: Set<Long>, count: Int = 3): List<ChannelEntity> {
         val pid = _playlist.value?.id ?: return emptyList()
-        return repo.list(pid, Category.Recent).filter { it.id !in except }.take(3)
+        return repo.list(pid, Category.Recent).filter { it.id !in except }.take(count)
     }
 
     fun playEarlier(channel: ChannelEntity) {
@@ -199,8 +199,18 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     fun previousChannel() {
-        controller.previous.value?.let { tune(it) } ?: showToast(t("No previous channel yet"))
-        showBanner()
+        val previous = controller.previous.value
+        if (previous != null || !app.tiviate.BuildConfig.SEDATE) {
+            previous?.let { tune(it) } ?: showToast(t("No previous channel yet"))
+            showBanner()
+            return
+        }
+        // Sedate TV (round 6): no change yet this session: the newest channel in the history, as the bar's Last Channel.
+        viewModelScope.launch {
+            val last = earlierChannels(setOfNotNull(controller.current.value?.id), count = 1).firstOrNull()
+            if (last != null) tune(last) else showToast(t("No previous channel yet"))
+            showBanner()
+        }
     }
 
     private var peeking = false

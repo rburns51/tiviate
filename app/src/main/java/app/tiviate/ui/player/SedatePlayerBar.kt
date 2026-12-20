@@ -127,6 +127,21 @@ internal object SedateBar {
     /** "Advanced" folds away once the focus has been off its buttons for this long. */
     const val FOLD_MS = 5_000L
 
+    /** Sedate TV (round 6): the bar hides no sooner than this after the last key (the viewer's own time when longer). */
+    const val HIDE_MS = 15_000L
+
+    /** Sedate TV (round 6): a key this soon after the bar hid by itself brings the bar back instead of acting behind it. */
+    const val REOPEN_MS = 1_200L
+
+    /** Sedate TV (round 6): the smallest a button's words get to fit, as a part of their size. */
+    const val LABEL_SHRINK = 0.78f
+
+    /** How long the bar waits after the last key, from "Close the channel list and options after" ([settingSec]; 0 never). */
+    fun hideMs(settingSec: Int): Long = maxOf(settingSec * 1_000L, HIDE_MS)
+
+    /** True when a key at [nowMs] came within [REOPEN_MS] of the bar hiding by itself at [hiddenAtMs] (0: it did not). */
+    fun reopens(hiddenAtMs: Long, nowMs: Long): Boolean = hiddenAtMs > 0 && nowMs - hiddenAtMs in 0..REOPEN_MS
+
     /** Rows of a from-the-bottom list in view at once. */
     const val ROWS_IN_VIEW = 4
 
@@ -219,6 +234,32 @@ internal object SedateBar {
      * Each pair is the minutes past the end (0 = until it ends) and the time the recording would stop.
      */
     fun recordEnds(untilMs: Long): List<Pair<Int, Long>> = listOf(0 to untilMs) + LONGER.map { it to untilMs + it * 60_000L }
+
+    /** Sedate TV (round 6): the programme on air ends this soon, so Record also offers to go on to the end of the next one. */
+    const val NEXT_WITHIN_MS = 10 * 60_000L
+
+    /** One row of Record's list for the programme on air: [kind] says which words it shows; [untilMs] the stop time. */
+    data class RecordEnd(val kind: Kind, val untilMs: Long, val minutes: Int = 0) {
+        enum class Kind { UNTIL_END, NEXT_END, LONGER }
+    }
+
+    /**
+     * Sedate TV (round 6): Record's list when the guide knows when the programme on air ends ([stopMs], after [nowMs]):
+     * "Until It Ends" always (round 6 left it out under 5 min to go), "Until the Next Program Ends" when it ends within
+     * [NEXT_WITHIN_MS] and the guide knows the next one ([nextStopMs]), then the longer ends. Each stop gets [lateMs]
+     * ("Keep recording after the end"). [start] is the row focused: the next programme when this one is nearly over.
+     */
+    fun recordChoices(nowMs: Long, stopMs: Long, nextStopMs: Long?, lateMs: Long): Pair<List<RecordEnd>, Int> {
+        val end = stopMs + lateMs
+        val next = nextStopMs?.takeIf { stopMs - nowMs <= NEXT_WITHIN_MS && it > stopMs }?.plus(lateMs)
+        val rows = listOf(RecordEnd(RecordEnd.Kind.UNTIL_END, end)) +
+            listOfNotNull(next?.let { RecordEnd(RecordEnd.Kind.NEXT_END, it) }) +
+            LONGER.map { RecordEnd(RecordEnd.Kind.LONGER, end + it * 60_000L, it) }
+        return rows to if (next != null) 1 else 0
+    }
+
+    /** Minutes from [nowMs] to [untilMs], rounded up ("4 min" with 3 min 10 s to go), at least 1. */
+    fun minutesTo(nowMs: Long, untilMs: Long): Int = (((untilMs - nowMs).coerceAtLeast(0) + 59_999) / 60_000).toInt().coerceAtLeast(1)
 }
 
 private const val STEP_MS = 10_000L
@@ -253,6 +294,10 @@ fun SedateOptionsBar(
     onUse: (tag: String) -> Unit = {},
     /** A key was pressed in one of the lists (they are windows of their own): the bar's idle clock starts again. */
     onActivity: () -> Unit = {},
+    /** Sedate TV (round 6): buttons that stay in their place with nothing to do yet (Last Channel), drawn faint. */
+    dimmed: Set<String> = emptySet(),
+    /** Sedate TV (round 6): the focused button, so the bar comes back on it after hiding by itself. */
+    onFocused: (tag: String) -> Unit = {},
 ) {
     val available = options.map { it.tag }
     val inside = SedateBar.members(available, order, hidden, advanced)
@@ -294,6 +339,11 @@ fun SedateOptionsBar(
     LaunchedEffect(Unit) { rise.animateTo(0f, tween(260)) }
     val density = LocalDensity.current
     val now = rememberNow()
+    // Sedate TV (round 6): one reading of the rewind for the line and the Pause button, so their "behind" times agree (they
+    // were read apart and differed by about 5 s).
+    var seek by remember { mutableStateOf(engine.seekInfo()) }
+    LaunchedEffect(engine) { while (true) { seek = engine.seekInfo(); delay(500) } }
+    val behind = SedateBar.behindMs(seek)
 
     Box(Modifier.fillMaxSize().testTag("options_panel"), contentAlignment = Alignment.BottomStart) {
         Box(Modifier.fillMaxWidth().height(300.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f)))))
@@ -304,7 +354,7 @@ fun SedateOptionsBar(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             channel?.let {
-                BarInfo(it, info, playback, showNumber, now, source, catchup, number, engine, onActivity, Modifier.padding(horizontal = Edge))
+                BarInfo(it, info, playback, showNumber, now, source, catchup, number, engine, onActivity, Modifier.padding(horizontal = Edge), seek, onSeekChanged = { seek = engine.seekInfo() })
             }
             val fontScale = density.fontScale
             val tileHeight = maxOf(57.dp, 28.dp + 30.dp * fontScale)
@@ -330,7 +380,11 @@ fun SedateOptionsBar(
                     itemsIndexed(tags, key = { _, tag -> tag }) { _, tag ->
                         val o = byTag[tag]
                         val title = if (tag == SedateBar.ADVANCED) t("Advanced") else SedateBar.title(tag, o?.title ?: tag)
-                        val value = if (tag == SedateBar.ADVANCED) tf("%d more", inside.size) else o?.value
+                        val value = when {
+                            tag == SedateBar.ADVANCED -> tf("%d more", inside.size)
+                            tag == "option_playpause" && !playback.isPaused && catchup == null && behind > 0 -> tf("%s behind", clock(behind))
+                            else -> o?.value
+                        }
                         Box(if (ThemeState.animations) Modifier.animateItem() else Modifier) {
                             FocusSurface(
                                 onClick = {
@@ -341,21 +395,23 @@ fun SedateOptionsBar(
                                         else -> o?.onClick?.invoke()
                                     }
                                 },
-                                modifier = Modifier.focusRequester(requester(tag)).onFocusChanged { if (it.isFocused) focusedTag = tag }
+                                modifier = Modifier.focusRequester(requester(tag)).onFocusChanged { if (it.isFocused) { focusedTag = tag; onFocused(tag) } }
                                     .width(tileWidth).height(tileHeight).testTag(tag),
                                 container = Tokens.Raised.copy(alpha = 0.92f),
                                 shape = TileShape,
                             ) {
                                 Column(
-                                    Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp),
+                                    Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp).graphicsLayer { alpha = if (tag in dimmed) 0.45f else 1f },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                                 ) {
                                     // Paused: the button reads "Play", so it shows the play glyph.
                                     Icon(if (tag == "option_playpause" && playback.isPaused) Icons.Rounded.PlayArrow else optionIcon(tag), contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(17.dp))
-                                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = TextStyle(color = Tokens.Text, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold))
+                                    // Sedate TV (round 6): a long name or value shrinks a little to fit ("Test This Cha..."), the same
+                                    // way on every button; only past the smallest size does it end in "...".
+                                    BarLabel(title, TextStyle(color = Tokens.Text, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center))
                                     SedateBar.value(tag, value)?.let {
-                                        Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = TextStyle(color = Tokens.Cyan, fontSize = 10.sp, fontWeight = FontWeight.Medium))
+                                        BarLabel(it, TextStyle(color = Tokens.Cyan, fontSize = 10.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center))
                                     }
                                 }
                             }
@@ -373,14 +429,23 @@ fun SedateOptionsBar(
     }
 }
 
+/** Sedate TV (round 6): one line of a bar button, shrunk step by step down to [SedateBar.LABEL_SHRINK] of its size to fit. */
+@Composable
+private fun BarLabel(text: String, style: TextStyle) {
+    val max = style.fontSize
+    androidx.compose.foundation.text.BasicText(
+        text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = max * SedateBar.LABEL_SHRINK, maxFontSize = max, stepSize = 0.25.sp),
+    )
+}
+
 /** Logo, number and name, the programme with its times, the clock over the minutes left, the one line, and what is next. */
 @Composable
 private fun BarInfo(
     channel: ChannelEntity, info: NowNext?, playback: PlaybackState, showNumber: Boolean, now: Long, source: String?,
     catchup: app.tiviate.player.PlayerController.CatchupPlay?, number: Int?, engine: PlaybackEngine, onActivity: () -> Unit, modifier: Modifier,
+    seek: SeekInfo?, onSeekChanged: () -> Unit,
 ) {
-    var seek by remember { mutableStateOf(engine.seekInfo()) }
-    LaunchedEffect(engine) { while (true) { seek = engine.seekInfo(); delay(500) } }
     val current = info?.now
     val quiet = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -415,7 +480,7 @@ private fun BarInfo(
             current != null -> SedateBar.line(current.startMs, current.stopMs, now, seek)
             else -> SedateBar.line(seek)
         }
-        if (line != null) BarLine(line, seekable = seek != null, engine = engine, onUse = { onActivity(); seek = engine.seekInfo() })
+        if (line != null) BarLine(line, seekable = seek != null, engine = engine, onUse = { onActivity(); onSeekChanged() })
         val next = if (catchup == null) info?.next else null
         val behind = when {
             catchup != null -> seek?.let { "${clock(it.positionMs)} / ${clock((catchup.stopMs - catchup.startMs).coerceAtLeast(0))}" }

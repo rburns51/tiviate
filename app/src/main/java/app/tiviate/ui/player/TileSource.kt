@@ -43,7 +43,7 @@ internal object TileSource {
     fun mediaSources(context: Context, http: OkHttpClient, userAgent: String, channel: ChannelEntity, udpProxy: String?, gate: okhttp3.Interceptor? = null): DefaultMediaSourceFactory {
         // Sedate TV (ui-fix): a stream that goes quiet is dropped after 10 s, not the shared client's 20 s.
         // Sedate box-fixes (P2): [gate] sees the tile's requests, so leaving multi-view can close them at once (TileCalls).
-        val client = http.newBuilder().readTimeout(TILE_READ_TIMEOUT_S, java.util.concurrent.TimeUnit.SECONDS)
+        val client = app.tiviate.player.StreamHttp.of(http).newBuilder().readTimeout(TILE_READ_TIMEOUT_S, java.util.concurrent.TimeUnit.SECONDS)
             .apply { gate?.let { addInterceptor(it) } }.addInterceptor(ManifestTokenInterceptor()).build()
         val network = OkHttpDataSource.Factory(client)
             .setUserAgent(userAgent)

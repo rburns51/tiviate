@@ -172,10 +172,16 @@ fun PlayerScreen() {
     }
     var lastInputAt by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     // "Close the channel list and options after N s": an idle panel closes by itself.
+    // Sedate TV (round 6): the bar waits at least SedateBar.HIDE_MS after the last key, and a key just after it hid brings it
+    // back where it was instead of opening the guide or the channel list behind it.
+    val sedateBar = app.tiviate.BuildConfig.SEDATE && !phoneFullscreen && !forcedOldOptionsPanel
+    var barHiddenAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(overlay, settings.panelTimeoutSec, lastInputAt, playback.isPaused) {
         val seconds = settings.panelTimeoutSec
         if (seconds > 0 && (overlay is Overlay.Panel || overlay == Overlay.Options)) {
-            delay(seconds * 1_000L)
+            val bar = sedateBar && overlay == Overlay.Options
+            delay(if (bar) SedateBar.hideMs(seconds) else seconds * 1_000L)
+            if (bar) barHiddenAt = SystemClock.uptimeMillis()
             vm.close()
         }
     }
@@ -199,9 +205,13 @@ fun PlayerScreen() {
 
     // The player options: the cards in the options row, and the actions remote buttons can be given (Settings → Remote buttons).
     // Reddit (AXO831): the channels watched before the previous one, as cards after it (shown and hidden with it).
-    val earlier by androidx.compose.runtime.produceState(emptyList<app.tiviate.data.db.ChannelEntity>(), current?.id, overlay == Overlay.Options) {
-        value = vm.earlierChannels(setOfNotNull(current?.id, graph.player.previous.value?.id))
+    // Sedate TV (round 6): with no channel change yet this session, Last Channel is the newest one in the history (also from
+    // an earlier session), and the Recent list starts after it.
+    val history by androidx.compose.runtime.produceState(emptyList<app.tiviate.data.db.ChannelEntity>(), current?.id, overlay == Overlay.Options) {
+        value = vm.earlierChannels(setOfNotNull(current?.id, graph.player.previous.value?.id), count = 4)
     }
+    val lastChannel = graph.player.previous.value ?: if (app.tiviate.BuildConfig.SEDATE) history.firstOrNull() else null
+    val earlier = history.filter { it.id != lastChannel?.id }.take(3)
 
     val libraryCount by remember(playlist?.id) { graph.library.shownCount(playlist?.id) }.collectAsStateWithLifecycle(0)
     val hasRecordings by remember { graph.db.recordings().observeAll() }.collectAsStateWithLifecycle(emptyList())
@@ -244,8 +254,11 @@ fun PlayerScreen() {
             if (ch != null) OptionItem("option_reload", t("Reload"), null) { vm.lastOptionTag = "option_reload"; vm.close(); graph.player.retry() } else null,
             OptionItem("option_audio", t("Audio"), playback.audioLabel ?: t("Default")) { pick("option_audio", PickerKind.AUDIO) },
             if (catchup != null) OptionItem("option_speed", t("Speed"), app.tiviate.ui.library.speedLabel(engine.speed)) { pick("option_speed", PickerKind.SPEED) } else null,
-            graph.player.previous.value?.let { prev ->
-                OptionItem("option_previous", t("Last channel"), prev.name) { vm.lastOptionTag = "option_previous"; vm.close(); vm.previousChannel() }
+            lastChannel?.let { prev ->
+                OptionItem("option_previous", t("Last channel"), prev.name) {
+                    vm.lastOptionTag = "option_previous"; vm.close()
+                    if (graph.player.previous.value == null) vm.playEarlier(prev) else vm.previousChannel()
+                }
             },
             *earlier.mapIndexed { i, c ->
                 OptionItem("option_recent_${i + 1}", t("Recent"), c.name) { vm.lastOptionTag = "option_recent_${i + 1}"; vm.close(); vm.playEarlier(c) }
@@ -314,7 +327,12 @@ fun PlayerScreen() {
     fun barItems(subtitle: String): List<OptionItem> {
         val behind = SedateBar.behindMs(engine.seekInfo())
         val time = android.text.format.DateFormat.getTimeFormat(context)
-        return optionItems(subtitle).filterNot { it.tag.startsWith("option_recent_") }.map { o ->
+        val items = optionItems(subtitle).filterNot { it.tag.startsWith("option_recent_") }
+        // Sedate TV (round 6): Last Channel keeps its place in the bar with nothing to go back to yet (dimmed), so the
+        // buttons do not move once there is one.
+        val withLast = if (items.any { it.tag == "option_previous" }) items
+            else items + OptionItem("option_previous", t("Last channel"), t("None yet")) { vm.showToast(t("No previous channel yet")) }
+        return withLast.map { o ->
             when (o.tag) {
                 "option_playpause" -> if (!playback.isPaused && behind > 0) o.copy(value = tf("%s behind", clock(behind))) else o
                 "option_record" -> recordingNow?.let { o.copy(title = t("Recording"), value = tf("Until %s", time.format(java.util.Date(it.stopMs)))) } ?: o
@@ -360,8 +378,10 @@ fun PlayerScreen() {
             }
             val running = recordingNow
             val now = System.currentTimeMillis()
-            val programme = c.epgRef?.let(vm.nowNext::get)?.now
-            val ends = programme?.stopMs?.takeIf { it > now + 5 * 60_000 }?.plus(app.tiviate.data.record.Recordings.lateMs(settings))
+            val guide = c.epgRef?.let(vm.nowNext::get)
+            val programme = guide?.now
+            // Sedate TV (round 6): "Until It Ends" whenever the guide knows the end (it was left out under 5 min to go).
+            val ends = programme?.stopMs?.takeIf { it > now + (if (app.tiviate.BuildConfig.SEDATE) 0 else 5 * 60_000) }?.plus(app.tiviate.data.record.Recordings.lateMs(settings))
             out["option_record"] = when {
                 // Recording: OK on the button must not end it by accident. The lowest row, the one focused, changes nothing.
                 running != null -> BarPopup(
@@ -380,6 +400,24 @@ fun PlayerScreen() {
                         }
                     },
                 )
+                // Sedate TV (round 6): to its end (with the minutes), to the end of the next one when it is nearly over, or longer.
+                ends != null && app.tiviate.BuildConfig.SEDATE -> {
+                    val (choices, start) = SedateBar.recordChoices(now, programme.stopMs, guide?.next?.stopMs, app.tiviate.data.record.Recordings.lateMs(settings))
+                    BarPopup(
+                        "record_popup", fromBottom = true, start = start,
+                        rows = choices.map { r ->
+                            val left = SedateBar.length(SedateBar.minutesTo(now, r.untilMs))
+                            when (r.kind) {
+                                // The time at the end, the minutes under the name (with both on one line the name was cut).
+                                SedateBar.RecordEnd.Kind.UNTIL_END -> BarChoice("record_0", cased(t("Until it ends")), mark = at(r.untilMs), detail = left) { record(programme.title, r.untilMs) }
+                                SedateBar.RecordEnd.Kind.NEXT_END -> BarChoice("record_next", cased(t("Until the next program ends")), mark = at(r.untilMs), detail = listOfNotNull(guide?.next?.title, left).joinToString("  ·  ")) {
+                                    record(programme.title, r.untilMs)
+                                }
+                                SedateBar.RecordEnd.Kind.LONGER -> BarChoice("record_${r.minutes}", cased(tf("%s longer", SedateBar.length(r.minutes))), mark = at(r.untilMs)) { record(programme.title, r.untilMs) }
+                            }
+                        },
+                    )
+                }
                 // The programme on air: to its end, or longer for a game that runs over.
                 ends != null -> BarPopup(
                     "record_popup", fromBottom = true,
@@ -506,7 +544,8 @@ fun PlayerScreen() {
                 return true
             }
             AndroidKeyEvent.KEYCODE_MENU, AndroidKeyEvent.KEYCODE_SETTINGS -> { if (down) vm.open(Overlay.Options); return true }
-            AndroidKeyEvent.KEYCODE_INFO -> { if (down) vm.showInfo(); return true }
+            // Sedate TV (round 6): the Info key opens the player bar (it showed the older info banner, with its two progress lines).
+            AndroidKeyEvent.KEYCODE_INFO -> { if (down) { if (sedateBar) vm.open(Overlay.Options) else vm.showInfo() }; return true }
             AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_MEDIA_PLAY, AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
                 if (down) {
                     val paused = playback.isPaused
@@ -622,6 +661,11 @@ fun PlayerScreen() {
                 val native = it.nativeKeyEvent
                 when {
                     screenOff -> { if (native.action == AndroidKeyEvent.ACTION_DOWN) { screenOff = false; wakeKey = native.keyCode }; true }
+                    // Sedate TV (round 6): the bar just hid by itself; this key was meant for it.
+                    native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount == 0 && overlay == Overlay.None &&
+                        SedateBar.reopens(barHiddenAt, SystemClock.uptimeMillis()) -> {
+                        barHiddenAt = 0L; wakeKey = native.keyCode; vm.open(Overlay.Options); true
+                    }
                     wakeKey == native.keyCode -> { if (native.action == AndroidKeyEvent.ACTION_UP) wakeKey = null; true }
                     else -> false
                 }
@@ -841,7 +885,9 @@ fun PlayerScreen() {
                         source = if (settings.showPlaylistAndGroup) listOfNotNull(playlist?.name, ch?.groupName).joinToString("  ·  ").ifEmpty { null } else null,
                         wrap = settings.wrapLists,
                         onUse = { vm.lastOptionTag = it },
+                        onFocused = { vm.lastOptionTag = it }, // reopened after hiding, the bar is where the viewer left it
                         onActivity = { lastInputAt = SystemClock.uptimeMillis() },
+                        dimmed = if (lastChannel == null) setOf("option_previous") else emptySet(),
                     )
                 } else OptionsPanel(
                     channel = ch,

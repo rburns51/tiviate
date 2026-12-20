@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -38,7 +39,7 @@ internal fun AccountSection() {
         val i = info
         if (i == null) {
             Caption(t("Sign in to keep your playlists, favourites and settings the same on every TV you use."))
-            NavRow(t("Sign in"), { nav.push(Screen.SignIn) }, tag = "setting_account_sign_in")
+            NavRow(t("Sign in"), { SettingsMemory.openedFrom = "account_sign_in"; nav.push(Screen.SignIn) }, tag = "setting_account_sign_in", modifier = pageRow("account_sign_in")) // Sedate TV (round 6): Back returns to this row
         } else {
             InfoRow(tf("Signed in as %s", i.email))
             InfoRow(tf("Server %s", ServerAddress.display(i.serverUrl)))
@@ -57,12 +58,16 @@ internal fun AccountSection() {
                 }, tag = "setting_account_sync")
             }
             if (!confirmOut) {
-                NavRow(t("Sign out"), { confirmOut = true; message = null }, tag = "setting_account_sign_out")
+                NavRow(t("Sign out"), { confirmOut = true; message = null }, tag = "setting_account_sign_out", destructive = true)
             } else {
+                // Sedate TV (round 6): Cancel first, with the focus on it; Back is Cancel too.
+                val cancel = remember { androidx.compose.ui.focus.FocusRequester() }
+                androidx.compose.runtime.LaunchedEffect(Unit) { app.tiviate.ui.player.focusSoon(cancel) }
+                androidx.activity.compose.BackHandler { confirmOut = false }
                 Caption(t("Sign out of this TV? Keep its playlists and settings, or remove them from this TV."))
-                NavRow(t("Sign out and keep playlists and settings"), { signOut(graph, nav, i.serverUrl, wipe = false) { message = it; confirmOut = false } }, tag = "setting_account_keep")
+                NavRow(t("Cancel"), { confirmOut = false }, tag = "setting_account_cancel", modifier = Modifier.focusRequester(cancel))
+                NavRow(t("Sign out and keep playlists and settings"), { signOut(graph, nav, i.serverUrl, wipe = false) { message = it; confirmOut = false } }, tag = "setting_account_keep", destructive = true)
                 NavRow(t("Sign out and remove playlists and settings"), { signOut(graph, nav, i.serverUrl, wipe = true) { message = it; confirmOut = false } }, danger = true, tag = "setting_account_remove")
-                NavRow(t("Cancel"), { confirmOut = false }, tag = "setting_account_cancel")
             }
         }
         message?.let { Text(it, Modifier.testTag("setting_account_status"), style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)) }

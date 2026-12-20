@@ -143,7 +143,11 @@ class ChannelTester(private val graph: AppGraph, val channel: ChannelEntity, pri
         delay(GAP_MS)
 
         val deadline = SystemClock.elapsedRealtime() + TOTAL_MS
+        // Sedate TV (round 6): the number of runs is settled before the first, so the counter's total never changes (it read
+        // "1 of 2" and then "2 of 3"). The tunneled run is planned when the box has a tunneling decoder for a usual live TV
+        // format; after the first run it is skipped when the channel's own format has none.
         val plan = ArrayList(listOf(Path.HARDWARE, Path.SOFTWARE))
+        if (TUNNEL_MIMES.any { m -> runCatching { MediaCodecUtil.getDecoderInfos(m, false, true) }.getOrDefault(emptyList()).any { it.hardwareAccelerated && it.tunneling } }) plan += Path.HARDWARE_TUNNELED
         var mime: String? = null
         var audioOnly = false
         var decoders = 2
@@ -171,9 +175,6 @@ class ChannelTester(private val graph: AppGraph, val channel: ChannelEntity, pri
             if (i == 0 && mime != null) {
                 val infos = runCatching { MediaCodecUtil.getDecoderInfos(mime, false, false) }.getOrDefault(emptyList())
                 decoders = listOf(infos.any { it.hardwareAccelerated }, infos.any { !it.hardwareAccelerated }).count { it }
-                // Tunneled playback where the box's own decoder offers it (shown for information).
-                val tunnel = runCatching { MediaCodecUtil.getDecoderInfos(mime, false, true) }.getOrDefault(emptyList()).any { it.hardwareAccelerated && it.tunneling }
-                if (tunnel) plan += Path.HARDWARE_TUNNELED
             }
             i++
             if (i < plan.size) delay(GAP_MS)
@@ -365,6 +366,9 @@ class ChannelTester(private val graph: AppGraph, val channel: ChannelEntity, pri
         const val GAP_MS = 1_500L
         const val FREE_WAIT_MS = 5_000L
         private const val TICK_MS = 100L
+
+        /** The video formats live TV comes in, for planning the tunneled run before the channel's own is known. */
+        private val TUNNEL_MIMES = listOf(MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265, MimeTypes.VIDEO_MPEG2)
 
         /** A player error as a run's failure: the decoder's own, the format's, or the stream's (no data at all: [Failure.NO_DATA]). */
         fun failureOf(code: Int, gotData: Boolean): Failure = when (code) {

@@ -54,6 +54,7 @@ internal object SedateCopy {
     const val PHONE_KEYS = "Scan the QR code to enter API keys on your phone."
     const val PHONE_SERVER = "Scan the QR code to enter the server address on your phone."
     const val PHONE_ORGANISE = "Scan the QR code to edit channels and groups on your phone."
+    const val PHONE_RESTORE = "Scan the QR code to send a backup file from your phone."
 
     /** The line under "Enter details on your phone" for [form]; none where the panel serves no single purpose. */
     fun phoneHelp(form: app.tiviate.data.PhoneLink.Form): String? = when (form) {

@@ -61,6 +61,12 @@ fun PhonePanel(
     /** PLAYLIST: the kind of playlist this screen shows, and what to do when the phone picks another ([PhoneLink.TYPES]). */
     startType: String? = null,
     onType: ((String) -> Unit)? = null,
+    /**
+     * Sedate TV (round 6): this panel's own purpose line and last step, where the same phone page serves another task
+     * (restoring a backup showed the edit channels text).
+     */
+    purpose: String? = null,
+    lastStep: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     val receive by rememberUpdatedState(onReceive)
@@ -126,7 +132,7 @@ fun PhonePanel(
             Text(t("Easier with your phone"), style = TextStyle(color = Tokens.Text, fontSize = if (minimal) Tokens.BodySize else 17.sp, fontWeight = if (minimal) FontWeight.SemiBold else FontWeight.Bold))
         }
         // Sedate TV: what this panel is for, under its name.
-        if (app.tiviate.BuildConfig.SEDATE) app.tiviate.ui.settings.SedateCopy.phoneHelp(form)?.let {
+        if (app.tiviate.BuildConfig.SEDATE) (purpose ?: app.tiviate.ui.settings.SedateCopy.phoneHelp(form))?.let {
             Text(t(it), modifier = Modifier.testTag("phone_purpose"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
         }
         if (!running) {
@@ -159,7 +165,7 @@ fun PhonePanel(
             }
         }
         Step(3, t("Enter the code shown here (scanning fills it in)."))
-        Step(4, when (form) {
+        Step(4, lastStep ?: when (form) {
             PhoneLink.Form.PLAYLIST -> t("Send your login, a link or an M3U file. The playlist then loads here.")
             PhoneLink.Form.KEYS -> t("Paste your keys and send them. They're saved and checked here.")
             PhoneLink.Form.SERVER -> t("Type your server's address on the phone. The phone then goes on to sign in.")

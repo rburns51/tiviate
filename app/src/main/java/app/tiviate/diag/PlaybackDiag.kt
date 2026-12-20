@@ -262,6 +262,15 @@ class EngineHook internal constructor(private val choice: DecoderChoiceInfo, pri
     /** Bytes reached the player (its loading thread). */
     fun bytes(count: Int) { session?.bytes(count, now()) }
 
+    /** Sedate TV (round 6): the channel before's video decoder goes on for this start (not set up again). */
+    fun decoderKept(name: String) { session?.decoder(name, hardwareOf(name), reason()) }
+
+    /** Sedate TV (round 6): the provider's first bytes reached the Rewind buffer (any thread). */
+    fun firstData() { session?.firstData(now()) }
+
+    /** Tests: the record of the start under way as it stands, with the engine's facts (Rewind on or off). */
+    internal fun snapshot(): PlaybackRecord? = session?.finish(now(), PlaybackRecord.Ended.STOPPED, safeFacts())
+
     /** A reconnect was scheduled; [why] is the issue's name. */
     fun reconnect(why: String) { session?.reconnect(plainReason(why)) }
 

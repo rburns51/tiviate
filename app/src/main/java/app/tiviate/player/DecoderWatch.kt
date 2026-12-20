@@ -66,10 +66,15 @@ internal class DecoderWatch(private val judge: DecoderJudge = DecoderJudge()) {
         app.tiviate.data.EventLog.note("Player", "Video decoder: $name (${if (software) "software" else "hardware"}) for $what; $why")
     }
 
-    /** The stats line: the decoder, its kind and the picture's scan ("1080i"). */
-    fun statsLine(): String? {
+    /**
+     * The stats line: the decoder, its kind and the picture's lines and scan ("576i, interlaced"). Sedate TV (round 6): read
+     * from [current], the video playing now; a decoder kept across channels was set up for the channel before (a 576p
+     * channel said "1080p").
+     */
+    fun statsLine(current: Format? = null): String? {
         val name = decoderName ?: return null
-        val scan = format?.let { InterlaceProbe.label(it.height, interlaced) }
+        val f = current ?: format
+        val scan = f?.takeIf { it.height > 0 }?.let { InterlaceProbe.describe(it.height, if (f === format) interlaced else InterlaceProbe.of(it)) }
         return listOfNotNull(name, if (DecoderKind.software(name)) "software" else "hardware", scan).joinToString(" · ")
     }
 

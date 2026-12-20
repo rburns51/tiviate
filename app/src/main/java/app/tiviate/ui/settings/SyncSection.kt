@@ -193,7 +193,14 @@ private fun DriveSync() {
             }, tag = "sync_drive_sign_in", primary = true)
         }
     } else {
-        NavRow(t("Sign out"), { graph.appScope.launch { graph.settings.update { it.copy(syncDriveRefresh = null) } } }, tag = "sync_drive_sign_out", caption = t("Signed in to Google Drive."), inlineCaption = true)
+        // Sedate TV (round 6): Sign out asks first, with the focus on Cancel.
+        var confirmOut by remember { mutableStateOf(false) }
+        NavRow(t("Sign out"), { confirmOut = true }, tag = "sync_drive_sign_out", caption = t("Signed in to Google Drive."), inlineCaption = true, destructive = true)
+        if (confirmOut) ConfirmQuestion(
+            t("Sign Out of Google Drive?"), t("Your setup stays in your Google Drive. Sync with Google Drive stops until you sign in again."), t("Sign Out"), "sync_drive_sign_out_question",
+            onConfirm = { confirmOut = false; graph.appScope.launch { graph.settings.update { it.copy(syncDriveRefresh = null) } } },
+            onCancel = { confirmOut = false },
+        )
     }
     code?.let { c ->
         Text(tf("On your phone or computer, open %s and enter:", c.url), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))

@@ -266,11 +266,23 @@ private fun TwoPaneSettings(video: (@Composable (Modifier) -> Unit)? = null) {
     // Sedate TV: the bar in Classic too, so a row's help shows as the focus lands on it and the rows never move.
     val help = if ((minimal || BuildConfig.SEDATE) && LocalFormFactor.current == FormFactor.TV) remember(section) { mutableStateOf<String?>(null) } else null
 
+    // Sedate TV (round 6, SettingsNav): the page follows the focus on the list, opens at its top, Right lands on its first
+    // safe row, and Back goes up one level at a time (a row's Back used to leave Settings).
+    val sedateNav = BuildConfig.SEDATE
+    val navScope = rememberCoroutineScope()
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val pageScroll = remember(section, SedateNav.page) { androidx.compose.foundation.ScrollState(0) }
+    val destructive = remember { DestructiveFocus() }
+    var focusInPage by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = sedateNav && SettingsNav.back(SettingsNav.level(focusInPage, SedateNav.page != null)) == SettingsNav.Level.LIST) {
+        first.tryFocus()
+    }
+
     // Scrolling lists reach the screen's bottom edge; a padding around them would slice rows off part-way up (see SectionColumn).
     Row(Modifier.fillMaxSize().padding(horizontal = Tokens.SafeMargin).testTag("settings_screen"), horizontalArrangement = Arrangement.spacedBy(if (minimal) 20.dp else 24.dp)) {
         Column(Modifier.width(if (minimal) 208.dp else 232.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(t("Settings"), style = BigTitle, modifier = Modifier.padding(start = 10.dp, top = if (minimal) 16.dp else 20.dp, bottom = if (minimal) 8.dp else 14.dp))
-            SectionList(section, first, Modifier.weight(1f), spacing = if (minimal) 2.dp else 4.dp) { section = it; SettingsMemory.section = it; SedateNav.close() }
+            SectionList(section, first, Modifier.weight(1f), spacing = if (minimal) 2.dp else 4.dp, previewOnFocus = sedateNav) { section = it; SettingsMemory.section = it; SedateNav.close() }
             video?.invoke(Modifier.padding(bottom = 20.dp).fillMaxWidth().aspectRatio(16f / 9f))
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -280,13 +292,38 @@ private fun TwoPaneSettings(video: (@Composable (Modifier) -> Unit)? = null) {
             // Minimalist: drawn over the help bar, so a dialog's scrim (see coverWindow) dims the whole screen.
             // Sedate TV (ui-fix): Right from the section list lands on the section's first row, not the row level with it.
             val content = remember { FocusRequester() }
+            // Sedate TV (round 6): a page opened inside a category (API Keys) takes the focus; it stayed on the category list.
+            if (sedateNav) LaunchedEffect(SedateNav.page) {
+                if (SedateNav.page != null) { androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }; enterPage(content, destructive, focusManager) }
+            }
             Box(
                 Modifier.weight(1f).fillMaxWidth().then(if (help != null) Modifier.zIndex(1f) else Modifier)
-                    .focusProperties { onEnter = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right) firstRowOf(content) } }
+                    .focusProperties {
+                        onEnter = {
+                            if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right) {
+                                if (sedateNav && pageScroll.value > 0) {
+                                    // Sedate TV (round 6): to the top first, then the first row (entered from the top).
+                                    cancelFocusChange()
+                                    navScope.launch { pageScroll.scrollTo(0); androidx.compose.runtime.withFrameNanos { }; enterPage(content, destructive, focusManager) }
+                                } else if (sedateNav) {
+                                    firstRowOf(content)
+                                    navScope.launch { androidx.compose.runtime.withFrameNanos { }; skipDestructive(destructive, focusManager) }
+                                } else firstRowOf(content)
+                            }
+                        }
+                    }
+                    .then(if (sedateNav) Modifier.onFocusChanged { focusInPage = it.hasFocus } else Modifier)
                     .focusGroup(),
             ) {
                 Box(Modifier.focusRequester(content).focusGroup()) {
-                    androidx.compose.runtime.CompositionLocalProvider(app.tiviate.ui.components.LocalRowHelp provides help) { SectionContent(section) }
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        app.tiviate.ui.components.LocalRowHelp provides help,
+                        LocalPageScroll provides (if (sedateNav) pageScroll else null),
+                        LocalDestructiveFocus provides (if (sedateNav) destructive else null),
+                    ) {
+                        // Sedate TV (round 6): a page of its own per category, so nothing of the page before (its scroll) carries over.
+                        androidx.compose.runtime.key(if (sedateNav) section else Unit) { SectionContent(section) }
+                    }
                 }
             }
             if (help != null) HelpBar(help.value)
@@ -416,7 +453,7 @@ private fun PhoneSettings() {
 
 /** The sections; the list scrolls, so on a short screen (a TV, larger text) the last ones come into view too. */
 @Composable
-private fun SectionList(selectedSection: Section?, first: FocusRequester, modifier: Modifier, spacing: androidx.compose.ui.unit.Dp, onPick: (Section) -> Unit) {
+private fun SectionList(selectedSection: Section?, first: FocusRequester, modifier: Modifier, spacing: androidx.compose.ui.unit.Dp, previewOnFocus: Boolean = false, onPick: (Section) -> Unit) {
     val scroll = androidx.compose.foundation.rememberScrollState()
     Column(
         modifier
@@ -435,7 +472,9 @@ private fun SectionList(selectedSection: Section?, first: FocusRequester, modifi
                 FocusSurface(
                     onClick = { onPick(s) },
                     // Focus lands on the section in use, so re-entering Settings keeps the viewer's place.
-                    modifier = (if (s == selectedSection || (selectedSection == null && i == 0)) Modifier.focusRequester(first) else Modifier).fillMaxWidth().testTag(s.tag),
+                    modifier = (if (s == selectedSection || (selectedSection == null && i == 0)) Modifier.focusRequester(first) else Modifier).fillMaxWidth().testTag(s.tag)
+                        // Sedate TV (round 6): the page follows the focus (SettingsNav.pageFor); OK is not needed to see it.
+                        .then(if (previewOnFocus) Modifier.onFocusChanged { if (it.isFocused && s != selectedSection) onPick(s) } else Modifier),
                     container = if (selected) Tokens.Selected else Color.Transparent,
                     shape = Tokens.PillShape,
                     scale = 1.02f,
@@ -839,7 +878,7 @@ internal fun SectionColumn(content: @Composable () -> Unit) {
     val panel = Tokens.Surface
     val line = if (minimal) Tokens.Outline else Tokens.Background
     val top = LocalSectionTop.current
-    val scroll = rememberScrollState()
+    val scroll = LocalPageScroll.current ?: rememberScrollState() // Sedate TV (round 6): the page's own, from its top
     androidx.compose.runtime.CompositionLocalProvider(
         app.tiviate.ui.components.LocalRowIcon provides ::settingIcon,
         // Minimalist: the rows have no fill of their own until focused, so the list is flat (no tile per row).
@@ -1007,10 +1046,12 @@ internal fun NavRow(
     modifier: Modifier = Modifier,
     /** A row that opens and closes something under it: Minimalist shows ⌄ / ⌃ (as [Folded] does) instead of ›. */
     expanded: Boolean? = null,
+    /** Sedate TV (round 6): signs out, deletes, clears or resets: never where the focus lands by itself ([destructiveRow]). */
+    destructive: Boolean = danger,
 ) {
     FocusSurface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = rowMinHeight()).layoutId(GroupedRow).settingHelp(if (inlineCaption) null else caption).then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        modifier = modifier.then(if (destructive) Modifier.destructiveRow() else Modifier).fillMaxWidth().heightIn(min = rowMinHeight()).layoutId(GroupedRow).settingHelp(if (inlineCaption) null else caption).then(if (tag != null) Modifier.testTag(tag) else Modifier),
         shape = Tokens.RowShape,
         container = app.tiviate.ui.components.LocalRowContainer.current ?: Tokens.Surface,
         scale = 1.01f,
@@ -1411,8 +1452,9 @@ internal fun PlaylistsSection() {
                         }
                     }
                     // Minimalist: a red word on the button, a red-tinted fill when focused (Classic: the filled accent button).
-                }, Modifier.focusRequester(first), primary = !minimal, danger = minimal, tag = "confirm_delete")
-                ActionButton(t("Cancel"), { backToDelete = pending.id; confirm = null })
+                }, primary = !minimal, danger = minimal, tag = "confirm_delete")
+                // Sedate TV (round 6): the focus starts on the safe choice.
+                ActionButton(t("Cancel"), { backToDelete = pending.id; confirm = null }, Modifier.focusRequester(first))
             }
         }
         return
@@ -1760,7 +1802,14 @@ internal fun GuideSection() {
             } else {
                 NavRow(t("Rename"), { renaming = true }, tag = "epg_rename_${s.id}")
             }
-            if (s.origin == EpgOrigin.MANUAL) NavRow(t("Remove"), { scope.launch { graph.playlists.deleteEpgSource(s.id) } }, tag = "epg_remove_${s.id}", danger = true)
+            // Sedate TV (round 6): Remove asks first, with the focus on Cancel.
+            var confirmRemove by remember(s.id) { mutableStateOf(false) }
+            if (s.origin == EpgOrigin.MANUAL) NavRow(t("Remove"), { confirmRemove = true }, tag = "epg_remove_${s.id}", danger = true)
+            if (confirmRemove) ConfirmQuestion(
+                t("Remove This Guide Source?"), t("Its programs are removed from the TV guide."), t("Remove"), "epg_remove_question_${s.id}",
+                onConfirm = { confirmRemove = false; scope.launch { graph.playlists.deleteEpgSource(s.id) } },
+                onCancel = { confirmRemove = false },
+            )
             if (s.origin == EpgOrigin.MANUAL && manualSources > 1) {
                 NavRow(t("Move up"), { scope.launch { graph.playlists.moveEpgSource(s.id, up = true) } }, tag = "epg_up_${s.id}")
                 NavRow(t("Move down"), { scope.launch { graph.playlists.moveEpgSource(s.id, up = false) } }, tag = "epg_down_${s.id}")
@@ -2063,10 +2112,12 @@ internal fun PlayerSection() {
 /** A group of options folded away until opened (discussion #83: the rarely needed ones out of the way). */
 @Composable
 internal fun Folded(title: String, tag: String, content: @Composable () -> Unit) {
-    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // Sedate TV (round 6): a fold stays open while a page it leads to is open (Playback > Advanced > API Keys), so Back
+    // lands on the row that opened it.
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(BuildConfig.SEDATE && tag in SettingsNav.openFolds) }
     // Minimalist: a compact row with the title at body size.
     val minimal = Tokens.minimal
-    FocusSurface(onClick = { open = !open }, modifier = Modifier.fillMaxWidth().padding(top = if (minimal) 4.dp else 8.dp).heightIn(min = rowMinHeight()).testTag(tag), container = Color.Transparent, shape = Tokens.RowShape) {
+    FocusSurface(onClick = { open = !open; if (BuildConfig.SEDATE) { if (open) SettingsNav.openFolds += tag else SettingsNav.openFolds -= tag } }, modifier = Modifier.fillMaxWidth().padding(top = if (minimal) 4.dp else 8.dp).heightIn(min = rowMinHeight()).testTag(tag), container = Color.Transparent, shape = Tokens.RowShape) {
         Row(rowCentre().fillMaxWidth().padding(horizontal = Tokens.RowPadH, vertical = if (minimal) Tokens.RowPadV else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = if (minimal) Tokens.BodySize else 17.sp, fontWeight = if (minimal) FontWeight.SemiBold else FontWeight.Bold))
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = Tokens.TextSecondary)
@@ -2287,9 +2338,14 @@ internal fun OtherSection() {
         ValueRow(t("Add a channel after watching for"), "${settings.recentDelaySec} s", "setting_recent_delay") {
             scope.launch { graph.settings.update { it.copy(recentDelaySec = listOf(3, 5, 10, 30).after(it.recentDelaySec)) } }
         }
-        NavRow(if (done) t("History cleared") else t("Clear history"), {
-            settings.activePlaylistId?.let { pid -> scope.launch { graph.playlists.clearHistory(pid); done = true } }
-        }, tag = "clear_history")
+        // Sedate TV (round 6): Clear history asks first, with the focus on Cancel.
+        var confirmClear by remember { mutableStateOf(false) }
+        NavRow(if (done) t("History cleared") else t("Clear history"), { if (!done) confirmClear = true }, tag = "clear_history", destructive = true)
+        if (confirmClear) ConfirmQuestion(
+            t("Clear the Channel History?"), t("The list of recently watched channels for this playlist is emptied."), t("Clear"), "clear_history_question",
+            onConfirm = { confirmClear = false; settings.activePlaylistId?.let { pid -> scope.launch { graph.playlists.clearHistory(pid); done = true } } },
+            onCancel = { confirmClear = false },
+        )
         }
     }
 }
@@ -2564,8 +2620,8 @@ internal fun RestoreBackupDialog(uri: android.net.Uri, onClose: () -> Unit) {
                     val a = activity ?: return@ActionButton
                     busy = true
                     restoreBackup(graph, a, uri) { ok -> busy = false; if (ok) onClose() else failed = true }
-                }, Modifier.focusRequester(first), primary = true, tag = "restore_backup_confirm")
-                ActionButton(t("Cancel"), onClose, tag = "restore_backup_cancel")
+                }, primary = true, tag = "restore_backup_confirm")
+                ActionButton(t("Cancel"), onClose, Modifier.focusRequester(first), tag = "restore_backup_cancel") // Sedate TV (round 6): the safe choice first
             }
         }
     }

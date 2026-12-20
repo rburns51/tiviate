@@ -199,7 +199,12 @@ private fun PhoneRestore(modifier: Modifier) {
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Caption(t("Open the page on your phone, then use Restore a backup at the bottom of it and pick the backup file. Everything on this TV is replaced by the backup."))
-        app.tiviate.ui.components.PhonePanel(app.tiviate.data.PhoneLink.Form.ORGANISE, onReceive = {}, Modifier.fillMaxWidth(), onAsk = organiser::answer)
+        app.tiviate.ui.components.PhonePanel(
+            app.tiviate.data.PhoneLink.Form.ORGANISE, onReceive = {}, Modifier.fillMaxWidth(), onAsk = organiser::answer,
+            // Sedate TV (round 6): its own words, not the edit channels page's.
+            purpose = if (BuildConfig.SEDATE) t(SedateCopy.PHONE_RESTORE) else null,
+            lastStep = if (BuildConfig.SEDATE) t("Select Restore a Backup at the bottom of the page and choose the backup file.") else null,
+        )
     }
 }
 

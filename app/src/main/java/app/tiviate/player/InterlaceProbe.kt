@@ -61,4 +61,11 @@ object InterlaceProbe {
         false -> "${height}p"
         null -> "$height lines"
     }
+
+    /** Sedate TV (round 6): [label] with the scan in words, for the stats ("576i, interlaced", "720 lines, scan not known"). */
+    fun describe(height: Int, interlaced: Boolean?): String = label(height, interlaced) + when (interlaced) {
+        true -> ", interlaced"
+        false -> ", progressive"
+        null -> ", scan not known"
+    }
 }

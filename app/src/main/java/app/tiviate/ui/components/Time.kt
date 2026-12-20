@@ -108,6 +108,17 @@ fun Spinner(size: Dp = 44.dp, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Sedate TV (round 6): [title] without the guide's own superscript "New" ("ACC Huddle ᴺᵉʷ") when the app shows its own
+ * mark ([isNew]); the guide read "New ACC Huddle New". Other builds, and titles without the app's mark, are left as they are.
+ */
+fun withoutGuideNewMark(title: String, isNew: Boolean): String =
+    if (!isNew || !app.tiviate.BuildConfig.SEDATE || GUIDE_NEW_MARK !in title) title
+    else title.replace(GUIDE_NEW_MARK, "").lines().joinToString("\n") { it.trimEnd() }.trim()
+
+/** The superscript "New" some guides put after a title. */
+const val GUIDE_NEW_MARK = "ᴺᵉʷ"
+
 /** The guide's "New": a first showing (XMLTV `<new/>`), beside a programme's time (a TiviMate update's idea). */
 @androidx.compose.runtime.Composable
 fun NewBadge(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {

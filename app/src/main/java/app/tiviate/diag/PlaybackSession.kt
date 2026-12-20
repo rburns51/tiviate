@@ -59,6 +59,9 @@ class PlaybackSession(
         bytes.addAndGet(count.toLong())
     }
 
+    /** Sedate TV (round 6): the provider's first bytes came (to the Rewind buffer, which the player then reads locally). */
+    fun firstData(now: Long) { firstBytesAt.compareAndSet(-1, now) }
+
     fun decoder(name: String, hardware: Boolean?, reason: DecoderReason) {
         decoder = name
         this.hardware = hardware

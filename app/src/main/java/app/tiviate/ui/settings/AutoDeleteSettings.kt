@@ -209,8 +209,9 @@ private fun AutoDeleteQuestion(count: Int, onYes: () -> Unit, onNo: () -> Unit) 
             style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, lineHeight = 17.sp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(if (minimal) 8.dp else 12.dp)) {
-            ActionButton(t("Delete and turn on"), onYes, Modifier.focusRequester(first), primary = !minimal, danger = minimal, tag = "auto_delete_yes")
-            ActionButton(t("Cancel"), onNo, tag = "auto_delete_no")
+            // Sedate TV (round 6): the safe choice first, with the focus.
+            ActionButton(t("Cancel"), onNo, Modifier.focusRequester(first), tag = "auto_delete_no")
+            ActionButton(t("Delete and turn on"), onYes, primary = !minimal, danger = minimal, tag = "auto_delete_yes")
         }
     }
 }
