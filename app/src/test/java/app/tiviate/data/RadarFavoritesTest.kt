@@ -112,7 +112,8 @@ class RadarFavoritesTest {
         val off = app.tiviate.ui.search.radarEmptyText(favoritesOnly = false, hasFavorites = true)
         val none = app.tiviate.ui.search.radarEmptyText(favoritesOnly = true, hasFavorites = false)
         val quiet = app.tiviate.ui.search.radarEmptyText(favoritesOnly = true, hasFavorites = true)
-        assertTrue(off.startsWith("Nothing in your TV guide"))
+        // Sedate TV words this line its own way (its English overrides); Tiviate keeps the original.
+        assertTrue(off.startsWith(if (app.tiviate.BuildConfig.SEDATE) "No programs in this time range." else "Nothing in your TV guide"))
         assertEquals(off, app.tiviate.ui.search.radarEmptyText(favoritesOnly = false, hasFavorites = false))
         assertTrue(none.startsWith("You have no favorite channels yet.") && none.contains("Add to Favorites"))
         assertTrue(quiet.contains("Turn off Favorites only"))
