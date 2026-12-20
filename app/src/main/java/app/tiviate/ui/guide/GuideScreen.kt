@@ -269,6 +269,16 @@ private fun GuideScreenBody() {
         val firstRow = listState.firstVisibleItemIndex
         return (firstRow until minOf(firstRow + 12, items.itemCount)).mapNotNull { channelAt(it)?.epgRef }
     }
+    // Sedate TV (splash-ready): the start animation waits until the first page of rows and their programmes are on screen.
+    val openedNow by androidx.compose.runtime.rememberUpdatedState(initialised) // a new state per group: read the latest
+    LaunchedEffect(Unit) {
+        if (app.tiviate.ui.SedateStartHold.guideReady) return@LaunchedEffect
+        snapshotFlow {
+            val empty = ready && items.itemCount == 0 && items.loadState.refresh is androidx.paging.LoadState.NotLoading && items.loadState.append.endOfPaginationReached
+            empty || (openedNow && listState.layoutInfo.visibleItemsInfo.isNotEmpty() && visibleRefs().all { vm.programmes.containsKey(it) })
+        }.first { it }
+        app.tiviate.ui.SedateStartHold.guideShown()
+    }
 
     // Sedate TV (guide polish): a held Up or Down flies through the channels (GuideFlight.kt; the hold itself is further down).
     var flying by remember { mutableStateOf(false) }

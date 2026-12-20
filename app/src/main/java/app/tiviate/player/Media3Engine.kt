@@ -412,6 +412,9 @@ class Media3Engine(
     private var keyAt: Long? = null
     private var decodersSinceStart = 0
     private var firstShown = true
+    /** Sedate TV (splash-ready): the channel whose first picture (or first sound, without video) has shown; null until then. */
+    @Volatile var firstShownKey: String? = null
+        private set
     private var pictureShown = true
     /** The fast start this item started with (null: the setting's own). */
     private var fastStartMs: Int? = null
@@ -427,6 +430,7 @@ class Media3Engine(
         if (picture) pictureShown = true
         if (firstShown) return
         firstShown = true
+        firstShownKey = request?.channelKey // Sedate TV (splash-ready)
         val r = request ?: return
         val now = SystemClock.elapsedRealtime()
         val live = !r.channelKey.startsWith(VOD_KEY) && archiveSpan == null
@@ -718,6 +722,7 @@ class Media3Engine(
         keyAt = ChannelTiming.takeKey(now)
         decodersSinceStart = 0
         firstShown = false
+        firstShownKey = null // Sedate TV (splash-ready)
         pictureShown = false
         main.removeCallbacks(staleFrameCheck)
         if (_state.value.channelKey != null && _state.value.channelKey != channelKey) main.postDelayed(staleFrameCheck, STALE_FRAME_MS)
@@ -1210,6 +1215,7 @@ class Media3Engine(
         main.removeCallbacks(staleFrameCheck) // Sedate live-speed
         stopCatchUp()
         liveStall.reset()
+        firstShownKey = null // Sedate TV (splash-ready)
         request = null
         pausedAtMs = null
         handingOver = false
