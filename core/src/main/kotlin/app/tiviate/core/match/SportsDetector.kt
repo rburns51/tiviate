@@ -23,7 +23,8 @@ object SportsDetector {
         "nfl", "nba", "nhl", "mlb", "ufc", "f1", "formula 1", "motogp", "darts", "premier league", "laliga", "la liga",
         "serie a", "bundesliga", "ligue 1", "champions league", "ipl",
     )
-    private val FILMS = words("film", "films", "movie", "movies", "cinema", "serie", "series")
+    private val FILMS = words("film", "films", "movie", "movies", "cinema")
+    private val SERIES = words("serie", "series")
     private val SERIE_A = fold("serie a")
     // "Sky Sports", "BT Sport", "TNT Sports", "Fox Sports"… are found by "sport(s)".
     private val SPORTS_CHANNELS = words("sport", "sports", "espn", "bein", "dazn", "eurosport", "tsn", "supersport")
@@ -47,21 +48,34 @@ object SportsDetector {
     /** What a programme says by itself, read once for all the channels it is on ([isSport] in two steps). */
     enum class Verdict { NO, YES, ON_SPORTS_CHANNEL }
 
-    fun verdict(title: String, categories: List<String>): Verdict {
+    /**
+     * [live]: the guide marks it `<live/>`. Some guides call every recurring programme a series, games too
+     * ("Sports, Football, Series"): with a sport category, a matchup or the live mark still makes it sport.
+     */
+    fun verdict(title: String, categories: List<String>, live: Boolean = false): Verdict {
         val words = fold(title)
         if (FILLERS.foundIn(words)) return Verdict.NO
         val folded = categories.map(::fold)
         if (folded.any(::saysFilm)) return Verdict.NO
-        if (folded.any(::namesSport)) return Verdict.YES
+        val sport = folded.any(::namesSport)
+        if (folded.any(::saysSeries)) return if (sport && (live || Matchup.of(title, null) != null)) Verdict.YES else Verdict.NO
+        if (sport) return Verdict.YES
         return if (isMatchup(title, sportsChannel = true) || LEAGUES.foundIn(words)) Verdict.ON_SPORTS_CHANNEL else Verdict.NO
     }
+
+    /** A placeholder by its title anywhere ("No event", "TBA", "Off air"…). */
+    fun isFillerTitle(title: String): Boolean = FILLERS.foundIn(fold(title))
 
     /** A sports channel by its name or group ("Sky Sports", "ESPN2", a "beIN" group). */
     fun isSportsChannel(channelName: String?, groupName: String?): Boolean =
         SPORTS_CHANNELS.foundIn(fold("${channelName.orEmpty()} ${groupName.orEmpty()}"))
 
     /** True when one programme's [categories] name a sport and none says film or series. */
-    fun isSportCategory(categories: List<String>): Boolean = categories.map(::fold).let { c -> c.none(::saysFilm) && c.any(::namesSport) }
+    fun isSportCategory(categories: List<String>): Boolean =
+        categories.map(::fold).let { c -> c.none(::saysFilm) && c.none(::saysSeries) && c.any(::namesSport) }
+
+    /** As [isSportCategory], but a series may still be a game: [verdict] decides with the title. */
+    fun mayBeSportCategory(categories: List<String>): Boolean = categories.map(::fold).let { c -> c.none(::saysFilm) && c.any(::namesSport) }
 
     /** "A v B", "A vs. B", "A @ B", "A at B", "A x B"; on a sports channel also "A - B", "A – B" and "A / B". */
     fun isMatchup(title: String, sportsChannel: Boolean): Boolean =
@@ -73,7 +87,9 @@ object SportsDetector {
     private fun namesSport(category: String) = SPORTS.foundIn(category) || LEAGUES.foundIn(category)
 
     // "Serie A" is a league, not a series.
-    private fun saysFilm(category: String) = FILMS.foundIn(category.replace(SERIE_A, " "))
+    private fun saysFilm(category: String) = FILMS.foundIn(category)
+
+    private fun saysSeries(category: String) = SERIES.foundIn(category.replace(SERIE_A, " "))
 
     /** " espn 2 fussball ": lower case, no accents, ß as ss, digits apart from letters, spaced for whole-word checks. */
     internal fun fold(text: String): String {
