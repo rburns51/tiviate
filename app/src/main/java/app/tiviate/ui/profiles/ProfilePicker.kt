@@ -68,6 +68,6 @@ suspend fun switchProfile(graph: AppGraph, p: ProfileEntity) {
     val group = graph.db.channels().categories(pid).first().firstOrNull()?.name
     val first = group?.let { graph.db.channels().listRaw(ChannelQuery.select(pid, Category.Group(it), s.channelSort)).firstOrNull() }
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-        if (first == null) graph.player.stop() else graph.player.tune(first, graph.playlists.get(pid)?.userAgent)
+        if (first == null) graph.player.stop() else graph.player.tune(first, graph.playlists.get(pid)?.userAgent, app.tiviate.player.TuneOrigin.START)
     }
 }

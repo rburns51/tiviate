@@ -350,7 +350,7 @@ fun PlayerScreen() {
     fun defaultKey(native: AndroidKeyEvent): Boolean {
         val down = native.action == AndroidKeyEvent.ACTION_DOWN
         // The error card's buttons sit in a row: Left/Right move between them (Up/Down still zap).
-        if (playback.issue != null && (native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT || native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT)) return false
+        if ((playback.issue != null || graph.player.outside.value != null) && (native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT || native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT)) return false
         when (native.keyCode) {
             AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 when (okPress.onKey(native)) {
@@ -650,12 +650,12 @@ fun PlayerScreen() {
                     onTune = { ch ->
                         when {
                             ch.sameAs(current) -> vm.close() // key and playlist: the copy in another playlist is another channel
-                            settings.alwaysExternalPlayer -> { if (!ExternalPlayer.open(context, ch.streamUrl, ch.name, useRemembered = true)) vm.showToast(t("No other video player is installed")) }
+                            settings.alwaysExternalPlayer -> vm.tune(ch) // Sedate reddit-fixes (B2): the controller hands it over (ExternalRoute)
                             else -> { vm.tune(ch); if (!settings.stayOnList) vm.close() }
                         }
                     },
                     autoplayDelaySec = settings.autoplayDelaySec,
-                    onAutoplay = { ch -> if (!ch.sameAs(current)) vm.tune(ch) },
+                    onAutoplay = { ch -> if (!ch.sameAs(current)) vm.tune(ch, app.tiviate.player.TuneOrigin.APP) },
                     onRail = { entry ->
                         when (entry) {
                             RailEntry.Search -> { vm.close(); nav.push(Screen.Search) }
@@ -908,6 +908,7 @@ fun PlayerScreen() {
                 onExternal = { current?.let { if (!ExternalPlayer.open(context, it.streamUrl, it.name)) vm.showToast(t("No other video player is installed")) } },
             )
         }
+        if (playback.issue == null) OutsideCard(graph.player) // Sedate reddit-fixes (B2): the channel opens in another player
         sheet?.let { t -> ChannelSheet(t, onClose = { sheet = null }, onMessage = vm::showToast) }
         // "Clock on the video": always visible in fullscreen at the chosen corner.
         if (inFullscreen && settings.clockCorner != app.tiviate.data.ClockCorner.OFF && !inPip) {

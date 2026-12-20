@@ -170,13 +170,18 @@ class PlayerController(
      * still pending then must not start a stream behind the TV's home screen (and hold the connection).
      */
     @Volatile var foreground = true
+        set(value) { field = value; engineOrNull?.inForeground = value } // Sedate reddit-fixes: a hidden picture shows no frames
 
-    /** Tunes [channel]. Re-tuning the channel that is already playing is a no-op (no reconnect). */
-    fun tune(channel: ChannelEntity, playlistUserAgent: String?) {
+    /**
+     * Tunes [channel]. Re-tuning the channel that is already playing is a no-op (no reconnect). [origin] (Sedate
+     * reddit-fixes, B2): who asked, for "Always open channels in another player" ([ExternalRoute]).
+     */
+    fun tune(channel: ChannelEntity, playlistUserAgent: String?, origin: TuneOrigin = TuneOrigin.APP) {
         if (!foreground) return
         forgetIdleStop()
         lastUserAgent = playlistUserAgent
-        if (needsPin(channel) { tune(channel, playlistUserAgent) }) return
+        if (needsPin(channel) { tune(channel, playlistUserAgent, origin) }) return
+        if (ExternalHandOff.route(this, channel, playlistUserAgent, origin)) return // Sedate reddit-fixes (B2)
         val already = _current.value?.stableKey == channel.stableKey && _current.value?.playlistId == channel.playlistId
         if (already && engine.state.value.error == null && (engine.state.value.channelKey == channel.stableKey || _playingFrom.value != null)) return
         // Sedate TV (dvr-connection): a recording holds the account's last free connection. Opening this channel would
@@ -490,8 +495,33 @@ class PlayerController(
     fun resumeAfterHidden(): Boolean {
         val (channel, userAgent) = hiddenWhile ?: return false
         hiddenWhile = null
-        if (_current.value == null) tune(channel, userAgent)
+        if (_current.value == null) tune(channel, userAgent, TuneOrigin.RESUME) // Sedate reddit-fixes (B2)
         return true
+    }
+
+    // --- Sedate reddit-fixes (B2): "Always open channels in another player" ([ExternalHandOff]). ---
+    /** The channel the player screen says opens in another player (nothing plays here meanwhile); null otherwise. */
+    val outside = MutableStateFlow<Outside?>(null)
+    /** The channel last handed to the other player, until a channel plays here. */
+    internal var handedOut: ChannelEntity? = null
+    internal val appContext: Context get() = context
+    internal val alwaysExternal: Boolean get() = settings.alwaysExternalPlayer
+    internal fun recordingHoldsLine(channel: ChannelEntity) = oneConnectionTaken(channel)
+
+    /** The channel becomes the current one without playing here (it plays in the other player, or waits). */
+    internal fun showOutside(channel: ChannelEntity, value: Outside) {
+        _current.value?.takeIf { !it.sameAs(channel) }?.let { _previous.value = it }
+        historyJob?.cancel()
+        rowJob?.cancel()
+        engineOrNull?.stop() // its connection goes before the other player opens one (one-connection lines)
+        _current.value = channel
+        _catchup.value = null
+        engineOrNull?.archiveSpan = null
+        _playingFrom.value = null
+        vodActive = false
+        resetChain()
+        outside.value = value
+        scope.launch { settingsStore.update { it.copy(lastChannelKey = channel.stableKey, lastChannelPlaylistId = channel.playlistId) } }
     }
 
     /** The live channel stopped by [pauseForScreen], with its playlist's User-Agent. */
@@ -545,6 +575,7 @@ class PlayerController(
     }
 
     fun stop() {
+        outside.value = null // Sedate reddit-fixes (B2)
         historyJob?.cancel()
         rowJob?.cancel()
         engineOrNull?.stop()

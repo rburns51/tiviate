@@ -456,7 +456,7 @@ private fun GuideScreenBody() {
         // Other programmes play the channel live; a programme's description is in the long-OK menu.
         when {
             channel.sameAs(current) -> nav.back() // already playing (Global favorites: the same key in another playlist is not): go fullscreen, no reconnect
-            settings.alwaysExternalPlayer -> app.tiviate.player.ExternalPlayer.open(activity ?: return false, channel.streamUrl, channel.name, useRemembered = true)
+            settings.alwaysExternalPlayer -> vm.openOutside(channel) // Sedate reddit-fixes (B2): the controller hands it over
             else -> vm.tune(channel) // preview it here; a second OK goes fullscreen
         }
         return false

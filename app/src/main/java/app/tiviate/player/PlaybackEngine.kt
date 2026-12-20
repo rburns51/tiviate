@@ -26,6 +26,8 @@ data class PlaybackStats(
     val bufferedMs: Long = 0,
     val droppedFrames: Int = 0,
     val bandwidthKbps: Long = 0,
+    /** Sedate reddit-fixes (B1): the video decoder, hardware or software, and the picture's scan ("1080i"). */
+    val decoder: String? = null,
 )
 
 data class PlaybackState(

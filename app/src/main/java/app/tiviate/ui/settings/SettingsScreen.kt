@@ -1961,6 +1961,10 @@ internal fun PlayerSection() {
         ValueRow(t("Skip with Left/Right in the archive"), settings.archiveSkipSec.let { if (it < 60) tf("%d s", it) else tf("%d min", it / 60) }, "setting_archive_skip") {
             update { it.copy(archiveSkipSec = listOf(5, 10, 15, 30, 60, 120, 300).after(it.archiveSkipSec)) }
         }
+        // Sedate reddit-fixes (report A): how long a live channel's picture may stand still before it reconnects by itself.
+        ValueRow(t("Reconnect a stalled channel after"), settings.stallReconnect.label, "setting_stall_reconnect", caption = t(app.tiviate.player.StallReconnect.CAPTION)) {
+            update { it.copy(stallReconnect = app.tiviate.data.StallReconnectWait.entries.after(it.stallReconnect)) }
+        }
         ToggleRow(t("Play from another playlist when a channel can't play"), settings.failoverToOtherPlaylists, { update { it.copy(failoverToOtherPlaylists = !it.failoverToOtherPlaylists) } }, tag = "setting_failover")
         ToggleRow(t("Play a channel's repeats as its sources"), settings.repeatsAsSources, { update { it.copy(repeatsAsSources = !it.repeatsAsSources) } }, tag = "setting_repeats_as_sources", caption = t("Multi-source lists (one channel listed with several links) show one row; the player's Sources option picks a link."))
         // Only with repeats as sources: the player looks up a channel's other links then.

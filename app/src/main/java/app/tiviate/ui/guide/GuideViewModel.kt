@@ -230,6 +230,8 @@ class GuideViewModel(private val graph: AppGraph) : ViewModel() {
     private fun playlistOf(channel: ChannelEntity) = _playlist.value?.takeIf { it.id == channel.playlistId } ?: playlists.value.firstOrNull { it.id == channel.playlistId }
 
     fun tune(channel: ChannelEntity) = graph.player.tune(channel, playlistOf(channel)?.userAgent)
+    /** Sedate reddit-fixes (B2): OK on a channel with "Always open channels in another player" on. */
+    fun openOutside(channel: ChannelEntity) = graph.player.tune(channel, playlistOf(channel)?.userAgent, app.tiviate.player.TuneOrigin.VIEWER)
 
     /** A programme that already aired, from the channel's archive; false when it has none. */
     fun playCatchup(channel: ChannelEntity, block: FocusBlock): Boolean =

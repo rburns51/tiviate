@@ -41,7 +41,16 @@ object DecoderReuse {
 
 /** The video renderer of [Media3Engine]'s player, with [DecoderReuse.maxSize] (multi-view tiles keep Media3's own). */
 @OptIn(UnstableApi::class)
-internal class ReusableVideoRenderer(builder: MediaCodecVideoRenderer.Builder) : MediaCodecVideoRenderer(builder) {
+internal class ReusableVideoRenderer(
+    builder: MediaCodecVideoRenderer.Builder,
+    /** Sedate reddit-fixes (B1): the decoders to try for a video, in order (null: Media3's own). */
+    private val order: ((Format, List<MediaCodecInfo>) -> List<MediaCodecInfo>)? = null,
+) : MediaCodecVideoRenderer(builder) {
+    override fun getDecoderInfos(mediaCodecSelector: MediaCodecSelector, format: Format, requiresSecureDecoder: Boolean): List<MediaCodecInfo> {
+        val infos = super.getDecoderInfos(mediaCodecSelector, format, requiresSecureDecoder)
+        return order?.let { runCatching { it(format, infos) }.getOrNull() } ?: infos
+    }
+
     override fun getCodecMaxValues(codecInfo: MediaCodecInfo, format: Format, streamFormats: Array<out Format>): CodecMaxValues {
         val base = super.getCodecMaxValues(codecInfo, format, streamFormats)
         val (w, h) = DecoderReuse.maxSize(codecInfo.adaptive, base.width, base.height) { width, height ->
@@ -63,12 +72,14 @@ internal class ReusableVideoRenderer(builder: MediaCodecVideoRenderer.Builder) :
         fun replaceIn(
             out: ArrayList<Renderer>, from: Int, context: Context, adapters: androidx.media3.exoplayer.mediacodec.MediaCodecAdapter.Factory,
             selector: MediaCodecSelector, fallback: Boolean, handler: Handler, listener: VideoRendererEventListener, joiningMs: Long,
+            order: ((Format, List<MediaCodecInfo>) -> List<MediaCodecInfo>)? = null,
         ) {
             val i = (from until out.size).firstOrNull { out[it].javaClass == MediaCodecVideoRenderer::class.java } ?: return
             out[i] = ReusableVideoRenderer(
                 MediaCodecVideoRenderer.Builder(context).setCodecAdapterFactory(adapters).setMediaCodecSelector(selector)
                     .setAllowedJoiningTimeMs(joiningMs).setEnableDecoderFallback(fallback).setEventHandler(handler)
                     .setEventListener(listener).setMaxDroppedFramesToNotify(MAX_DROPPED_FRAMES_TO_NOTIFY),
+                order,
             )
         }
     }

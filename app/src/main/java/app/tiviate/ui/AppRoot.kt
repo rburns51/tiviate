@@ -152,7 +152,7 @@ fun AppRoot() {
             if (graph.settings.settings.first().activePlaylistId != playlistId) graph.settings.update { it.copy(activePlaylistId = playlistId) }
             // The player lives on the main thread; the lookups above may have resumed elsewhere.
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                graph.player.tune(channel, playlist.userAgent)
+                graph.player.tune(channel, playlist.userAgent, app.tiviate.player.TuneOrigin.VIEWER) // Sedate reddit-fixes (B2)
                 nav.replaceAll(Screen.Player)
             }
         }

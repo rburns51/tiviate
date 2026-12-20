@@ -409,4 +409,15 @@ internal val CATALOG_TABLE: Map<String, CatalogMeta> = mapOf(
         enumEntries = app.tiviate.data.RefreshRateMatch.entries,
         optionLabels = mapOf("OFF" to "Off", "SEAMLESS" to "Only when seamless", "ALWAYS" to "Always"),
     ),
+    // Sedate reddit-fixes.
+    "stall_reconnect" to CatalogMeta(
+        "Playback",
+        "Reconnect a stalled channel after",
+        hint = "A live channel whose picture has not moved for this long reconnects. Automatic waits while data still arrives. Off never reconnects by itself.",
+        enumEntries = app.tiviate.data.StallReconnectWait.entries,
+        optionLabels = mapOf(
+            "AUTOMATIC" to "Automatic", "S5" to "5 seconds", "S10" to "10 seconds", "S15" to "15 seconds",
+            "S20" to "20 seconds", "S30" to "30 seconds", "OFF" to "Off",
+        ),
+    ),
 )
