@@ -299,6 +299,13 @@ class Media3Engine(
                         // Sedate TV (playback-fix): this item only; hardware again for the next one and later on this one.
                         app.tiviate.data.EventLog.note("Player", "The picture stopped while the sound played (${video.sampleMimeType} ${video.width}×${video.height}): software video decoder for this ${if (file) "file" else "channel"}")
                         switchDecoderAndResume() // Sedate live-speed: the same player, new decoders
+                    } else if (shown != null && !restartedForPictures && frozenPicture.noPictures(now, p.currentPosition, counters.queuedInputBufferCount.toLong())) {
+                        // Sedate box-fixes (P2): no pictures reach the decoder while the sound plays on: once per item, the
+                        // channel starts again as Reload does (the decoder stays as it is).
+                        restartedForPictures = true
+                        app.tiviate.data.EventLog.note("Player", "The picture stopped while the sound played, with no pictures reaching the decoder: starting the ${if (file) "file" else "channel"} again")
+                        frozenPicture.reset()
+                        retryNow()
                     }
                 } else if (decoder.retryHardware(now)) {
                     app.tiviate.data.EventLog.note("Player", "Trying the hardware video decoder again")
@@ -776,6 +783,7 @@ class Media3Engine(
         subtitlesChecked = false
         tracksNoted = null
         textOffForItem = false // Sedate box-fixes (P1)
+        restartedForPictures = false // Sedate box-fixes (P2)
         frameRateMeter.reset()
         tunnelledRate.reset()
         if (player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f) // a film's speed never carries over
@@ -997,6 +1005,8 @@ class Media3Engine(
     private var softwareAudio = false
 
     private val frozenPicture = FrozenPictureWatch()
+    /** Sedate box-fixes (P2): this item was started again once for a picture that stopped with no pictures going in. */
+    private var restartedForPictures = false
 
     /** A new player with the decoders chosen now, carrying on where the stream was. */
     private fun rebuildAndResume() {

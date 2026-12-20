@@ -152,6 +152,19 @@ class FrozenPictureWatch(private val limitMs: Long = 6_000, private val minFed: 
         }
         return nowMs - since >= limitMs && positionMs - position >= limitMs - 1_000 && framesFed - fed >= minFed
     }
+
+    /**
+     * Sedate box-fixes (P2): no new frame for [STARVED_MS] while the sound played on and hardly any pictures went into the
+     * decoder: the video's way in stopped (seen on the Streamer after the network came back: the buffer grew to 16 s, the
+     * picture stayed still for minutes, and Reload brought it back at once). Not the decoder's fault: the channel starts
+     * again instead. Read after [onSample] in the same tick.
+     */
+    fun noPictures(nowMs: Long, positionMs: Long, framesFed: Long): Boolean =
+        frames >= 0 && nowMs - since >= STARVED_MS && positionMs - position >= STARVED_MS - 1_000 && framesFed - fed < minFed
+
+    companion object {
+        const val STARVED_MS = 12_000L
+    }
 }
 
 object StreamType {

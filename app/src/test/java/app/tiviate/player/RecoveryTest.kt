@@ -83,6 +83,30 @@ class FrozenPictureWatchTest {
         assertFalse(w.onSample(17_000, playing = true, framesShown = 10, positionMs = 17_000, framesFed = 3))
     }
 
+    /**
+     * Sedate box-fixes (P2): no pictures going in for 12 s while the sound plays on (Streamer, after the network came back:
+     * still for minutes until Reload) is told apart, so the channel can start again; a trickle or a pause is not.
+     */
+    @Test
+    fun noPicturesGoingInForTwelveSecondsIsToldApart() {
+        val w = FrozenPictureWatch(limitMs = 6_000)
+        w.onSample(0, playing = true, framesShown = 10, positionMs = 0, framesFed = 20)
+        w.onSample(11_000, playing = true, framesShown = 10, positionMs = 11_000, framesFed = 22)
+        assertFalse(w.noPictures(11_000, positionMs = 11_000, framesFed = 22))
+        assertFalse("not the decoder's", w.onSample(12_000, playing = true, framesShown = 10, positionMs = 12_000, framesFed = 22))
+        assertTrue(w.noPictures(12_000, positionMs = 12_000, framesFed = 22))
+        // Pictures going in and none shown is the decoder's case, not this one.
+        val fed = FrozenPictureWatch(limitMs = 6_000)
+        fed.onSample(0, playing = true, framesShown = 10, positionMs = 0, framesFed = 20)
+        fed.onSample(12_000, playing = true, framesShown = 10, positionMs = 12_000, framesFed = 320)
+        assertFalse(fed.noPictures(12_000, positionMs = 12_000, framesFed = 320))
+        // Paused (the clock still): nothing.
+        val paused = FrozenPictureWatch(limitMs = 6_000)
+        paused.onSample(0, playing = true, framesShown = 10, positionMs = 0, framesFed = 20)
+        paused.onSample(12_000, playing = true, framesShown = 10, positionMs = 500, framesFed = 20)
+        assertFalse(paused.noPictures(12_000, positionMs = 500, framesFed = 20))
+    }
+
     @Test
     fun newFramesPauseOrAStoppedClockAreNot() {
         val w = FrozenPictureWatch(limitMs = 6_000)
