@@ -46,6 +46,8 @@ internal object RecordingResume {
     suspend fun <T> untilTheEnd(
         untilMs: Long,
         clock: () -> Long = System::currentTimeMillis,
+        /** The end as it stands now: later than [untilMs] once the viewer has made the recording longer. */
+        later: (Long) -> Long = { it },
         online: suspend () -> Boolean,
         pause: suspend (Long) -> Unit,
         onDrop: suspend (IOException) -> Unit,
@@ -57,10 +59,10 @@ internal object RecordingResume {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                if (!passing(e) || clock() >= untilMs - END_MARGIN_MS) throw e
+                if (!passing(e) || clock() >= later(untilMs) - END_MARGIN_MS) throw e
                 onDrop(e)
-                do { pause(WAIT_MS) } while (clock() < untilMs && !online())
-                if (clock() >= untilMs - END_MARGIN_MS) throw e
+                do { pause(WAIT_MS) } while (clock() < later(untilMs) && !online())
+                if (clock() >= later(untilMs) - END_MARGIN_MS) throw e
             }
         }
     }

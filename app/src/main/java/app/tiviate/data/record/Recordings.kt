@@ -137,6 +137,21 @@ object Recordings {
         return c.timeInMillis
     }
 
+    /** Sedate TV: recordings the viewer made longer while they ran: id to the new end. The recorder asks at each check. */
+    internal val later: MutableMap<Long, Long> = java.util.concurrent.ConcurrentHashMap()
+
+    /** The end of recording [id]: [stopMs] as it started with, or the later end the viewer has since asked for. */
+    internal fun endOf(id: Long, stopMs: Long): Long = maxOf(stopMs, later[id] ?: stopMs)
+
+    /** Sedate TV: a recording that is running (or still to come) goes on until [stopMs]; an earlier time changes nothing. */
+    suspend fun extend(context: Context, id: Long, stopMs: Long) {
+        val dao = (context.applicationContext as TiviateApp).graph.db.recordings()
+        val r = dao.get(id) ?: return
+        if (stopMs <= r.stopMs) return
+        later[id] = stopMs
+        dao.setStop(id, stopMs)
+    }
+
     /** Stops a recording that is running (the file is kept) or calls off one still to come. */
     suspend fun stop(context: Context, id: Long) {
         val graph = (context.applicationContext as TiviateApp).graph
@@ -234,6 +249,7 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
             return record(id)
         } finally {
             Recordings.running -= id
+            Recordings.later -= id
             // Sedate TV: a finished recording goes to Google Drive when uploads are on.
             withContext(NonCancellable) { runCatching { DriveRecordings.onFinished(applicationContext, id) } }
         }
@@ -326,7 +342,7 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
             } else {
                 // Sedate TV: the stream lost for longer than the recorder's own retries is waited for until the end (RecordingResume).
                 RecordingResume.untilTheEnd(
-                    r.stopMs, online = { RecordingResume.online(applicationContext) }, pause = { kotlinx.coroutines.delay(it) },
+                    r.stopMs, later = { Recordings.endOf(id, it) }, online = { RecordingResume.online(applicationContext) }, pause = { kotlinx.coroutines.delay(it) },
                     onDrop = {
                         base = file?.takeIf { f -> f.isFile && f.extension == "ts" }?.let { f -> runCatching { Recordings.trimToPackets(f) }.getOrNull() } ?: bytes
                         bytes = base
@@ -335,7 +351,7 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
                         dao.setStatus(id, RecordingStatus.RECORDING, t("Waiting for the stream to come back"))
                     },
                 ) {
-                    StreamRecorder(graph.http).record(
+                    StreamRecorder(graph.http, later = { Recordings.endOf(id, it) }).record(
                         url = channel!!.streamUrl,
                         userAgent = channel.userAgent ?: playlist?.userAgent ?: app.tiviate.data.stalker.StalkerLinks.userAgent(channel.streamUrl) ?: settings.defaultUserAgent ?: HttpClients.defaultUserAgent,
                         headers = channel.requestHeaders(),

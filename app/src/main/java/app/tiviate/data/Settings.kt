@@ -81,6 +81,22 @@ val DEFAULT_OPTION_CARDS = listOf(
     "option_external", "option_search", "option_settings",
 )
 
+/**
+ * Sedate TV's fullscreen bar (TV): every button in order. The ones in [SEDATE_BAR_ADVANCED] show when "Advanced" is opened,
+ * the ones in [SEDATE_BAR_HIDDEN] not at all. Robert's order of 19 Dec 2026.
+ */
+val SEDATE_BAR_CARDS = listOf(
+    "option_guide", "option_playpause", "option_record", "option_previous", "option_recent", "option_favorite", "option_multiview", "option_subtitles", "option_sleep",
+    "option_advanced", "option_reload", "option_display", "option_screen_off", "option_pip", "option_audio", "option_audio_sync", "option_quality", "option_stats", "option_channel",
+    "option_external", "option_speed", "option_sources", "option_archive",
+    "option_exit", "option_zoom", "option_channels", "option_search", "option_recordings", "option_library", "option_settings",
+)
+val SEDATE_BAR_ADVANCED = setOf(
+    "option_reload", "option_display", "option_screen_off", "option_pip", "option_audio", "option_audio_sync", "option_quality", "option_stats", "option_channel",
+    "option_external", "option_speed", "option_sources", "option_archive",
+)
+val SEDATE_BAR_HIDDEN = setOf("option_exit", "option_zoom", "option_channels", "option_search", "option_recordings", "option_library", "option_settings")
+
 /** How the TV guide marks programmes on air. */
 enum class GuideHighlight(override val english: String) : Labelled { ON_AIR("On-air programmes"), PROGRESS("Progress only"), NONE("None") }
 
@@ -226,6 +242,10 @@ data class AppSettings(
     // --- B2: player
     val optionCards: List<String> = DEFAULT_OPTION_CARDS,
     val hiddenOptionCards: Set<String> = emptySet(),
+    /** Sedate TV's fullscreen bar on a TV: its own order, the buttons kept inside "Advanced", and the ones not shown. */
+    val barCards: List<String> = SEDATE_BAR_CARDS,
+    val barAdvanced: Set<String> = SEDATE_BAR_ADVANCED,
+    val barHidden: Set<String> = SEDATE_BAR_HIDDEN,
     /** Subtitles on by default when the channel's sound is English (Hindi and other channels stay off). */
     val englishSubtitles: Boolean = true,
     /** Look for a new Tiviate on GitHub Releases once a day. */
@@ -633,6 +653,9 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             mergeCardOrder(saved, DEFAULT_OPTION_CARDS) // new cards appear where they sit by default
         } ?: DEFAULT_OPTION_CARDS,
         hiddenOptionCards = p[HIDDEN_CARDS] ?: emptySet(),
+        barCards = p[BAR_CARDS]?.split(',')?.filter { it.isNotBlank() }?.let { mergeCardOrder(it, SEDATE_BAR_CARDS) } ?: SEDATE_BAR_CARDS,
+        barAdvanced = p[BAR_ADVANCED] ?: SEDATE_BAR_ADVANCED,
+        barHidden = p[BAR_HIDDEN] ?: SEDATE_BAR_HIDDEN,
         preferSurround = p[PREFER_SURROUND] ?: false,
         englishSubtitles = p[ENGLISH_SUBTITLES] ?: true,
         checkUpdates = p[CHECK_UPDATES] ?: true,
@@ -862,6 +885,9 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p[AUTOPLAY] = next.autoplayDelaySec
             p[OPTION_CARDS] = next.optionCards.joinToString(",")
             p[HIDDEN_CARDS] = next.hiddenOptionCards
+            p[BAR_CARDS] = next.barCards.joinToString(",")
+            p[BAR_ADVANCED] = next.barAdvanced
+            p[BAR_HIDDEN] = next.barHidden
             p[PREFER_SURROUND] = next.preferSurround
             p[ENGLISH_SUBTITLES] = next.englishSubtitles
             p[CHECK_UPDATES] = next.checkUpdates
@@ -1064,6 +1090,9 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val AUTOPLAY = int("autoplay_delay_sec")
         private val OPTION_CARDS = string("option_cards")
         private val HIDDEN_CARDS = stringSet("hidden_option_cards")
+        private val BAR_CARDS = string("bar_cards")
+        private val BAR_ADVANCED = stringSet("bar_advanced")
+        private val BAR_HIDDEN = stringSet("bar_hidden")
         private val PREFER_SURROUND = bool("prefer_surround")
         private val ENGLISH_SUBTITLES = bool("english_subtitles")
         private val CHECK_UPDATES = bool("check_updates")
@@ -1109,7 +1138,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             "list_show_programme", "list_show_description", "programmes_beside_list", "guide_highlight",
             "panel_timeout_sec", "channel_display_modes", "channel_sort", "playlist_update", "open_playlist_on",
             "guide_overlay", "guide_small_preview", "list_preview", "stay_on_list", "autoplay_delay_sec",
-            "option_cards", "hidden_option_cards", "english_subtitles", "parental_pin_hash", "parental_recovery_hash",
+            "option_cards", "hidden_option_cards", "bar_cards", "bar_advanced", "bar_hidden", "english_subtitles", "parental_pin_hash", "parental_recovery_hash",
             "locked_channels", "locked_groups", "locked_profiles", "catchup_guess", "lock_settings", "reminders",
             "archive_skip_sec", "still_watching_live_hours", "profiles", "reminder_lead_minutes",
             "reminder_auto_switch", "search_favorites_first", "search_history_on", "guide_descriptions",
