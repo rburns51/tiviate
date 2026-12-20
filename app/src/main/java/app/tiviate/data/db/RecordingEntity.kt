@@ -44,5 +44,7 @@ interface RecordingDao {
     /** Sedate TV: a recording made to run longer (the fullscreen bar's "Add 30 min"). */
     @Query("UPDATE recording SET stopMs = :stopMs WHERE id = :id") suspend fun setStop(id: Long, stopMs: Long)
     @Query("DELETE FROM recording WHERE id = :id") suspend fun delete(id: Long)
+    /** Sedate box-fixes (P4): a recording that ended before its planned end shows its real length. */
+    @Query("UPDATE recording SET stopMs = :stopMs WHERE id = :id AND stopMs > :stopMs") suspend fun endedEarly(id: Long, stopMs: Long)
     @Query("SELECT * FROM recording WHERE playlistId = :playlistId AND stableKey = :stableKey") suspend fun forChannel(playlistId: Long, stableKey: String): List<RecordingEntity>
 }

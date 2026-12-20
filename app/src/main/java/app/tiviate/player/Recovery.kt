@@ -127,22 +127,43 @@ class StallWatchdog(bufferingLimitMs: Long = 20_000, private val frozenLimitMs: 
  * The picture stopped while the sound plays on (Reddit and report #240, Google TV Streamer: the box's video decoder froze
  * live TV on every channel, the software one played it). The stall watchdog can't see it: the clock still moves.
  */
-class FrozenPictureWatch(private val limitMs: Long = 6_000) {
+class FrozenPictureWatch(private val limitMs: Long = 6_000, private val minFed: Long = limitMs / 500) {
     private var frames = -1L
     private var since = 0L
     private var position = 0L
+    private var fed = 0L
 
     fun reset() { frames = -1L }
 
-    /** True when no new frame was shown for [limitMs] while playback moved on by about as much. */
-    fun onSample(nowMs: Long, playing: Boolean, framesShown: Long, positionMs: Long): Boolean {
-        if (!playing || framesShown != frames) {
+    /**
+     * True when no new frame was shown for [limitMs] while playback moved on by about as much, and the decoder was given
+     * pictures all that time ([framesFed]: video samples queued into it, at least [minFed] more).
+     * Sedate box-fixes (P2): with no pictures going in (a stream that brings sound only after a failed or disturbed start,
+     * a feed whose video stalled) the decoder is not frozen, and the software decoder would change nothing: that start
+     * on the Streamer was put on the software decoder and dropped 16% of its frames.
+     */
+    fun onSample(nowMs: Long, playing: Boolean, framesShown: Long, positionMs: Long, framesFed: Long): Boolean {
+        if (!playing || framesShown != frames || framesFed < fed) {
             frames = framesShown
             since = nowMs
             position = positionMs
+            fed = framesFed
             return false
         }
-        return nowMs - since >= limitMs && positionMs - position >= limitMs - 1_000
+        return nowMs - since >= limitMs && positionMs - position >= limitMs - 1_000 && framesFed - fed >= minFed
+    }
+
+    /**
+     * Sedate box-fixes (P2): no new frame for [STARVED_MS] while the sound played on and hardly any pictures went into the
+     * decoder: the video's way in stopped (seen on the Streamer after the network came back: the buffer grew to 16 s, the
+     * picture stayed still for minutes, and Reload brought it back at once). Not the decoder's fault: the channel starts
+     * again instead. Read after [onSample] in the same tick.
+     */
+    fun noPictures(nowMs: Long, positionMs: Long, framesFed: Long): Boolean =
+        frames >= 0 && nowMs - since >= STARVED_MS && positionMs - position >= STARVED_MS - 1_000 && framesFed - fed < minFed
+
+    companion object {
+        const val STARVED_MS = 12_000L
     }
 }
 

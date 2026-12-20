@@ -258,6 +258,8 @@ class Media3Engine(
     fun showIssue(issue: PlaybackIssue, detail: String?) {
         handingOver = false
         diag.showedIssue(listOfNotNull(issue.title, detail).joinToString(": ")) // Sedate playback-diag
+        // Sedate box-fixes (P1): an error card never sits over another channel's picture.
+        if (!pictureShown) { main.removeCallbacks(staleFrameCheck); staleFrameCheck.run() }
         _state.update {
             it.copy(isBuffering = false, isPlaying = false, issue = issue, issueDetail = detail, error = issue.title, notice = null, retrying = 0)
         }
@@ -290,14 +292,23 @@ class Media3Engine(
                 // Tunnelled video shows frames the app can't check for a frozen picture; a software decoder in use has nothing to fall back to.
                 val video = p.videoFormat
                 if (video != null && !softwareFirst && !settings.useTunneling) { // Sedate playback-diag: software for any reason (was: fallback or the setting)
-                    val shown = p.videoDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount.toLong() }
-                    if (shown != null && frozenPicture.onSample(now, p.isPlaying, shown, p.currentPosition) &&
+                    val counters = p.videoDecoderCounters?.also { it.ensureUpdated() }
+                    val shown = counters?.renderedOutputBufferCount?.toLong()
+                    // Sedate box-fixes (P2): only a decoder that is given pictures and shows none is frozen.
+                    if (shown != null && frozenPicture.onSample(now, p.isPlaying, shown, p.currentPosition, counters.queuedInputBufferCount.toLong()) &&
                         FreezeJudge.decoderToBlame(file, p.currentPosition, itemStartPositionMs, arriving)
                     ) {
                         decoder.froze(now)
                         // Sedate TV (playback-fix): this item only; hardware again for the next one and later on this one.
                         app.tiviate.data.EventLog.note("Player", "The picture stopped while the sound played (${video.sampleMimeType} ${video.width}×${video.height}): software video decoder for this ${if (file) "file" else "channel"}")
                         switchDecoderAndResume() // Sedate live-speed: the same player, new decoders
+                    } else if (shown != null && !restartedForPictures && frozenPicture.noPictures(now, p.currentPosition, counters.queuedInputBufferCount.toLong())) {
+                        // Sedate box-fixes (P2): no pictures reach the decoder while the sound plays on: once per item, the
+                        // channel starts again as Reload does (the decoder stays as it is).
+                        restartedForPictures = true
+                        app.tiviate.data.EventLog.note("Player", "The picture stopped while the sound played, with no pictures reaching the decoder: starting the ${if (file) "file" else "channel"} again")
+                        frozenPicture.reset()
+                        retryNow()
                     }
                 } else if (decoder.retryHardware(now)) {
                     app.tiviate.data.EventLog.note("Player", "Trying the hardware video decoder again")
@@ -363,6 +374,7 @@ class Media3Engine(
         // Sedate live-speed: the channel's first picture (timing, and its last picture may go).
         override fun onRenderedFirstFrame() {
             main.removeCallbacks(staleFrameCheck)
+            pictureKey = request?.channelKey // Sedate box-fixes (P1)
             noteFirstShown(picture = true)
         }
 
@@ -410,6 +422,9 @@ class Media3Engine(
     private val liveStall = LiveStall()
     private val catchUp = LiveCatchUp()
 
+    /** Sedate box-fixes (P1): this item's subtitles were turned off after a subtitle track failed (once per item). */
+    private var textOffForItem = false
+
     /** Timing of the latest start (play()): when, the key press before it, video decoders set up since, what was shown yet. */
     private var startedAt = 0L
     private var keyAt: Long? = null
@@ -419,6 +434,8 @@ class Media3Engine(
     @Volatile var firstShownKey: String? = null
         private set
     private var pictureShown = true
+    /** Sedate box-fixes (P1): whose picture is on the surface now (kept through a stop: the view keeps its last frame). */
+    private var pictureKey: String? = null
     /** The fast start this item started with (null: the setting's own). */
     private var fastStartMs: Int? = null
 
@@ -560,6 +577,9 @@ class Media3Engine(
     private val bufferStallCheck = Runnable {
         val r = request ?: return@Runnable
         if (!awaitingBuffer(r)) return@Runnable
+        // Sedate box-fixes (P3): a start that is getting bytes was not refused; its first segments are only slow (the Rewind
+        // buffer's own wait), and starting it again would throw that away and open another connection.
+        if ((liveBuffer?.firstBytesMs ?: 0L) > 0L) return@Runnable
         if (!rewindChannels.startStalled(requestPlaylist)) return@Runnable
         app.tiviate.data.EventLog.note("Player", "The new channel was slow to start while a kept channel held a connection: kept channels on this line now keep only what they recorded")
         startBuffer(r, resumeKept = resumingLink == r.url)
@@ -636,6 +656,17 @@ class Media3Engine(
                 val from = out.size
                 super.buildVideoRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, out)
                 ReusableVideoRenderer.replaceIn(out, from, context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs)
+            }
+
+            // Sedate box-fixes (P1): subtitles that reach the renderer raw (not turned into cues while reading) are decoded the
+            // old way instead of failing the whole item (SubtitleSafety).
+            override fun buildTextRenderers(
+                context: Context, output: androidx.media3.exoplayer.text.TextOutput, outputLooper: Looper, extensionRendererMode: Int,
+                out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
+            ) {
+                val from = out.size
+                super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
+                for (i in from until out.size) (out[i] as? androidx.media3.exoplayer.text.TextRenderer)?.experimentalSetLegacyDecodingEnabled(true)
             }
         }
             .setEnableDecoderFallback(true)
@@ -739,7 +770,14 @@ class Media3Engine(
         firstShownKey = null // Sedate TV (splash-ready)
         pictureShown = false
         main.removeCallbacks(staleFrameCheck)
-        if (_state.value.channelKey != null && _state.value.channelKey != channelKey) main.postDelayed(staleFrameCheck, STALE_FRAME_MS)
+        // Sedate box-fixes (P1): measured against the picture on the surface, not the state (a stop, such as opening the
+        // Recordings list, cleared that, and a recording then sat on the last live picture for as long as it failed to start).
+        // A recording or film never starts under another item's picture.
+        when (StaleFrame.decide(pictureKey, channelKey)) {
+            StaleFrame.Action.KEEP -> Unit
+            StaleFrame.Action.BLACK_NOW -> staleFrameCheck.run()
+            StaleFrame.Action.BLACK_LATER -> main.postDelayed(staleFrameCheck, STALE_FRAME_MS)
+        }
         catchUp.reset()
         liveStall.reset()
         request = Request(
@@ -758,6 +796,8 @@ class Media3Engine(
         audioChecked = false
         subtitlesChecked = false
         tracksNoted = null
+        textOffForItem = false // Sedate box-fixes (P1)
+        restartedForPictures = false // Sedate box-fixes (P2)
         frameRateMeter.reset()
         tunnelledRate.reset()
         if (player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f) // a film's speed never carries over
@@ -910,10 +950,17 @@ class Media3Engine(
         val window = settings.liveRewindMinutes * 60_000L
         // Sedate rewind-channels: the channel left may be kept; the one tuned may be a kept one (connected: it plays at
         // once; frozen: it carries on after what it kept).
+        // Sedate box-fixes (P3): the channel tuned is taken back first. Kept the other way round, with one channel kept
+        // (A, then B, back to A) keeping B let A go just before it was looked for: A started afresh with no history.
+        val taken = rewindChannels.take(r.url, window)
         keepLeftChannel(r.url)
         // A second start while a kept channel is carrying on (a reconnect, "Try again") carries on too: a fresh start would wipe it.
-        var resume = resumeKept || (resumingLink == r.url && bufferedLink == r.url && bufferedLocal == null)
-        rewindChannels.take(r.url, window)?.let { (kept, local) ->
+        var resume = resumeKept || (resumingLink == r.url && bufferedLink == r.url && bufferedLocal == null) ||
+            // Sedate box-fixes (P3): the channel on screen starting again (its connection lost, "Try again", a reconnect)
+            // carries on after what it kept: a fresh start wiped the whole rewind history.
+            (bufferedLink == r.url && (liveBuffer?.keptSeconds ?: 0.0) > 0.0)
+        taken?.let { (kept, local) ->
+            app.tiviate.data.EventLog.note("Player", "Rewind: back on a kept channel (${if (local != null) "still connected" else "frozen"}) with ${kept.keptSeconds.toInt()} s kept")
             if (liveBuffer !== kept) liveBuffer?.clear()
             liveBuffer = kept
             bufferPlaylist = requestPlaylist
@@ -957,6 +1004,10 @@ class Media3Engine(
                 if (unbufferable != r.url) app.tiviate.data.EventLog.note("Player", "Rewind can't keep this channel (no usable stream for it): playing it without Rewind")
                 unbufferable = r.url
             } else { bufferedLocal = local; bufferPlayingSince = SystemClock.elapsedRealtime(); stuckLists = 0 }
+            // Sedate box-fixes (P3): where a Rewind start's time goes (the provider's first bytes, then the first segments).
+            buffer.startTiming?.let { t ->
+                app.tiviate.data.EventLog.note("Player", "Rewind buffer: first data ${t.firstBytesMs} ms after it started, ready after ${t.readyMs} ms with %.1f s in ${t.parts} parts${if (t.resumed) ", ${buffer.keptSeconds.toInt()} s kept in all" else ""}".format(java.util.Locale.US, t.media))
+            }
             startCurrent()
         }
     }
@@ -971,6 +1022,8 @@ class Media3Engine(
     private var softwareAudio = false
 
     private val frozenPicture = FrozenPictureWatch()
+    /** Sedate box-fixes (P2): this item was started again once for a picture that stopped with no pictures going in. */
+    private var restartedForPictures = false
 
     /** A new player with the decoders chosen now, carrying on where the stream was. */
     private fun rebuildAndResume() {
@@ -1026,6 +1079,15 @@ class Media3Engine(
                 startCurrent()
                 return
             }
+        }
+        // Sedate box-fixes (P1): a subtitle track never stops the picture and sound. Subtitles go off for this item and it plays
+        // on from where it was (a second failure with subtitles off is not a subtitle's, and goes on below).
+        if (SubtitleSafety.textTrackFailed(error) && !textOffForItem) {
+            textOffForItem = true
+            app.tiviate.data.EventLog.note("Player", "A subtitle track could not be shown (${app.tiviate.data.Logs.clean(generateSequence<Throwable>(error) { it.cause }.last().message ?: error.errorCodeName)}): subtitles off for this item, playing on")
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            startCurrent(keepPlace = true)
+            return
         }
         when {
             audioDecoderFailed(error) && !softwareAudio && !settings.preferSoftwareAudio -> {
@@ -1454,12 +1516,16 @@ class Media3Engine(
             // ExoPlayer once did (Reddit, 5 Dec 2026). A channel without any shows nothing when they are chosen.
             .setTsSubtitleFormats(listOf(Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_CEA608).build()))
 
-        /** Sedate TV (playback-fix): a recording's MPEG-TS file is read by the TS reader alone. */
-        private val TS_ONLY = androidx.media3.extractor.ExtractorsFactory {
-            arrayOf(androidx.media3.extractor.ts.TsExtractor(androidx.media3.extractor.ts.TsExtractor.MODE_SINGLE_PMT, androidx.media3.common.util.TimestampAdjuster(0),
-                DefaultTsPayloadReaderFactory(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
-                    listOf(Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_CEA608).build())), androidx.media3.extractor.ts.TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES))
-        }
+        /**
+         * Sedate TV (playback-fix): a recording's MPEG-TS file is read by the TS reader alone. Sedate box-fixes (P1): set up
+         * as [EXTRACTORS] is, so DVB subtitles are turned into cues while reading (the hand-built reader handed them on raw).
+         */
+        private val TS_ONLY = SubtitleSafety.TsOnly(
+            DefaultExtractorsFactory()
+                .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
+                .setTsExtractorMode(androidx.media3.extractor.ts.TsExtractor.MODE_SINGLE_PMT)
+                .setTsSubtitleFormats(listOf(Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_CEA608).build())),
+        )
 
         /** Sedate TV (playback-fix): a file's loads are tried again up to 10 times, from where they stopped. */
         private val FILE_RETRIES = androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(10)

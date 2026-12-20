@@ -106,6 +106,8 @@ class RecordingWorkerTest {
         assertArrayEquals("what was saved stays, without its partial last packet", ByteArray(188 * 10) { 'A'.code.toByte() }, bytes.copyOfRange(0, 188 * 10))
         assertTrue("the rest is added after it", bytes.size > 188 * 10 && bytes.drop(188 * 10).all { it == 'B'.code.toByte() })
         assertEquals(bytes.size.toLong(), r.bytes)
+        // Sedate box-fixes (P4): stopped an hour early, the list shows its real length, not the planned one.
+        assertTrue("ends when it was stopped: ${r.stopMs - System.currentTimeMillis()} ms", r.stopMs <= System.currentTimeMillis())
     }
 
     @Test
@@ -126,6 +128,7 @@ class RecordingWorkerTest {
         val saved = cutShort(stopMs = System.currentTimeMillis() + 3_600_000, path = earlierPart().path)
         Recordings.stop(app, saved)
         assertEquals("what was saved is kept and can be deleted", RecordingStatus.DONE, row(saved).status)
+        assertTrue("its length ends where its file was last written", row(saved).stopMs <= System.currentTimeMillis())
 
         val nothing = cutShort(stopMs = System.currentTimeMillis() + 3_600_000, path = null)
         Recordings.stop(app, nothing)
@@ -169,6 +172,7 @@ class RecordingWorkerTest {
         Recordings.running += id
         runAgain(id)
         assertEquals("the second worker did nothing", RecordingStatus.RECORDING, row(id).status)
+        assertTrue("nor shortened its time", row(id).stopMs > System.currentTimeMillis())
         assertEquals("its file is not touched", 188L * 10 + 50, part.length())
         assertEquals("nothing was asked of the channel", 0, server.requestCount)
         assertTrue("running here", id in Recordings.running)

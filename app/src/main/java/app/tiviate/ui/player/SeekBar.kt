@@ -237,6 +237,13 @@ internal fun seekLabels(info: SeekInfo, draggedMs: Long? = null): Pair<String, S
     return (if (behind < 10_000) "" else "−" + clock(behind)) to t("Live")
 }
 
+/**
+ * Sedate box-fixes (P4): the Pause card's second line on live TV. "Live" at the live edge; behind it, how far, as the
+ * bar beside the times writes it ("−0:21"): it said "Live" 20 to 60 s behind.
+ */
+internal fun liveCardValue(info: SeekInfo?): String =
+    info?.takeIf { it.live }?.let { seekLabels(it).first }?.takeIf { it.isNotEmpty() } ?: t("Live")
+
 internal fun clock(ms: Long): String {
     val s = ms.coerceAtLeast(0) / 1000
     val h = s / 3600

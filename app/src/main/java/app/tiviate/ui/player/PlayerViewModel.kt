@@ -144,6 +144,7 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
     private var toastJob: Job? = null
     private val numberEntry = NumberEntry()
     private val zapLock = kotlinx.coroutines.sync.Mutex()
+    private val surf = SurfOrder() // Sedate box-fixes (P4): Recent keeps its order while surfing
     /** Counts [cancelPending] calls. */
     private var cancelled = 0
 
@@ -235,7 +236,9 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
             // One press at a time: each starts from where the previous one landed (CH+ x3 = three channels on).
             val next = zapLock.withLock {
                 val from = _pending.value ?: controller.current.value ?: return@launch
-                repo.neighbor(pid, _category.value, from, forward)?.takeIf { generation == cancelled }?.also { _pending.value = it }
+                val category = _category.value
+                val order = surf.ids(category, from.id) { repo.order(pid, category) }
+                repo.neighbor(pid, category, from, forward, order)?.takeIf { generation == cancelled }?.also { _pending.value = it; surf.landedOn(it.id) }
             } ?: return@launch
             showBanner()
             tuneJob?.cancel()

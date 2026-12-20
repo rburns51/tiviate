@@ -47,4 +47,15 @@ class RecordingFileNameTest {
         assertTrue(name, name.startsWith("News - News at Ten_ Late_Edition - "))
         assertTrue(name, name.endsWith("(42)"))
     }
+
+    /** Sedate box-fixes (P4): the guide's raised "New" ended up in file names ("NFL GameDay Final New"). */
+    @Test
+    fun theGuidesRaisedMarksStayOutOfNames() {
+        val name = Recordings.fileName(rec(5, "NFL GameDay Final \u1D3A\u1D49\u02B7", channel = "NFL NETWORK"))
+        assertTrue(name, name.startsWith("NFL NETWORK - NFL GameDay Final - "))
+        assertEquals("NFL Football", GuideTitle.plain("NFL Football \u1D3A"))
+        assertEquals("Morning Show", GuideTitle.plain("Morning \u1D38\u1DA6\u1D5B\u1D49 Show"))
+        assertEquals("E=mc2 stays as written", "E=mc2", GuideTitle.plain("E=mc2"))
+        assertEquals("a title of marks only is kept", "\u1D3A\u1D49\u02B7", GuideTitle.plain("\u1D3A\u1D49\u02B7"))
+    }
 }

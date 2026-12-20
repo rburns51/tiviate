@@ -40,9 +40,12 @@ internal object TileSource {
      * [http]'s pool and threads, with a token interceptor of the tile's own: one per stream start, as in the main player,
      * so a manifest's token never reaches another tile's channel.
      */
-    fun mediaSources(context: Context, http: OkHttpClient, userAgent: String, channel: ChannelEntity, udpProxy: String?): DefaultMediaSourceFactory {
+    fun mediaSources(context: Context, http: OkHttpClient, userAgent: String, channel: ChannelEntity, udpProxy: String?, gate: okhttp3.Interceptor? = null): DefaultMediaSourceFactory {
         // Sedate TV (ui-fix): a stream that goes quiet is dropped after 10 s, not the shared client's 20 s.
-        val network = OkHttpDataSource.Factory(http.newBuilder().readTimeout(TILE_READ_TIMEOUT_S, java.util.concurrent.TimeUnit.SECONDS).addInterceptor(ManifestTokenInterceptor()).build())
+        // Sedate box-fixes (P2): [gate] sees the tile's requests, so leaving multi-view can close them at once (TileCalls).
+        val client = http.newBuilder().readTimeout(TILE_READ_TIMEOUT_S, java.util.concurrent.TimeUnit.SECONDS)
+            .apply { gate?.let { addInterceptor(it) } }.addInterceptor(ManifestTokenInterceptor()).build()
+        val network = OkHttpDataSource.Factory(client)
             .setUserAgent(userAgent)
             .setDefaultRequestProperties(channel.requestHeaders())
         val links = ResolvingDataSource.Factory(DefaultDataSource.Factory(context, network)) { spec -> resolve(spec, udpProxy) }

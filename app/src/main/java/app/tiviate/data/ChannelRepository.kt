@@ -177,13 +177,16 @@ class ChannelRepository(
         orderedIds(playlistId, category).firstOrNull()?.let { db.channels().byId(it) }
 
     /** Next/previous channel within [category], wrapping around at the ends. */
-    suspend fun neighbor(playlistId: Long, category: Category, current: ChannelEntity, forward: Boolean): ChannelEntity? {
-        val ids = orderedIds(playlistId, category)
+    suspend fun neighbor(playlistId: Long, category: Category, current: ChannelEntity, forward: Boolean, order: List<Long>? = null): ChannelEntity? {
+        val ids = order ?: orderedIds(playlistId, category)
         if (ids.isEmpty()) return null
         val i = ids.indexOf(current.id)
         if (i < 0) return db.channels().byId(ids.first())
         return db.channels().byId(ids[Math.floorMod(i + if (forward) 1 else -1, ids.size)])
     }
+
+    /** Sedate box-fixes: [category]'s channel ids in the order Channel Up and Down step through them. */
+    suspend fun order(playlistId: Long, category: Category): List<Long> = orderedIds(playlistId, category)
 
     /** Index of [channel] inside [category]'s list, used to open the channel list on the playing channel. */
     suspend fun positionOf(playlistId: Long, category: Category, channel: ChannelEntity): Int =

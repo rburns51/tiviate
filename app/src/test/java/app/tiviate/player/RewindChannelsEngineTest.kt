@@ -26,11 +26,17 @@ class RewindChannelsEngineTest {
     private val server = MockWebServer()
     private val video = (0..2).map { java.io.File("src/androidTest/assets/fixture/hls/video/seg0$it.ts").readBytes() }.reduce(ByteArray::plus)
     private var engine: Media3Engine? = null
+    private val slowAsked = java.util.concurrent.atomic.AtomicInteger()
 
     init {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) =
-                if (request.path!!.startsWith("/live/")) {
+                if (request.path!!.startsWith("/slow/")) {
+                    slowAsked.incrementAndGet()
+                    // Sedate box-fixes (P3): bytes from the start, but slowly: its first segments take several seconds.
+                    MockResponse().setBody(okio.Buffer().write(video)).setHeader("Content-Type", "video/mp2t")
+                        .throttleBody(800, 100, java.util.concurrent.TimeUnit.MILLISECONDS)
+                } else if (request.path!!.startsWith("/live/")) {
                     MockResponse().setBody(okio.Buffer().write(video + video + video + video)).setHeader("Content-Type", "video/mp2t")
                         .throttleBody(16_000, 100, java.util.concurrent.TimeUnit.MILLISECONDS)
                 } else MockResponse().setResponseCode(404)
@@ -175,5 +181,43 @@ class RewindChannelsEngineTest {
             shadowOf(Looper.getMainLooper()).idle()
         }
         assertTrue(e.rewindBufferAlive)
+    }
+
+    /**
+     * Sedate box-fixes (P3): the "no picture 3.5 s after its buffer started while a kept channel is connected" rule took a
+     * channel that was getting its bytes but had not closed its first segments yet for a refusal: it froze the kept
+     * channel and started the new one again (another connection, its progress thrown away). Bytes mean it was accepted.
+     */
+    @Test
+    fun aSlowButAcceptedStartIsNotTakenForARefusal() {
+        app.tiviate.data.EventLog.init(ApplicationProvider.getApplicationContext())
+        val e = engine(AppSettings(liveRewind = true, rewindChannels = 1))
+        tune(e, 1)
+        watch(6)
+        e.rewindPlaylistId = 1
+        e.play(server.url("/slow/3.ts").toString(), emptyMap(), "ua", "slow3")
+        val until = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < until) { Thread.sleep(50); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
+        assertEquals("one connection for the new channel", 1, slowAsked.get())
+        assertTrue("the kept channel is still connected", e.rewindChannels.buffer(url(1))?.alive == true)
+        assertFalse(app.tiviate.data.EventLog.text().contains("slow to start while a kept channel"))
+    }
+
+    /**
+     * Sedate box-fixes (P3): with one channel kept, A then B (both watched) then back to A: B was kept first, and keeping
+     * only one let A go just before it was looked for, so A started afresh with none of its history (Streamer, 12/19).
+     */
+    @Test
+    fun backToTheChannelBeforeWithOneKeptFindsItsHistory() {
+        val e = engine(AppSettings(liveRewind = true, rewindChannels = 1))
+        val a = tune(e, 1)
+        watch(6)
+        tune(e, 2)
+        watch(6)
+        e.rewindPlaylistId = 1
+        e.play(url(1), emptyMap(), "ua", "live1")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("A's own list, at once", a, playing(e))
+        assertEquals("B is the one kept now", listOf(url(2)), e.rewindChannels.keptLinks)
     }
 }

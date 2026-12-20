@@ -228,7 +228,7 @@ fun PlayerScreen() {
             ch?.takeIf { settings.guideScreen && !phoneFullscreen && app.tiviate.core.catchup.Catchup.supported(app.tiviate.core.catchup.Catchup.effectiveType(it.catchupType, it.catchupSource, settings.catchupGuess), it.catchupSource) }?.let { c ->
                 OptionItem("option_archive", t("Archive"), null) { vm.close(); app.tiviate.ui.guide.GuideLaunch.archiveOf = c.stableKey; app.tiviate.ui.guide.GuideLaunch.fromVideo = true; nav.push(Screen.Guide) }
             },
-            OptionItem("option_playpause", if (playback.isPaused) t("Play") else t("Pause"), if (playback.isPaused) t("Paused") else if (catchup != null) t("Catch-up") else t("Live")) {
+            OptionItem("option_playpause", if (playback.isPaused) t("Play") else t("Pause"), if (playback.isPaused) t("Paused") else if (catchup != null) t("Catch-up") else liveCardValue(engine.seekInfo())) {
                 vm.lastOptionTag = "option_playpause"
                 vm.togglePause()
             },
@@ -269,7 +269,9 @@ fun PlayerScreen() {
             OptionItem("option_screen_off", t("Screen off"), null) { vm.close(); screenOff = true },
             OptionItem("option_multiview", t("Multi-view"), null) { vm.lastOptionTag = "option_multiview"; vm.close(); nav.push(Screen.MultiView) },
             ch?.takeIf { settings.recordingAllowed }?.let { c ->
-                OptionItem("option_record", if (recordingNow != null) t("Stop recording") else t("Record"), if (recordingNow != null) "REC" else null) {
+                // Sedate box-fixes (P4): no "REC" line under "Stop recording": with one the card had a single line for
+                // its name, which read "Stop recordi..." (the REC badge above says it records).
+                OptionItem("option_record", if (recordingNow != null) t("Stop recording") else t("Record"), null) {
                     vm.lastOptionTag = "option_record"
                     val running = recordingNow
                     if (running != null) {

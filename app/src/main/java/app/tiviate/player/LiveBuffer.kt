@@ -82,6 +82,20 @@ class LiveBuffer(
         private set
     /** What the segments take on the device now. */
     val bytesKept: Long get() = synchronized(lock) { keptBytes }
+    /**
+     * Sedate box-fixes (P3): when the latest start's first bytes came (wall clock; 0: none yet). The engine's "no picture
+     * while a kept channel is connected" rule counts a start that gets bytes as accepted, however slow its first segments.
+     */
+    @Volatile var firstBytesMs: Long = 0L
+        private set
+    /** Sedate box-fixes (P3): how the latest start went, for the event log (null until it is ready). */
+    @Volatile var startTiming: StartTiming? = null
+        private set
+    /** The media kept now, in seconds (what the seek bar can reach back). */
+    val keptSeconds: Double get() = synchronized(lock) { segments.sumOf { it.durationUs } / 1e6 }
+
+    /** [firstBytesMs] and [readyMs] after the start; [media]: seconds in the [parts] the player starts on; [resumed]: kept history carried on. */
+    data class StartTiming(val firstBytesMs: Long, val readyMs: Long, val media: Double, val parts: Int, val resumed: Boolean)
     // Sedate rewind-channels: end of the additions.
 
     /**
@@ -93,6 +107,9 @@ class LiveBuffer(
         lastHttpCode = null
         lastAddedMs = System.currentTimeMillis() // Sedate TV (playback-fix)
         lastBytesMs = lastAddedMs // Sedate TV (live-speed)
+        firstBytesMs = 0L // Sedate box-fixes (P3)
+        startTiming = null
+        val startedAt = lastAddedMs
         val resume = synchronized(lock) {
             current?.cancel()
             current = run
@@ -119,9 +136,17 @@ class LiveBuffer(
         synchronized(lock) { byteCap = minOf(maxBytes, (dir.usableSpace + keptBytes) / 2) }
         val ready = CompletableDeferred<Boolean>()
         var added = 0 // this start's own segments: a resumed buffer plays once new ones are there
+        var addedUs = 0L
         scope.launch(run.job) {
             try {
-                fill(run, url, userAgent, headers) { if (++added >= READY) ready.complete(true) }
+                fill(run, url, userAgent, headers) { us ->
+                    addedUs += us
+                    if (++added == READY) {
+                        val now = System.currentTimeMillis()
+                        startTiming = StartTiming(if (firstBytesMs > 0) firstBytesMs - startedAt else -1, now - startedAt, addedUs / 1e6, added, resume)
+                        ready.complete(true)
+                    }
+                }
             } catch (e: IOException) {
                 // Can't be reached, or stopped for good.
             } finally {
@@ -152,7 +177,7 @@ class LiveBuffer(
         dir.deleteRecursively()
     }
 
-    private suspend fun fill(run: Run, url: String, userAgent: String, headers: Map<String, String>, onAdded: () -> Unit) {
+    private suspend fun fill(run: Run, url: String, userAgent: String, headers: Map<String, String>, onAdded: (Long) -> Unit) {
         // Sedate TV (dvr-connection): a recording of this channel already has its connection open: no second one.
         share.join(url)?.let { return fillPlain(run, it, onAdded) }
         val first = get(run, url, userAgent, headers)
@@ -177,7 +202,7 @@ class LiveBuffer(
      * Sedate TV (dvr-connection): a plain stream is read from its shared connection ([StreamShare]), which opens it again
      * when it drops (8 drops in a row end it, as before) and stays open for a recording when this run leaves it.
      */
-    private suspend fun fillPlain(run: Run, reader: StreamShare.Reader, onAdded: () -> Unit) {
+    private suspend fun fillPlain(run: Run, reader: StreamShare.Reader, onAdded: (Long) -> Unit) {
         // The connection is the share's now: leaving it must not cut it (a recording may be reading it).
         run.call = null
         run.reader = reader
@@ -189,12 +214,14 @@ class LiveBuffer(
                 coroutineContext.ensureActive()
                 val chunk = reader.read() ?: throw IOException("The channel kept stopping")
                 lastBytesMs = System.currentTimeMillis() // Sedate TV (live-speed)
+                if (firstBytesMs == 0L && current === run) firstBytesMs = lastBytesMs // Sedate box-fixes (P3)
                 // Each connection gets its own cutter: the stream's clock may start over, so the next segment says so.
                 // Sedate rewind-channels: a kept channel isn't followed onto a new connection.
                 if (background && segmenter != null && chunk.newConnection) throw IOException("Kept channel: not reconnected")
                 if (segmenter == null || chunk.newConnection) {
                     synchronized(lock) { if (current === run) newConnection = segments.isNotEmpty() }
-                    segmenter = TsSegmenter(TARGET_US) { data, us, jumped -> if (add(run, data, "ts", us, jumped)) onAdded() }
+                    // Sedate box-fixes (P3): the first segments of each connection close early (TsSegmenter.START_RAMP).
+                    segmenter = TsSegmenter(TARGET_US, TsSegmenter.START_RAMP) { data, us, jumped -> if (add(run, data, "ts", us, jumped)) onAdded(us) }
                 }
                 segmenter.write(chunk.bytes, chunk.offset, chunk.length)
             }
@@ -203,7 +230,7 @@ class LiveBuffer(
         }
     }
 
-    private suspend fun fillHls(run: Run, url: String, firstText: String, userAgent: String, headers: Map<String, String>, onAdded: () -> Unit) {
+    private suspend fun fillHls(run: Run, url: String, firstText: String, userAgent: String, headers: Map<String, String>, onAdded: (Long) -> Unit) {
         var playlistUrl = url
         var text = firstText
         if (Hls.isMaster(text)) {
@@ -239,7 +266,8 @@ class LiveBuffer(
                 last = s.sequence
                 val data = runCatching { get(run, s.uri, userAgent, headers).use { it.body.bytes() } }.getOrNull() ?: continue
                 lastBytesMs = System.currentTimeMillis() // Sedate TV (live-speed)
-                if (add(run, data, if (media.init != null) "m4s" else "ts", s.durationMs * 1000)) onAdded()
+                if (firstBytesMs == 0L && current === run) firstBytesMs = lastBytesMs // Sedate box-fixes (P3)
+                if (add(run, data, if (media.init != null) "m4s" else "ts", s.durationMs * 1000)) onAdded(s.durationMs * 1000)
             }
             if (media.ended) return
             delay((media.targetDurationMs / 2).coerceIn(1_000, 6_000))
