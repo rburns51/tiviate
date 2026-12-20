@@ -213,7 +213,8 @@ fun GuideRow(
             val onNow = focused == null || (focused.startMs <= nowMs && nowMs < focused.stopMs)
             // Sedate TV (guide polish): a row still loading (its channel or its programmes) shows calm placeholder blocks in its
             // own shape, never "No information"; when the programmes arrive they settle in over the placeholders (GuidePlaceholder.kt).
-            val look = stripLook(channelKnown = channel != null, loaded = channel == null || guideLoaded, inView = inView, archive = archive, onNow = onNow)
+            // (A row given programmes without its channel, as tests do, draws them.)
+            val look = stripLook(channelKnown = channel != null || programmes.isNotEmpty(), loaded = channel == null || guideLoaded, inView = inView, archive = archive, onNow = onNow)
             val loading = look == StripLook.LOADING
             val appear = remember(channel?.id) { androidx.compose.animation.core.Animatable(if (loading) 0f else 1f) }
             val settling by remember { androidx.compose.runtime.derivedStateOf { appear.value < 1f } }

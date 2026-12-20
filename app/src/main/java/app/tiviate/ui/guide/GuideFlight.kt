@@ -24,8 +24,11 @@ object FlightCurve {
     const val FASTER_FROM_MS = 3_000L
     const val FASTEST_MS = 5_000L
 
-    /** Frames further apart than this (a pause for garbage collection) move no further than one this long would. */
-    const val MAX_FRAME_MS = 50L
+    /**
+     * Frames further apart than this (a pause for garbage collection) move no further than one this long would. 100 ms
+     * keeps the pace on a slow box drawing 10 frames a second (at 50 ms the emulator, recording its screen, flew at half speed).
+     */
+    const val MAX_FRAME_MS = 100L
 
     /** The speed of a hold [heldMs] long, in rows a second, for a guide showing [pageRows] rows. */
     fun rowsPerSecond(heldMs: Long, pageRows: Int): Float {
