@@ -67,6 +67,24 @@ fun AppRoot() {
         }
     }
 
+    // Sedate TV: when this TV leaves its account and nothing is left to watch (it was removed from the account, or the
+    // person signed out and removed the data), stop playing and go back to Welcome.
+    LaunchedEffect(Unit) {
+        if (!app.tiviate.BuildConfig.SEDATE) return@LaunchedEffect
+        var was = graph.account.info.value != null
+        graph.account.info.collect { now ->
+            if (was && now == null) {
+                // The wipe runs right after the account is forgotten: give it a moment, then look.
+                repeat(10) { if (graph.db.playlists().all().isNotEmpty()) kotlinx.coroutines.delay(300) }
+                if (graph.db.playlists().all().isEmpty() && nav.current !is Screen.Welcome && nav.current !is Screen.SignIn) {
+                    runCatching { graph.player.stop() }
+                    nav.replaceAll(Screen.Welcome)
+                }
+            }
+            was = now != null
+        }
+    }
+
     LaunchedEffect(Unit) {
         val opening = graph.openChannel.value != null // started from a channel on the TV home screen
         app.tiviate.data.update.AutoUpdater.atStart(context, opening) // Sedate: a waiting update goes in before anything plays
@@ -274,6 +292,7 @@ fun AppRoot() {
             when (val screen = nav.current) {
                 Screen.Loading -> Unit // Sedate TV draws its start animation over the screens, just below
                 Screen.Welcome -> WelcomeScreen()
+                Screen.SignIn -> app.tiviate.ui.account.SignInScreen()
                 is Screen.AddPlaylist -> AddPlaylistScreen(screen.type, screen.editId)
                 is Screen.Syncing -> SyncingScreen(screen.playlistId, screen.isEdit)
                 Screen.Player -> if (phoneLayout && portrait) app.tiviate.ui.phone.PhoneHome() else PlayerScreen()

@@ -22,6 +22,8 @@ data class ProfileEntity(
     val data: String? = null,
     val teams: String = "",
     val position: Int = 0,
+    /** The same on every TV of an account (the account sync's key). */
+    @androidx.room.ColumnInfo(defaultValue = "") val uuid: String = newUuid(),
 )
 
 /** While a kids profile is on: its groups, plus a row (0, "") saying so. Empty otherwise. */

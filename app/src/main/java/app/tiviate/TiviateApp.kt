@@ -22,6 +22,8 @@ class TiviateApp : Application(), SingletonImageLoader.Factory {
         app.tiviate.data.Logs.keepCrashes(this)
         app.tiviate.data.EventLog.init(this)
         graph = AppGraph(this)
+        // Sedate TV: the account sync idles until this TV is signed in.
+        if (BuildConfig.SEDATE) graph.attachAccountSync(graph.account)
         app.tiviate.data.update.AutoUpdater.init(this) // Sedate: quiet updates (Settings → About → Install updates automatically)
         // Owner (0.7.7): useful features on by default, also for earlier installs, once.
         graph.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { graph.settings.turnOnNewDefaults() }

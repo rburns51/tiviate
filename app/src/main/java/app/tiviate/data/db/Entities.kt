@@ -44,7 +44,12 @@ data class PlaylistEntity(
     val serverTimezone: String? = null,
     /** Xtream: the provider's other addresses ("b.tv:8080, c.tv"), tried when the server doesn't answer. */
     val xtreamBackupServers: String? = null,
+    /** The same on every TV of an account (the account sync's key); local [id]s differ from TV to TV. */
+    @ColumnInfo(defaultValue = "") val uuid: String = newUuid(),
 )
+
+/** A new random id for [PlaylistEntity.uuid], [CustomGroupEntity.uuid] and [ProfileEntity.uuid]. */
+fun newUuid(): String = java.util.UUID.randomUUID().toString()
 
 /** Playlists with the same Xtream login share one provider account (one connection limit). */
 val PlaylistEntity.accountKey: String
@@ -145,6 +150,7 @@ data class CustomGroupEntity(
     val playlistId: Long,
     val name: String,
     @ColumnInfo(defaultValue = "0") val position: Int = 0,
+    @ColumnInfo(defaultValue = "") val uuid: String = newUuid(),
 )
 
 @Entity(tableName = "custom_group_member", primaryKeys = ["groupId", "stableKey"])

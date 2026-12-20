@@ -94,7 +94,7 @@ class Profiles(private val db: TiviateDatabase, private val settings: SettingsSt
 
     companion object {
         /** The tables that belong to whoever watches. */
-        private val OWN = listOf("favorite", "history", "watch_progress", "vod_mark")
+        internal val OWN = listOf("favorite", "history", "watch_progress", "vod_mark")
         private const val US = "\u001F"
         private const val RS = "\u001E"
 

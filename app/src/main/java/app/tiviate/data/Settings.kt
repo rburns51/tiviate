@@ -486,6 +486,34 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
     /** Every stored setting, by key name (for backups). */
     suspend fun exportRaw(): Map<String, Any> = store.data.first().asMap().mapKeys { it.key.name }
 
+    /**
+     * Sets the keys in [values] and removes those mapped to null, leaving every other setting as it is (a change that
+     * came from the account sync). Returns false when it could not be saved.
+     */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun putRaw(values: Map<String, Any?>): Boolean = try {
+        store.edit { p ->
+            for ((k, v) in values) {
+                // A key of another type with the same name would be a second entry: drop whatever is there first.
+                p.asMap().keys.filter { it.name == k }.forEach { p.remove(it) }
+                when (v) {
+                    null -> Unit
+                    is Boolean -> p[androidx.datastore.preferences.core.booleanPreferencesKey(k)] = v
+                    is Int -> p[androidx.datastore.preferences.core.intPreferencesKey(k)] = v
+                    is Long -> p[androidx.datastore.preferences.core.longPreferencesKey(k)] = v
+                    is Float -> p[androidx.datastore.preferences.core.floatPreferencesKey(k)] = v
+                    is Double -> p[androidx.datastore.preferences.core.doublePreferencesKey(k)] = v
+                    is String -> p[androidx.datastore.preferences.core.stringPreferencesKey(k)] = v
+                    is Set<*> -> p[androidx.datastore.preferences.core.stringSetPreferencesKey(k)] = v as Set<String>
+                }
+            }
+        }
+        true
+    } catch (e: java.io.IOException) {
+        EventLog.note("Settings", "couldn't save: ${e.message}")
+        false
+    }
+
     /** Replaces all settings with [values] (a restored backup). */
     @Suppress("UNCHECKED_CAST")
     suspend fun importRaw(values: Map<String, Any>) {
@@ -523,207 +551,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
     }
 
     private suspend fun edit(transform: (AppSettings) -> AppSettings) {
-        store.edit { p ->
-            val current = read(p)
-            val next = transform(current)
-            p.setOrRemove(ACTIVE_PLAYLIST, next.activePlaylistId)
-            p[BUFFER] = next.bufferPreset.name
-            p[SOFTWARE_DECODER] = next.preferSoftwareDecoder
-            p[TUNNELING] = next.tunneling
-            p[HIGHEST_QUALITY] = next.highestQuality
-            p[MATCH_REFRESH] = next.matchRefreshRate
-            p.setOrRemove(USER_AGENT, next.defaultUserAgent)
-            p[SHOW_NUMBERS] = next.showChannelNumbers
-            p[SHOW_CLOCK] = next.showClock
-            p[BANNER_TIMEOUT] = next.bannerTimeoutMs
-            p.setOrRemove(LAST_CHANNEL, next.lastChannelKey)
-            p.setOrRemove(LAST_CHANNEL_PLAYLIST, next.lastChannelPlaylistId)
-            p.setOrRemove(LAST_GROUP, next.lastGroup)
-            p[START_FULLSCREEN] = next.startFullscreen
-            p[FAVORITES_SORT] = next.favoritesSort.name
-            p[NUMBER_FAVORITES] = next.numberFavorites
-            p[NUMBER_EACH_GROUP] = next.numberEachGroup
-            p[RESUME_ON_PHONE] = next.resumeOnPhone
-            p[CONFIRM_EXIT] = next.confirmExit
-            p[GUIDE_BACK_TO_VIDEO] = next.guideBackToVideo
-            p[UP_DOWN] = next.upDownMode.name
-            p[LEFT_RIGHT_ZAP] = next.leftRightZap
-            p[INVERT_CHANNEL_KEYS] = next.invertChannelKeys
-            p[OK_OPENS_LIST] = next.okOpensChannelList
-            p[OK_SHOWS_INFO] = next.okShowsInfo
-            p[WRAP_LISTS] = next.wrapLists
-            p[MEDIA_BUTTONS] = next.mediaButtons
-            p[STATUS_BAR_UPRIGHT] = next.statusBarUpright
-            p[SKIP_HIDDEN_GROUPS] = next.skipHiddenGroups
-            p[ONE_NUMBER_REPEATS] = next.oneNumberForRepeats
-            p[AUTO_NEXT_EPISODE] = next.autoNextEpisode
-            p.setOrRemove(TMDB_KEY, next.tmdbKey)
-            p.setOrRemove(OMDB_KEY, next.omdbKey)
-            p.setOrRemove(OPENSUBTITLES_KEY, next.openSubtitlesKey)
-            p[LEFT_TO_ARCHIVE] = next.leftToArchive
-            p[GUIDE_SCREEN] = next.guideScreen
-            p.setOrRemove(AUDIO_LANG, next.preferredAudioLanguage)
-            p[SUBS_FOR_ALL] = next.subtitlesForAll
-            p.setOrRemove(TEXT_LANG, next.preferredTextLanguage)
-            p[DISPLAY_MODE] = next.displayMode.name
-            p[ZOOM] = next.zoomPercent
-            p[AUTO_START] = next.autoStartOnBoot
-            p[EPG_PAST_DAYS] = next.epgPastDays
-            p[UPDATE_ON_START] = next.updateOnStart
-            p[UPDATE_INTERVAL] = next.updateIntervalHours
-            p[RECENT_COUNT] = next.recentCount
-            p[RECENT_DELAY] = next.recentDelaySec
-            p[LIST_SHOW_PROGRAMME] = next.listShowProgramme
-            p[LIST_SHOW_DESCRIPTION] = next.listShowDescription
-            p[PROGRAMMES_BESIDE_LIST] = next.programmesBesideList
-            p[GUIDE_HIGHLIGHT] = next.guideHighlight.name
-            p[PANEL_TIMEOUT] = next.panelTimeoutSec
-            p[CHANNEL_DISPLAY] = next.channelDisplayModes.map { (k, v) -> "${v.name}=$k" }.toSet()
-            p[CHANNEL_SORT] = next.channelSort.name
-            p[PLAYLIST_UPDATE] = next.playlistUpdate.name
-            p[OPEN_ON] = next.openPlaylistOn.name
-            p[GUIDE_OVERLAY] = next.guideOverlay
-            p[GUIDE_SMALL_PREVIEW] = next.guideSmallPreview
-            p[LIST_PREVIEW] = next.listPreview
-            p[STAY_ON_LIST] = next.stayOnList
-            p[AUTOPLAY] = next.autoplayDelaySec
-            p[OPTION_CARDS] = next.optionCards.joinToString(",")
-            p[HIDDEN_CARDS] = next.hiddenOptionCards
-            p[PREFER_SURROUND] = next.preferSurround
-            p[ENGLISH_SUBTITLES] = next.englishSubtitles
-            p[CHECK_UPDATES] = next.checkUpdates
-            p[TEST_BUILDS] = next.testBuilds
-            p[AUTO_INSTALL_UPDATES] = next.autoInstallUpdates
-            p.setOrRemove(PIN_HASH, next.pinHash)
-            p.setOrRemove(PIN_RECOVERY, next.pinRecoveryHash)
-            p[LOCKED_CHANNELS] = next.lockedChannels
-            p[LOCKED_GROUPS] = next.lockedGroups
-            p[LOCKED_PROFILES] = next.lockedProfiles
-            p[SERIES_RECORDINGS] = next.seriesRecordings
-            p[CATCHUP_GUESS] = next.catchupGuess
-            p[LOCK_SETTINGS] = next.lockSettings
-            p[REMINDERS] = next.reminders
-            p.setOrRemove(RECORDING_FOLDER, next.recordingFolder)
-            p[LAST_UPDATE_CHECK] = next.lastUpdateCheck
-            p[SYNC_MODE] = next.syncMode
-            p[SYNC_AUTO] = next.syncAuto
-            p.setOrRemove(SYNC_WEBDAV_URL, next.syncWebdavUrl)
-            p.setOrRemove(SYNC_WEBDAV_USER, next.syncWebdavUser)
-            p.setOrRemove(SYNC_WEBDAV_PASS, next.syncWebdavPass)
-            p.setOrRemove(SYNC_DRIVE_CLIENT_ID, next.syncDriveClientId)
-            p.setOrRemove(SYNC_DRIVE_CLIENT_SECRET, next.syncDriveClientSecret)
-            p.setOrRemove(SYNC_DRIVE_REFRESH, next.syncDriveRefresh)
-            p.setOrRemove(SYNC_FOLDER, next.syncFolder)
-            p.setOrRemove(SYNC_BASES, next.syncBases)
-            p[SYNC_LAST_AT] = next.syncLastAt
-            p.setOrRemove(SYNC_LAST_RESULT, next.syncLastResult)
-            p.setOrRemove(SKIPPED_UPDATE, next.skippedUpdate)
-            p[AUDIO_OFFSET] = next.audioOffsetMs
-            p[PIP_ON_HOME] = next.pipOnHome
-            p[BACKGROUND_PLAYBACK] = next.backgroundPlayback
-            p[BUTTON_ACTIONS] = app.tiviate.ui.player.RemoteButtons.encode(next.buttonActions)
-            p[BUTTON_DOUBLE_ACTIONS] = app.tiviate.ui.player.RemoteButtons.encode(next.buttonDoubleActions)
-            p[BUTTON_LONG_ACTIONS] = app.tiviate.ui.player.RemoteButtons.encode(next.buttonLongActions)
-            p[REMOTE_ADVANCED] = next.remoteAdvanced
-            p[LOADING_SPINNER] = next.loadingSpinner
-            p[RECORDING_ALLOWED] = next.recordingAllowed
-            p[RECORD_EARLY] = next.recordEarlyMin
-            p[RECORD_LATE] = next.recordLateMin
-            p[AUTO_DELETE_KEEP_LAST] = next.autoDeleteKeepLast
-            p[AUTO_DELETE_PER_SERIES] = next.autoDeleteKeepLastPerSeries
-            p[AUTO_DELETE_DAYS] = next.autoDeleteAfterDays
-            p[AUTO_DELETE_FREE_GB] = next.autoDeleteBelowFreeGb
-            p[RECORDINGS_SORT] = next.recordingsSort
-            p[FILM_SPEED] = next.filmSpeed
-            p[MULTIVIEW_BIG] = next.multiViewBig
-            p[MULTIVIEW_TWO] = next.multiViewTwo
-            p.setOrRemove(MULTIVIEW_LAYOUT, next.multiViewLayout)
-            p[DOWNLOADS] = next.downloads
-            p[LIVE_REWIND] = next.liveRewind
-            p[LIVE_REWIND_MIN] = next.liveRewindMinutes
-            p[REWIND_CHANNELS] = next.rewindChannels // Sedate rewind-channels
-            p[REWIND_KEEP_SEC] = next.rewindKeepSec
-            p[ARCHIVE_SKIP] = next.archiveSkipSec
-            p[STILL_WATCHING_LIVE] = next.stillWatchingLiveHours
-            p[AUTO_CRASH_REPORTS] = next.autoCrashReports
-            p[PROFILES] = next.profiles
-            p.setOrRemove(ACTIVE_PROFILE, next.activeProfileId)
-            p[REMINDER_LEAD] = next.reminderLeadMinutes
-            p[REMINDER_AUTO_SWITCH] = next.reminderAutoSwitch
-            p.setOrRemove(GUIDE_FONT_SIZE, next.guideFontSize?.name)
-            p[PHONE_GUIDE_MINUTES] = next.phoneGuideMinutes
-            p[SEARCH_FAVORITES_FIRST] = next.searchFavoritesFirst
-            p[SEARCH_HISTORY_ON] = next.searchHistoryOn
-            p[RECENT_SEARCHES] = next.recentSearches.joinToString("")
-            p[PREFER_SOFTWARE_AUDIO] = next.preferSoftwareAudio
-            p[GUIDE_DESCRIPTIONS] = next.guideDescriptions
-            p[UPDATE_ON_SWITCH] = next.updateOnSwitch
-            p[FAVORITES_ONLY] = next.favoritesOnly
-            p[SEARCH_LIBRARY] = next.searchLibrary
-            p[UNLOCK_MINUTES] = next.unlockMinutes
-            p[PIN_LOCKOUT] = next.pinLockout
-            p.setOrRemove(UDP_PROXY, next.udpProxy)
-            p[AUDIO_PASSTHROUGH] = next.audioPassthrough
-            p[STEREO_UPMIX] = next.stereoUpmix
-            p[GUIDE_LOGOS_FIRST] = next.guideLogosFirst
-            p.setOrRemove(LOGO_FOLDER, next.logoFolder)
-            p[PROGRAMME_HISTORY] = next.programmeHistory.joinToString("")
-            p[PROGRAMME_HISTORY_ON] = next.programmeHistoryOn
-            p[PLAY_IN_SETTINGS] = next.playInSettings
-            p[BIG_LOGOS] = next.bigLogos
-            p[PIN_TIMEOUT] = next.pinTimeoutSec
-            p[ALWAYS_EXTERNAL] = next.alwaysExternalPlayer
-            p[BLACK_ON_SWITCH] = next.blackOnSwitch
-            p[TOUCH_SIDE_GESTURES] = next.touchSideGestures
-            p[FOLLOW_TILT] = next.followTilt
-            p[VIDEO_TEXTURE] = next.videoTextureView
-            p[REPEATS_AS_SOURCES] = next.repeatsAsSources
-            p[FAILOVER] = next.failoverToOtherPlaylists
-            p[FAILOVER_SIBLINGS] = next.failoverWithinPlaylist
-            p[SPORTS_SCORES] = next.sportsScores
-            p[SHOW_SPORTS] = next.showSports
-            p[GROUP_COUNTS] = next.groupCounts
-            p[PLAYLIST_SECTIONS] = next.playlistSections
-            p.setOrRemove(SPORTS_LEAGUES, next.sportsLeagues)
-            p[SPORTS_TEAMS] = next.sportsTeams
-            p[SPORTS_BEST_QUALITY] = next.sportsBestQuality
-            p[SPORTS_HIDE_SCORES] = next.sportsHideScores.name
-            p[SPORTS_PREVIEW] = next.sportsPreview
-            p[SPORTS_LIVE_ONLY] = next.sportsLiveOnly
-            p[RADAR_FAVORITES_ONLY] = next.radarFavoritesOnly
-            p[GOAL_ALERTS] = next.goalAlerts
-            p[ACCENT] = next.accent.name
-            p[BACKGROUND] = next.backgroundTheme.name
-            p[UI_STYLE] = next.uiStyle.name
-            p[FONT_SIZE] = next.fontSize.name
-            p[TRANSPARENCY] = next.panelTransparency
-            p[CLOCK_SIZE] = next.clockSize.name
-            p[CLOCK_DATE] = next.clockShowDate
-            p[STREAM_BADGES] = next.showStreamBadges
-            p[SOLID_INFO_BAR] = next.solidInfoBar
-            p[CLOCK_CORNER] = next.clockCorner.name
-            p[LOGO_STYLE] = next.logoStyle.name
-            p[TWO_LINE_NAMES] = next.twoLineNames
-            p[TWO_LINE_TITLES] = next.twoLineTitles
-            p[GENRE_COLOURS] = next.genreColours
-            p[SHOW_PLAYLIST_GROUP] = next.showPlaylistAndGroup
-            p[SHOW_ALL] = next.showAllChannels
-            p[SHOW_FAVORITES] = next.showFavoritesGroup
-            p[SHOW_RECENT] = next.showRecentGroup
-            p[SHOW_CATCHUP] = next.showCatchupGroup
-            p[PLAIN_NAMES] = next.plainChannelNames
-            p[LOOSE_GUIDE] = next.looseGuideMatch
-            p[GUIDE_ID_ONLY] = next.guideIdOnly
-            p[HOME_WATCH_NEXT] = next.homeWatchNext
-            p[GUIDE_OFFSETS] = next.guideOffsets
-            p[ANIMATIONS] = next.animations
-            p.setOrRemove(LANGUAGE, next.language)
-            p[TV_GUIDE_MINUTES] = next.tvGuideMinutes
-            p[SYNC_REC_DRIVE] = next.recDrive
-            p.setOrRemove(SYNC_REC_DRIVE_REFRESH, next.recDriveRefresh)
-            p.setOrRemove(SYNC_REC_DRIVE_CLIENT, next.recDriveClient)
-            p[SYNC_REC_DRIVE_KEEP_LOCAL] = next.recDriveKeepLocal
-        }
+        store.edit { p -> write(p, transform(read(p))) }
     }
 
     private fun read(p: Preferences) = AppSettings(
@@ -934,219 +762,505 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
         name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default
 
-    private fun <T> androidx.datastore.preferences.core.MutablePreferences.setOrRemove(key: Preferences.Key<T>, value: T?) {
-        if (value == null) remove(key) else this[key] = value
-    }
-
     companion object {
-        private val ACTIVE_PLAYLIST = longPreferencesKey("active_playlist")
-        private val BUFFER = stringPreferencesKey("buffer_preset")
-        private val SOFTWARE_DECODER = booleanPreferencesKey("prefer_software_decoder")
-        private val TUNNELING = booleanPreferencesKey("tunneling")
-        private val HIGHEST_QUALITY = booleanPreferencesKey("highest_quality")
-        private val MATCH_REFRESH = booleanPreferencesKey("match_refresh_rate")
-        private val USER_AGENT = stringPreferencesKey("default_user_agent")
-        private val SHOW_NUMBERS = booleanPreferencesKey("show_channel_numbers")
-        private val SHOW_CLOCK = booleanPreferencesKey("show_clock")
-        private val BANNER_TIMEOUT = intPreferencesKey("banner_timeout_ms")
-        private val LAST_CHANNEL = stringPreferencesKey("last_channel_key")
-        private val LAST_CHANNEL_PLAYLIST = longPreferencesKey("last_channel_playlist")
-        private val LAST_GROUP = stringPreferencesKey("last_group")
-        private val START_FULLSCREEN = booleanPreferencesKey("start_fullscreen")
-        private val FAVORITES_SORT = stringPreferencesKey("favorites_sort")
-        private val NUMBER_FAVORITES = booleanPreferencesKey("number_favorites")
-        private val NUMBER_EACH_GROUP = booleanPreferencesKey("number_each_group")
-        private val RESUME_ON_PHONE = booleanPreferencesKey("resume_on_phone")
-        private val CONFIRM_EXIT = booleanPreferencesKey("confirm_exit")
-        private val GUIDE_BACK_TO_VIDEO = booleanPreferencesKey("guide_back_to_video")
-        private val UP_DOWN = stringPreferencesKey("up_down_mode")
-        private val LEFT_RIGHT_ZAP = booleanPreferencesKey("left_right_zap")
-        private val INVERT_CHANNEL_KEYS = booleanPreferencesKey("invert_channel_keys")
-        private val OK_OPENS_LIST = booleanPreferencesKey("ok_opens_channel_list")
-        private val OK_SHOWS_INFO = booleanPreferencesKey("ok_shows_info")
-        private val WRAP_LISTS = booleanPreferencesKey("wrap_lists")
-        private val MEDIA_BUTTONS = booleanPreferencesKey("media_buttons")
-        private val STATUS_BAR_UPRIGHT = booleanPreferencesKey("status_bar_upright")
-        private val SKIP_HIDDEN_GROUPS = booleanPreferencesKey("skip_hidden_groups")
-        private val ONE_NUMBER_REPEATS = booleanPreferencesKey("one_number_for_repeats")
-        private val AUTO_NEXT_EPISODE = booleanPreferencesKey("auto_next_episode")
-        private val TMDB_KEY = stringPreferencesKey("tmdb_key")
-        private val OMDB_KEY = stringPreferencesKey("omdb_key")
-        private val OPENSUBTITLES_KEY = stringPreferencesKey("opensubtitles_key")
-        private val LEFT_TO_ARCHIVE = booleanPreferencesKey("left_to_archive")
-        private val GUIDE_SCREEN = booleanPreferencesKey("guide_screen")
-        private val AUDIO_LANG = stringPreferencesKey("preferred_audio_language")
-        private val SUBS_FOR_ALL = booleanPreferencesKey("subtitles_for_all")
-        private val TEXT_LANG = stringPreferencesKey("preferred_text_language")
-        private val DISPLAY_MODE = stringPreferencesKey("display_mode")
-        private val ZOOM = intPreferencesKey("zoom_percent")
-        private val AUTO_START = booleanPreferencesKey("auto_start_on_boot")
-        private val EPG_PAST_DAYS = intPreferencesKey("epg_past_days")
-        private val UPDATE_ON_START = booleanPreferencesKey("update_on_start")
-        private val UPDATE_INTERVAL = intPreferencesKey("update_interval_hours")
-        private val RECENT_COUNT = intPreferencesKey("recent_count")
-        private val RECENT_DELAY = intPreferencesKey("recent_delay_sec")
-        private val LIST_SHOW_PROGRAMME = booleanPreferencesKey("list_show_programme")
-        private val LIST_SHOW_DESCRIPTION = booleanPreferencesKey("list_show_description")
-        private val PROGRAMMES_BESIDE_LIST = booleanPreferencesKey("programmes_beside_list")
-        private val GUIDE_HIGHLIGHT = stringPreferencesKey("guide_highlight")
-        private val PANEL_TIMEOUT = intPreferencesKey("panel_timeout_sec")
-        private val CHANNEL_DISPLAY = stringSetPreferencesKey("channel_display_modes")
-        private val CHANNEL_SORT = stringPreferencesKey("channel_sort")
-        private val PLAYLIST_UPDATE = stringPreferencesKey("playlist_update")
-        private val OPEN_ON = stringPreferencesKey("open_playlist_on")
-        private val GUIDE_OVERLAY = booleanPreferencesKey("guide_overlay")
-        private val GUIDE_SMALL_PREVIEW = booleanPreferencesKey("guide_small_preview")
-        private val LIST_PREVIEW = booleanPreferencesKey("list_preview")
-        private val STAY_ON_LIST = booleanPreferencesKey("stay_on_list")
-        private val AUTOPLAY = intPreferencesKey("autoplay_delay_sec")
-        private val OPTION_CARDS = stringPreferencesKey("option_cards")
-        private val HIDDEN_CARDS = stringSetPreferencesKey("hidden_option_cards")
-        private val PREFER_SURROUND = booleanPreferencesKey("prefer_surround")
-        private val ENGLISH_SUBTITLES = booleanPreferencesKey("english_subtitles")
-        private val CHECK_UPDATES = booleanPreferencesKey("check_updates")
-        private val TEST_BUILDS = booleanPreferencesKey("test_builds")
-        private val PIN_HASH = stringPreferencesKey("parental_pin_hash")
-        private val PIN_RECOVERY = stringPreferencesKey("parental_recovery_hash")
-        private val LOCKED_CHANNELS = stringSetPreferencesKey("locked_channels")
-        private val LOCKED_GROUPS = stringSetPreferencesKey("locked_groups")
-        private val LOCKED_PROFILES = stringSetPreferencesKey("locked_profiles")
-        private val SERIES_RECORDINGS = stringSetPreferencesKey("series_recordings")
-        private val CATCHUP_GUESS = booleanPreferencesKey("catchup_guess")
-        private val LOCK_SETTINGS = booleanPreferencesKey("lock_settings")
-        private val REMINDERS = stringSetPreferencesKey("reminders")
-        private val RECORDING_FOLDER = stringPreferencesKey("recording_folder")
-        private val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
-        private val SYNC_MODE = stringPreferencesKey("sync_mode")
-        private val SYNC_AUTO = booleanPreferencesKey("sync_auto")
-        private val SYNC_WEBDAV_URL = stringPreferencesKey("sync_webdav_url")
-        private val SYNC_WEBDAV_USER = stringPreferencesKey("sync_webdav_user")
-        private val SYNC_WEBDAV_PASS = stringPreferencesKey("sync_webdav_pass")
-        private val SYNC_DRIVE_CLIENT_ID = stringPreferencesKey("sync_drive_client_id")
-        private val SYNC_DRIVE_CLIENT_SECRET = stringPreferencesKey("sync_drive_client_secret")
-        private val SYNC_DRIVE_REFRESH = stringPreferencesKey("sync_drive_refresh")
-        private val SYNC_FOLDER = stringPreferencesKey("sync_folder")
-        private val SYNC_BASES = stringPreferencesKey("sync_bases")
-        private val SYNC_LAST_AT = longPreferencesKey("sync_last_at")
-        private val SYNC_LAST_RESULT = stringPreferencesKey("sync_last_result")
+        /** Every key declared below with the type it is stored as (Backup's codes), in order: the settings catalog reads it. */
+        private val declared = LinkedHashMap<String, String>()
+        private fun bool(name: String) = booleanPreferencesKey(name).also { declared[name] = "b" }
+        private fun int(name: String) = intPreferencesKey(name).also { declared[name] = "i" }
+        private fun long(name: String) = longPreferencesKey(name).also { declared[name] = "l" }
+        private fun string(name: String) = stringPreferencesKey(name).also { declared[name] = "s" }
+        private fun stringSet(name: String) = stringSetPreferencesKey(name).also { declared[name] = "ss" }
+
+        /** Each setting key this app stores, by name, with its stored type ("b", "i", "l", "s", "ss"), in declaration order. */
+        val keyTypes: Map<String, String> get() = declared
+
+        /** Every setting as an untouched install stores it (AppSettings()), by key name; a setting with no value is absent. */
+        fun defaultsRaw(): Map<String, Any> =
+            androidx.datastore.preferences.core.mutablePreferencesOf().also { write(it, AppSettings()) }.asMap().mapKeys { it.key.name }
+
+        /** Shared on the account (the household's), as opposed to kept per TV. */
+        fun shared(key: String) = key in SHARED
+
+        private fun <T> androidx.datastore.preferences.core.MutablePreferences.setOrRemoveKey(key: Preferences.Key<T>, value: T?) {
+            if (value == null) remove(key) else this[key] = value
+        }
+
+        private fun write(p: androidx.datastore.preferences.core.MutablePreferences, next: AppSettings) {
+            p.setOrRemoveKey(ACTIVE_PLAYLIST, next.activePlaylistId)
+            p[BUFFER] = next.bufferPreset.name
+            p[SOFTWARE_DECODER] = next.preferSoftwareDecoder
+            p[TUNNELING] = next.tunneling
+            p[HIGHEST_QUALITY] = next.highestQuality
+            p[MATCH_REFRESH] = next.matchRefreshRate
+            p.setOrRemoveKey(USER_AGENT, next.defaultUserAgent)
+            p[SHOW_NUMBERS] = next.showChannelNumbers
+            p[SHOW_CLOCK] = next.showClock
+            p[BANNER_TIMEOUT] = next.bannerTimeoutMs
+            p.setOrRemoveKey(LAST_CHANNEL, next.lastChannelKey)
+            p.setOrRemoveKey(LAST_CHANNEL_PLAYLIST, next.lastChannelPlaylistId)
+            p.setOrRemoveKey(LAST_GROUP, next.lastGroup)
+            p[START_FULLSCREEN] = next.startFullscreen
+            p[FAVORITES_SORT] = next.favoritesSort.name
+            p[NUMBER_FAVORITES] = next.numberFavorites
+            p[NUMBER_EACH_GROUP] = next.numberEachGroup
+            p[RESUME_ON_PHONE] = next.resumeOnPhone
+            p[CONFIRM_EXIT] = next.confirmExit
+            p[GUIDE_BACK_TO_VIDEO] = next.guideBackToVideo
+            p[UP_DOWN] = next.upDownMode.name
+            p[LEFT_RIGHT_ZAP] = next.leftRightZap
+            p[INVERT_CHANNEL_KEYS] = next.invertChannelKeys
+            p[OK_OPENS_LIST] = next.okOpensChannelList
+            p[OK_SHOWS_INFO] = next.okShowsInfo
+            p[WRAP_LISTS] = next.wrapLists
+            p[MEDIA_BUTTONS] = next.mediaButtons
+            p[STATUS_BAR_UPRIGHT] = next.statusBarUpright
+            p[SKIP_HIDDEN_GROUPS] = next.skipHiddenGroups
+            p[ONE_NUMBER_REPEATS] = next.oneNumberForRepeats
+            p[AUTO_NEXT_EPISODE] = next.autoNextEpisode
+            p.setOrRemoveKey(TMDB_KEY, next.tmdbKey)
+            p.setOrRemoveKey(OMDB_KEY, next.omdbKey)
+            p.setOrRemoveKey(OPENSUBTITLES_KEY, next.openSubtitlesKey)
+            p[LEFT_TO_ARCHIVE] = next.leftToArchive
+            p[GUIDE_SCREEN] = next.guideScreen
+            p.setOrRemoveKey(AUDIO_LANG, next.preferredAudioLanguage)
+            p[SUBS_FOR_ALL] = next.subtitlesForAll
+            p.setOrRemoveKey(TEXT_LANG, next.preferredTextLanguage)
+            p[DISPLAY_MODE] = next.displayMode.name
+            p[ZOOM] = next.zoomPercent
+            p[AUTO_START] = next.autoStartOnBoot
+            p[EPG_PAST_DAYS] = next.epgPastDays
+            p[UPDATE_ON_START] = next.updateOnStart
+            p[UPDATE_INTERVAL] = next.updateIntervalHours
+            p[RECENT_COUNT] = next.recentCount
+            p[RECENT_DELAY] = next.recentDelaySec
+            p[LIST_SHOW_PROGRAMME] = next.listShowProgramme
+            p[LIST_SHOW_DESCRIPTION] = next.listShowDescription
+            p[PROGRAMMES_BESIDE_LIST] = next.programmesBesideList
+            p[GUIDE_HIGHLIGHT] = next.guideHighlight.name
+            p[PANEL_TIMEOUT] = next.panelTimeoutSec
+            p[CHANNEL_DISPLAY] = next.channelDisplayModes.map { (k, v) -> "${v.name}=$k" }.toSet()
+            p[CHANNEL_SORT] = next.channelSort.name
+            p[PLAYLIST_UPDATE] = next.playlistUpdate.name
+            p[OPEN_ON] = next.openPlaylistOn.name
+            p[GUIDE_OVERLAY] = next.guideOverlay
+            p[GUIDE_SMALL_PREVIEW] = next.guideSmallPreview
+            p[LIST_PREVIEW] = next.listPreview
+            p[STAY_ON_LIST] = next.stayOnList
+            p[AUTOPLAY] = next.autoplayDelaySec
+            p[OPTION_CARDS] = next.optionCards.joinToString(",")
+            p[HIDDEN_CARDS] = next.hiddenOptionCards
+            p[PREFER_SURROUND] = next.preferSurround
+            p[ENGLISH_SUBTITLES] = next.englishSubtitles
+            p[CHECK_UPDATES] = next.checkUpdates
+            p[TEST_BUILDS] = next.testBuilds
+            p[AUTO_INSTALL_UPDATES] = next.autoInstallUpdates
+            p.setOrRemoveKey(PIN_HASH, next.pinHash)
+            p.setOrRemoveKey(PIN_RECOVERY, next.pinRecoveryHash)
+            p[LOCKED_CHANNELS] = next.lockedChannels
+            p[LOCKED_GROUPS] = next.lockedGroups
+            p[LOCKED_PROFILES] = next.lockedProfiles
+            p[SERIES_RECORDINGS] = next.seriesRecordings
+            p[CATCHUP_GUESS] = next.catchupGuess
+            p[LOCK_SETTINGS] = next.lockSettings
+            p[REMINDERS] = next.reminders
+            p.setOrRemoveKey(RECORDING_FOLDER, next.recordingFolder)
+            p[LAST_UPDATE_CHECK] = next.lastUpdateCheck
+            p[SYNC_MODE] = next.syncMode
+            p[SYNC_AUTO] = next.syncAuto
+            p.setOrRemoveKey(SYNC_WEBDAV_URL, next.syncWebdavUrl)
+            p.setOrRemoveKey(SYNC_WEBDAV_USER, next.syncWebdavUser)
+            p.setOrRemoveKey(SYNC_WEBDAV_PASS, next.syncWebdavPass)
+            p.setOrRemoveKey(SYNC_DRIVE_CLIENT_ID, next.syncDriveClientId)
+            p.setOrRemoveKey(SYNC_DRIVE_CLIENT_SECRET, next.syncDriveClientSecret)
+            p.setOrRemoveKey(SYNC_DRIVE_REFRESH, next.syncDriveRefresh)
+            p.setOrRemoveKey(SYNC_FOLDER, next.syncFolder)
+            p.setOrRemoveKey(SYNC_BASES, next.syncBases)
+            p[SYNC_LAST_AT] = next.syncLastAt
+            p.setOrRemoveKey(SYNC_LAST_RESULT, next.syncLastResult)
+            p.setOrRemoveKey(SKIPPED_UPDATE, next.skippedUpdate)
+            p[AUDIO_OFFSET] = next.audioOffsetMs
+            p[PIP_ON_HOME] = next.pipOnHome
+            p[BACKGROUND_PLAYBACK] = next.backgroundPlayback
+            p[BUTTON_ACTIONS] = app.tiviate.ui.player.RemoteButtons.encode(next.buttonActions)
+            p[BUTTON_DOUBLE_ACTIONS] = app.tiviate.ui.player.RemoteButtons.encode(next.buttonDoubleActions)
+            p[BUTTON_LONG_ACTIONS] = app.tiviate.ui.player.RemoteButtons.encode(next.buttonLongActions)
+            p[REMOTE_ADVANCED] = next.remoteAdvanced
+            p[LOADING_SPINNER] = next.loadingSpinner
+            p[RECORDING_ALLOWED] = next.recordingAllowed
+            p[RECORD_EARLY] = next.recordEarlyMin
+            p[RECORD_LATE] = next.recordLateMin
+            p[AUTO_DELETE_KEEP_LAST] = next.autoDeleteKeepLast
+            p[AUTO_DELETE_PER_SERIES] = next.autoDeleteKeepLastPerSeries
+            p[AUTO_DELETE_DAYS] = next.autoDeleteAfterDays
+            p[AUTO_DELETE_FREE_GB] = next.autoDeleteBelowFreeGb
+            p[RECORDINGS_SORT] = next.recordingsSort
+            p[FILM_SPEED] = next.filmSpeed
+            p[MULTIVIEW_BIG] = next.multiViewBig
+            p[MULTIVIEW_TWO] = next.multiViewTwo
+            p.setOrRemoveKey(MULTIVIEW_LAYOUT, next.multiViewLayout)
+            p[DOWNLOADS] = next.downloads
+            p[LIVE_REWIND] = next.liveRewind
+            p[LIVE_REWIND_MIN] = next.liveRewindMinutes
+            p[REWIND_CHANNELS] = next.rewindChannels // Sedate rewind-channels
+            p[REWIND_KEEP_SEC] = next.rewindKeepSec
+            p[ARCHIVE_SKIP] = next.archiveSkipSec
+            p[STILL_WATCHING_LIVE] = next.stillWatchingLiveHours
+            p[AUTO_CRASH_REPORTS] = next.autoCrashReports
+            p[PROFILES] = next.profiles
+            p.setOrRemoveKey(ACTIVE_PROFILE, next.activeProfileId)
+            p[REMINDER_LEAD] = next.reminderLeadMinutes
+            p[REMINDER_AUTO_SWITCH] = next.reminderAutoSwitch
+            p.setOrRemoveKey(GUIDE_FONT_SIZE, next.guideFontSize?.name)
+            p[PHONE_GUIDE_MINUTES] = next.phoneGuideMinutes
+            p[SEARCH_FAVORITES_FIRST] = next.searchFavoritesFirst
+            p[SEARCH_HISTORY_ON] = next.searchHistoryOn
+            p[RECENT_SEARCHES] = next.recentSearches.joinToString("")
+            p[PREFER_SOFTWARE_AUDIO] = next.preferSoftwareAudio
+            p[GUIDE_DESCRIPTIONS] = next.guideDescriptions
+            p[UPDATE_ON_SWITCH] = next.updateOnSwitch
+            p[FAVORITES_ONLY] = next.favoritesOnly
+            p[SEARCH_LIBRARY] = next.searchLibrary
+            p[UNLOCK_MINUTES] = next.unlockMinutes
+            p[PIN_LOCKOUT] = next.pinLockout
+            p.setOrRemoveKey(UDP_PROXY, next.udpProxy)
+            p[AUDIO_PASSTHROUGH] = next.audioPassthrough
+            p[STEREO_UPMIX] = next.stereoUpmix
+            p[GUIDE_LOGOS_FIRST] = next.guideLogosFirst
+            p.setOrRemoveKey(LOGO_FOLDER, next.logoFolder)
+            p[PROGRAMME_HISTORY] = next.programmeHistory.joinToString("")
+            p[PROGRAMME_HISTORY_ON] = next.programmeHistoryOn
+            p[PLAY_IN_SETTINGS] = next.playInSettings
+            p[BIG_LOGOS] = next.bigLogos
+            p[PIN_TIMEOUT] = next.pinTimeoutSec
+            p[ALWAYS_EXTERNAL] = next.alwaysExternalPlayer
+            p[BLACK_ON_SWITCH] = next.blackOnSwitch
+            p[TOUCH_SIDE_GESTURES] = next.touchSideGestures
+            p[FOLLOW_TILT] = next.followTilt
+            p[VIDEO_TEXTURE] = next.videoTextureView
+            p[REPEATS_AS_SOURCES] = next.repeatsAsSources
+            p[FAILOVER] = next.failoverToOtherPlaylists
+            p[FAILOVER_SIBLINGS] = next.failoverWithinPlaylist
+            p[SPORTS_SCORES] = next.sportsScores
+            p[SHOW_SPORTS] = next.showSports
+            p[GROUP_COUNTS] = next.groupCounts
+            p[PLAYLIST_SECTIONS] = next.playlistSections
+            p.setOrRemoveKey(SPORTS_LEAGUES, next.sportsLeagues)
+            p[SPORTS_TEAMS] = next.sportsTeams
+            p[SPORTS_BEST_QUALITY] = next.sportsBestQuality
+            p[SPORTS_HIDE_SCORES] = next.sportsHideScores.name
+            p[SPORTS_PREVIEW] = next.sportsPreview
+            p[SPORTS_LIVE_ONLY] = next.sportsLiveOnly
+            p[RADAR_FAVORITES_ONLY] = next.radarFavoritesOnly
+            p[GOAL_ALERTS] = next.goalAlerts
+            p[ACCENT] = next.accent.name
+            p[BACKGROUND] = next.backgroundTheme.name
+            p[UI_STYLE] = next.uiStyle.name
+            p[FONT_SIZE] = next.fontSize.name
+            p[TRANSPARENCY] = next.panelTransparency
+            p[CLOCK_SIZE] = next.clockSize.name
+            p[CLOCK_DATE] = next.clockShowDate
+            p[STREAM_BADGES] = next.showStreamBadges
+            p[SOLID_INFO_BAR] = next.solidInfoBar
+            p[CLOCK_CORNER] = next.clockCorner.name
+            p[LOGO_STYLE] = next.logoStyle.name
+            p[TWO_LINE_NAMES] = next.twoLineNames
+            p[TWO_LINE_TITLES] = next.twoLineTitles
+            p[GENRE_COLOURS] = next.genreColours
+            p[SHOW_PLAYLIST_GROUP] = next.showPlaylistAndGroup
+            p[SHOW_ALL] = next.showAllChannels
+            p[SHOW_FAVORITES] = next.showFavoritesGroup
+            p[SHOW_RECENT] = next.showRecentGroup
+            p[SHOW_CATCHUP] = next.showCatchupGroup
+            p[PLAIN_NAMES] = next.plainChannelNames
+            p[LOOSE_GUIDE] = next.looseGuideMatch
+            p[GUIDE_ID_ONLY] = next.guideIdOnly
+            p[HOME_WATCH_NEXT] = next.homeWatchNext
+            p[GUIDE_OFFSETS] = next.guideOffsets
+            p[ANIMATIONS] = next.animations
+            p.setOrRemoveKey(LANGUAGE, next.language)
+            p[TV_GUIDE_MINUTES] = next.tvGuideMinutes
+            p[SYNC_REC_DRIVE] = next.recDrive
+            p.setOrRemoveKey(SYNC_REC_DRIVE_REFRESH, next.recDriveRefresh)
+            p.setOrRemoveKey(SYNC_REC_DRIVE_CLIENT, next.recDriveClient)
+            p[SYNC_REC_DRIVE_KEEP_LOCAL] = next.recDriveKeepLocal
+        }
+
+        private val ACTIVE_PLAYLIST =long("active_playlist")
+        private val BUFFER = string("buffer_preset")
+        private val SOFTWARE_DECODER = bool("prefer_software_decoder")
+        private val TUNNELING = bool("tunneling")
+        private val HIGHEST_QUALITY = bool("highest_quality")
+        private val MATCH_REFRESH = bool("match_refresh_rate")
+        private val USER_AGENT = string("default_user_agent")
+        private val SHOW_NUMBERS = bool("show_channel_numbers")
+        private val SHOW_CLOCK = bool("show_clock")
+        private val BANNER_TIMEOUT = int("banner_timeout_ms")
+        private val LAST_CHANNEL = string("last_channel_key")
+        private val LAST_CHANNEL_PLAYLIST = long("last_channel_playlist")
+        private val LAST_GROUP = string("last_group")
+        private val START_FULLSCREEN = bool("start_fullscreen")
+        private val FAVORITES_SORT = string("favorites_sort")
+        private val NUMBER_FAVORITES = bool("number_favorites")
+        private val NUMBER_EACH_GROUP = bool("number_each_group")
+        private val RESUME_ON_PHONE = bool("resume_on_phone")
+        private val CONFIRM_EXIT = bool("confirm_exit")
+        private val GUIDE_BACK_TO_VIDEO = bool("guide_back_to_video")
+        private val UP_DOWN = string("up_down_mode")
+        private val LEFT_RIGHT_ZAP = bool("left_right_zap")
+        private val INVERT_CHANNEL_KEYS = bool("invert_channel_keys")
+        private val OK_OPENS_LIST = bool("ok_opens_channel_list")
+        private val OK_SHOWS_INFO = bool("ok_shows_info")
+        private val WRAP_LISTS = bool("wrap_lists")
+        private val MEDIA_BUTTONS = bool("media_buttons")
+        private val STATUS_BAR_UPRIGHT = bool("status_bar_upright")
+        private val SKIP_HIDDEN_GROUPS = bool("skip_hidden_groups")
+        private val ONE_NUMBER_REPEATS = bool("one_number_for_repeats")
+        private val AUTO_NEXT_EPISODE = bool("auto_next_episode")
+        private val TMDB_KEY = string("tmdb_key")
+        private val OMDB_KEY = string("omdb_key")
+        private val OPENSUBTITLES_KEY = string("opensubtitles_key")
+        private val LEFT_TO_ARCHIVE = bool("left_to_archive")
+        private val GUIDE_SCREEN = bool("guide_screen")
+        private val AUDIO_LANG = string("preferred_audio_language")
+        private val SUBS_FOR_ALL = bool("subtitles_for_all")
+        private val TEXT_LANG = string("preferred_text_language")
+        private val DISPLAY_MODE = string("display_mode")
+        private val ZOOM = int("zoom_percent")
+        private val AUTO_START = bool("auto_start_on_boot")
+        private val EPG_PAST_DAYS = int("epg_past_days")
+        private val UPDATE_ON_START = bool("update_on_start")
+        private val UPDATE_INTERVAL = int("update_interval_hours")
+        private val RECENT_COUNT = int("recent_count")
+        private val RECENT_DELAY = int("recent_delay_sec")
+        private val LIST_SHOW_PROGRAMME = bool("list_show_programme")
+        private val LIST_SHOW_DESCRIPTION = bool("list_show_description")
+        private val PROGRAMMES_BESIDE_LIST = bool("programmes_beside_list")
+        private val GUIDE_HIGHLIGHT = string("guide_highlight")
+        private val PANEL_TIMEOUT = int("panel_timeout_sec")
+        private val CHANNEL_DISPLAY = stringSet("channel_display_modes")
+        private val CHANNEL_SORT = string("channel_sort")
+        private val PLAYLIST_UPDATE = string("playlist_update")
+        private val OPEN_ON = string("open_playlist_on")
+        private val GUIDE_OVERLAY = bool("guide_overlay")
+        private val GUIDE_SMALL_PREVIEW = bool("guide_small_preview")
+        private val LIST_PREVIEW = bool("list_preview")
+        private val STAY_ON_LIST = bool("stay_on_list")
+        private val AUTOPLAY = int("autoplay_delay_sec")
+        private val OPTION_CARDS = string("option_cards")
+        private val HIDDEN_CARDS = stringSet("hidden_option_cards")
+        private val PREFER_SURROUND = bool("prefer_surround")
+        private val ENGLISH_SUBTITLES = bool("english_subtitles")
+        private val CHECK_UPDATES = bool("check_updates")
+        private val TEST_BUILDS = bool("test_builds")
+        private val PIN_HASH = string("parental_pin_hash")
+        private val PIN_RECOVERY = string("parental_recovery_hash")
+        private val LOCKED_CHANNELS = stringSet("locked_channels")
+        private val LOCKED_GROUPS = stringSet("locked_groups")
+        private val LOCKED_PROFILES = stringSet("locked_profiles")
+        private val SERIES_RECORDINGS = stringSet("series_recordings")
+        private val CATCHUP_GUESS = bool("catchup_guess")
+        private val LOCK_SETTINGS = bool("lock_settings")
+        private val REMINDERS = stringSet("reminders")
+        private val RECORDING_FOLDER = string("recording_folder")
+        private val LAST_UPDATE_CHECK = long("last_update_check")
+        private val SYNC_MODE = string("sync_mode")
+        private val SYNC_AUTO = bool("sync_auto")
+        private val SYNC_WEBDAV_URL = string("sync_webdav_url")
+        private val SYNC_WEBDAV_USER = string("sync_webdav_user")
+        private val SYNC_WEBDAV_PASS = string("sync_webdav_pass")
+        private val SYNC_DRIVE_CLIENT_ID = string("sync_drive_client_id")
+        private val SYNC_DRIVE_CLIENT_SECRET = string("sync_drive_client_secret")
+        private val SYNC_DRIVE_REFRESH = string("sync_drive_refresh")
+        private val SYNC_FOLDER = string("sync_folder")
+        private val SYNC_BASES = string("sync_bases")
+        private val SYNC_LAST_AT = long("sync_last_at")
+        private val SYNC_LAST_RESULT = string("sync_last_result")
         /** Settings this device keeps to itself: never in a backup or a synced setup. */
         fun deviceOnly(key: String) = key.startsWith("sync_") || key == "last_update_check"
-        /** Also left out of a synced setup (a backup keeps them): where this device is, its profile and folders, its upgrade step. */
-        fun syncLocal(key: String) = deviceOnly(key) || key in SYNC_LOCAL
-        private val SYNC_LOCAL = setOf(
-            "last_channel_key", "last_channel_playlist", "last_group", "active_profile", "recording_folder", "logo_folder",
-            "defaults_version", "skipped_update",
+        /**
+         * Also left out of a synced setup and of the account (a backup keeps them). An allow-list: only the settings in
+         * [SHARED] travel, so a setting added later stays on each TV until someone decides it should be shared.
+         */
+        fun syncLocal(key: String) = deviceOnly(key) || key !in SHARED
+
+        /** Settings the TVs of a household share: how lists, the guide and the player behave, the look, the parental lock. */
+        private val SHARED = setOf(
+            "default_user_agent", "show_channel_numbers", "show_clock", "banner_timeout_ms", "start_fullscreen",
+            "favorites_sort", "number_favorites", "number_each_group", "confirm_exit", "guide_back_to_video",
+            "wrap_lists", "skip_hidden_groups", "one_number_for_repeats", "auto_next_episode", "tmdb_key", "omdb_key",
+            "opensubtitles_key", "left_to_archive", "guide_screen", "preferred_audio_language", "subtitles_for_all",
+            "preferred_text_language", "update_on_start", "update_interval_hours", "recent_count", "recent_delay_sec",
+            "list_show_programme", "list_show_description", "programmes_beside_list", "guide_highlight",
+            "panel_timeout_sec", "channel_display_modes", "channel_sort", "playlist_update", "open_playlist_on",
+            "guide_overlay", "guide_small_preview", "list_preview", "stay_on_list", "autoplay_delay_sec",
+            "option_cards", "hidden_option_cards", "english_subtitles", "parental_pin_hash", "parental_recovery_hash",
+            "locked_channels", "locked_groups", "locked_profiles", "catchup_guess", "lock_settings", "reminders",
+            "archive_skip_sec", "still_watching_live_hours", "profiles", "reminder_lead_minutes",
+            "reminder_auto_switch", "search_favorites_first", "search_history_on", "guide_descriptions",
+            "update_on_switch", "favorites_only", "search_library", "unlock_minutes", "pin_lockout",
+            "guide_logos_first", "programme_history_on", "play_in_settings", "pin_timeout_sec", "show_sports",
+            "group_counts", "playlist_sections", "failover_to_other_playlists", "failover_within_playlist",
+            "repeats_as_sources", "sports_scores", "sports_leagues", "sports_teams", "sports_best_quality",
+            "sports_hide_scores", "sports_preview", "sports_live_only", "radar_favorites_only", "goal_alerts",
+            "accent", "background_theme", "ui_style", "panel_transparency", "clock_show_date", "show_stream_badges",
+            "solid_info_bar", "clock_corner", "logo_style", "two_line_names", "two_line_titles", "genre_colours",
+            "show_playlist_and_group", "show_all_channels", "show_favorites_group", "show_recent_group",
+            "show_catchup_group", "plain_channel_names", "loose_guide_match", "guide_id_only", "home_watch_next",
+            "language",
+            // Moved from per-TV (Sedate TV, December 2026): how the remote's keys behave, sizes and motion are preferences.
+            "up_down_mode", "left_right_zap", "ok_opens_channel_list", "ok_shows_info", "invert_channel_keys", "font_size",
+            "guide_font_size", "clock_size", "big_logos", "animations", "loading_spinner", "live_rewind", "live_rewind_minutes",
+            "epg_past_days", "tv_guide_minutes", "auto_start_on_boot",
         )
-        private val SKIPPED_UPDATE = stringPreferencesKey("skipped_update")
-        private val AUDIO_OFFSET = intPreferencesKey("audio_offset_ms")
-        private val PIP_ON_HOME = booleanPreferencesKey("pip_on_home")
-        private val BACKGROUND_PLAYBACK = booleanPreferencesKey("background_playback")
-        private val BUTTON_ACTIONS = stringSetPreferencesKey("button_actions")
-        private val BUTTON_DOUBLE_ACTIONS = stringSetPreferencesKey("button_actions_double")
-        private val BUTTON_LONG_ACTIONS = stringSetPreferencesKey("button_actions_long")
-        private val REMOTE_ADVANCED = booleanPreferencesKey("remote_advanced")
-        private val LOADING_SPINNER = booleanPreferencesKey("loading_spinner")
-        private val RECORDING_ALLOWED = booleanPreferencesKey("recording_allowed")
-        private val RECORD_EARLY = intPreferencesKey("record_early_min")
-        private val RECORD_LATE = intPreferencesKey("record_late_min")
-        private val FILM_SPEED = booleanPreferencesKey("film_speed")
-        private val MULTIVIEW_BIG = booleanPreferencesKey("multiview_big")
-        private val MULTIVIEW_TWO = booleanPreferencesKey("multiview_two")
-        private val DOWNLOADS = booleanPreferencesKey("downloads")
-        private val DEFAULTS_VERSION = intPreferencesKey("defaults_version")
-        private val LIVE_REWIND = booleanPreferencesKey("live_rewind")
-        private val LIVE_REWIND_MIN = intPreferencesKey("live_rewind_minutes")
-        private val ARCHIVE_SKIP = intPreferencesKey("archive_skip_sec")
-        private val STILL_WATCHING_LIVE = intPreferencesKey("still_watching_live_hours")
-        private val AUTO_CRASH_REPORTS = booleanPreferencesKey("auto_crash_reports")
-        private val PROFILES = booleanPreferencesKey("profiles")
-        private val ACTIVE_PROFILE = longPreferencesKey("active_profile")
-        private val REMINDER_LEAD = intPreferencesKey("reminder_lead_minutes")
-        private val REMINDER_AUTO_SWITCH = booleanPreferencesKey("reminder_auto_switch")
-        private val GUIDE_FONT_SIZE = stringPreferencesKey("guide_font_size")
-        private val PHONE_GUIDE_MINUTES = intPreferencesKey("phone_guide_minutes")
-        private val SEARCH_FAVORITES_FIRST = booleanPreferencesKey("search_favorites_first")
-        private val SEARCH_HISTORY_ON = booleanPreferencesKey("search_history_on")
-        private val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
-        private val PREFER_SOFTWARE_AUDIO = booleanPreferencesKey("prefer_software_audio")
-        private val GUIDE_DESCRIPTIONS = booleanPreferencesKey("guide_descriptions")
-        private val UPDATE_ON_SWITCH = booleanPreferencesKey("update_on_switch")
-        private val FAVORITES_ONLY = booleanPreferencesKey("favorites_only")
-        private val SEARCH_LIBRARY = booleanPreferencesKey("search_library")
-        private val UNLOCK_MINUTES = intPreferencesKey("unlock_minutes")
-        private val PIN_LOCKOUT = booleanPreferencesKey("pin_lockout")
-        private val UDP_PROXY = stringPreferencesKey("udp_proxy")
-        private val AUDIO_PASSTHROUGH = booleanPreferencesKey("audio_passthrough")
-        private val STEREO_UPMIX = booleanPreferencesKey("stereo_upmix")
-        private val GUIDE_LOGOS_FIRST = booleanPreferencesKey("guide_logos_first")
-        private val LOGO_FOLDER = stringPreferencesKey("logo_folder")
-        private val PROGRAMME_HISTORY = stringPreferencesKey("programme_history")
-        private val PROGRAMME_HISTORY_ON = booleanPreferencesKey("programme_history_on")
-        private val PLAY_IN_SETTINGS = booleanPreferencesKey("play_in_settings")
-        private val BIG_LOGOS = booleanPreferencesKey("big_logos")
-        private val PIN_TIMEOUT = intPreferencesKey("pin_timeout_sec")
-        private val ALWAYS_EXTERNAL = booleanPreferencesKey("always_external_player")
-        private val BLACK_ON_SWITCH = booleanPreferencesKey("black_on_switch")
-        private val TOUCH_SIDE_GESTURES = booleanPreferencesKey("touch_side_gestures")
-        private val FOLLOW_TILT = booleanPreferencesKey("follow_tilt")
-        private val SHOW_SPORTS = booleanPreferencesKey("show_sports")
-        private val GROUP_COUNTS = booleanPreferencesKey("group_counts")
-        private val PLAYLIST_SECTIONS = booleanPreferencesKey("playlist_sections")
-        private val VIDEO_TEXTURE = booleanPreferencesKey("video_texture_view")
-        private val FAILOVER = booleanPreferencesKey("failover_to_other_playlists")
-        private val FAILOVER_SIBLINGS = booleanPreferencesKey("failover_within_playlist")
-        private val REPEATS_AS_SOURCES = booleanPreferencesKey("repeats_as_sources")
-        private val SPORTS_SCORES = booleanPreferencesKey("sports_scores")
-        private val SPORTS_LEAGUES = stringSetPreferencesKey("sports_leagues")
-        private val SPORTS_TEAMS = stringSetPreferencesKey("sports_teams")
-        private val SPORTS_BEST_QUALITY = booleanPreferencesKey("sports_best_quality")
-        private val SPORTS_HIDE_SCORES = stringPreferencesKey("sports_hide_scores")
-        private val SPORTS_PREVIEW = booleanPreferencesKey("sports_preview")
-        private val SPORTS_LIVE_ONLY = booleanPreferencesKey("sports_live_only")
-        private val RADAR_FAVORITES_ONLY = booleanPreferencesKey("radar_favorites_only")
-        private val GOAL_ALERTS = booleanPreferencesKey("goal_alerts")
-        private val ACCENT = stringPreferencesKey("accent")
-        private val BACKGROUND = stringPreferencesKey("background_theme")
-        private val UI_STYLE = stringPreferencesKey("ui_style")
-        private val FONT_SIZE = stringPreferencesKey("font_size")
-        private val TRANSPARENCY = intPreferencesKey("panel_transparency")
-        private val CLOCK_SIZE = stringPreferencesKey("clock_size")
-        private val CLOCK_DATE = booleanPreferencesKey("clock_show_date")
-        private val STREAM_BADGES = booleanPreferencesKey("show_stream_badges")
-        private val SOLID_INFO_BAR = booleanPreferencesKey("solid_info_bar")
-        private val CLOCK_CORNER = stringPreferencesKey("clock_corner")
-        private val LOGO_STYLE = stringPreferencesKey("logo_style")
-        private val TWO_LINE_NAMES = booleanPreferencesKey("two_line_names")
-        private val TWO_LINE_TITLES = booleanPreferencesKey("two_line_titles")
-        private val GENRE_COLOURS = booleanPreferencesKey("genre_colours")
-        private val SHOW_PLAYLIST_GROUP = booleanPreferencesKey("show_playlist_and_group")
-        private val SHOW_ALL = booleanPreferencesKey("show_all_channels")
-        private val SHOW_FAVORITES = booleanPreferencesKey("show_favorites_group")
-        private val SHOW_RECENT = booleanPreferencesKey("show_recent_group")
-        private val SHOW_CATCHUP = booleanPreferencesKey("show_catchup_group")
-        private val PLAIN_NAMES = booleanPreferencesKey("plain_channel_names")
-        private val LOOSE_GUIDE = booleanPreferencesKey("loose_guide_match")
-        private val GUIDE_ID_ONLY = booleanPreferencesKey("guide_id_only")
-        private val HOME_WATCH_NEXT = booleanPreferencesKey("home_watch_next")
-        private val GUIDE_OFFSETS = stringSetPreferencesKey("guide_channel_offsets")
-        private val ANIMATIONS = booleanPreferencesKey("animations")
-        private val LANGUAGE = stringPreferencesKey("language")
-        private val TV_GUIDE_MINUTES = intPreferencesKey("tv_guide_minutes")
-        private val MULTIVIEW_LAYOUT = stringPreferencesKey("multiview_layout")
+
+        /**
+         * Settings each TV keeps to itself, and why (not used by [syncLocal], which goes by [SHARED]; kept so a review
+         * sees every setting on one side or the other). When it was not clear whether a setting depends on the box, it
+         * is here: a shared setting copied onto the wrong hardware is worse than one set twice. On a Sedate TV account
+         * these still go to the account, in this box's own document (data/account/BoxSettings.kt), except the ones
+         * BoxSettings never stores.
+         */
+        @Suppress("unused")
+        private val SYNC_LOCAL = setOf(
+            // Where this TV is: its last channel, group and playlist, the profile watching here, the recent searches.
+            "last_channel_key", "last_channel_playlist", "last_group", "active_playlist", "active_profile",
+            "recent_searches", "programme_history",
+            // Folders on this TV's own storage.
+            "recording_folder", "logo_folder",
+            // This install's upgrade and update state, and whether it sends its own crash reports.
+            "defaults_version", "skipped_update", "check_updates", "test_builds", "auto_crash_reports",
+            // Picture and decoding: they depend on the box's chip, its HDMI link and the screen it drives.
+            "buffer_preset", "prefer_software_decoder", "tunneling", "highest_quality", "match_refresh_rate", "display_mode",
+            "zoom_percent", "video_texture_view", "film_speed", "black_on_switch", "multiview_big",
+            "multiview_two", "multiview_layout", "rewind_channels", "rewind_keep_sec",
+            // Sound: the amplifier or soundbar on this TV and its delay.
+            "audio_offset_ms", "prefer_surround", "audio_passthrough", "stereo_upmix", "prefer_software_audio",
+            // The remote in this room: button maps and how the keys behave.
+            "button_actions", "button_actions_double", "button_actions_long", "remote_advanced", "media_buttons",
+            // A phone or tablet is held, not watched across a room.
+            "resume_on_phone", "status_bar_upright", "touch_side_gestures", "follow_tilt", "phone_guide_minutes",
+            // What this system allows: picture in picture, playing in the background, starting with the box, other players.
+            "pip_on_home", "background_playback", "always_external_player",
+            // This install's own updates.
+            "auto_install_updates",
+            // Recording stays on the TV that records: two TVs must never record the same series from a shared rule.
+            "recording_allowed", "record_early_min", "record_late_min", "series_recordings", "downloads",
+            // What this TV's recordings storage keeps, and how its Recordings list is ordered.
+            "auto_delete_keep_last", "auto_delete_keep_last_per_series", "auto_delete_after_days", "auto_delete_below_free_gb",
+            "recordings_sort",
+            // A proxy on this TV's network, and guide time offsets that name this TV's own guide source numbers.
+            "udp_proxy", "guide_channel_offsets",
+        )
+        private val SKIPPED_UPDATE = string("skipped_update")
+        private val AUDIO_OFFSET = int("audio_offset_ms")
+        private val PIP_ON_HOME = bool("pip_on_home")
+        private val BACKGROUND_PLAYBACK = bool("background_playback")
+        private val BUTTON_ACTIONS = stringSet("button_actions")
+        private val BUTTON_DOUBLE_ACTIONS = stringSet("button_actions_double")
+        private val BUTTON_LONG_ACTIONS = stringSet("button_actions_long")
+        private val REMOTE_ADVANCED = bool("remote_advanced")
+        private val LOADING_SPINNER = bool("loading_spinner")
+        private val RECORDING_ALLOWED = bool("recording_allowed")
+        private val RECORD_EARLY = int("record_early_min")
+        private val RECORD_LATE = int("record_late_min")
+        private val FILM_SPEED = bool("film_speed")
+        private val MULTIVIEW_BIG = bool("multiview_big")
+        private val MULTIVIEW_TWO = bool("multiview_two")
+        private val DOWNLOADS = bool("downloads")
+        private val DEFAULTS_VERSION = int("defaults_version")
+        private val LIVE_REWIND = bool("live_rewind")
+        private val LIVE_REWIND_MIN = int("live_rewind_minutes")
+        private val ARCHIVE_SKIP = int("archive_skip_sec")
+        private val STILL_WATCHING_LIVE = int("still_watching_live_hours")
+        private val AUTO_CRASH_REPORTS = bool("auto_crash_reports")
+        private val PROFILES = bool("profiles")
+        private val ACTIVE_PROFILE = long("active_profile")
+        private val REMINDER_LEAD = int("reminder_lead_minutes")
+        private val REMINDER_AUTO_SWITCH = bool("reminder_auto_switch")
+        private val GUIDE_FONT_SIZE = string("guide_font_size")
+        private val PHONE_GUIDE_MINUTES = int("phone_guide_minutes")
+        private val SEARCH_FAVORITES_FIRST = bool("search_favorites_first")
+        private val SEARCH_HISTORY_ON = bool("search_history_on")
+        private val RECENT_SEARCHES = string("recent_searches")
+        private val PREFER_SOFTWARE_AUDIO = bool("prefer_software_audio")
+        private val GUIDE_DESCRIPTIONS = bool("guide_descriptions")
+        private val UPDATE_ON_SWITCH = bool("update_on_switch")
+        private val FAVORITES_ONLY = bool("favorites_only")
+        private val SEARCH_LIBRARY = bool("search_library")
+        private val UNLOCK_MINUTES = int("unlock_minutes")
+        private val PIN_LOCKOUT = bool("pin_lockout")
+        private val UDP_PROXY = string("udp_proxy")
+        private val AUDIO_PASSTHROUGH = bool("audio_passthrough")
+        private val STEREO_UPMIX = bool("stereo_upmix")
+        private val GUIDE_LOGOS_FIRST = bool("guide_logos_first")
+        private val LOGO_FOLDER = string("logo_folder")
+        private val PROGRAMME_HISTORY = string("programme_history")
+        private val PROGRAMME_HISTORY_ON = bool("programme_history_on")
+        private val PLAY_IN_SETTINGS = bool("play_in_settings")
+        private val BIG_LOGOS = bool("big_logos")
+        private val PIN_TIMEOUT = int("pin_timeout_sec")
+        private val ALWAYS_EXTERNAL = bool("always_external_player")
+        private val BLACK_ON_SWITCH = bool("black_on_switch")
+        private val TOUCH_SIDE_GESTURES = bool("touch_side_gestures")
+        private val FOLLOW_TILT = bool("follow_tilt")
+        private val SHOW_SPORTS = bool("show_sports")
+        private val GROUP_COUNTS = bool("group_counts")
+        private val PLAYLIST_SECTIONS = bool("playlist_sections")
+        private val VIDEO_TEXTURE = bool("video_texture_view")
+        private val FAILOVER = bool("failover_to_other_playlists")
+        private val FAILOVER_SIBLINGS = bool("failover_within_playlist")
+        private val REPEATS_AS_SOURCES = bool("repeats_as_sources")
+        private val SPORTS_SCORES = bool("sports_scores")
+        private val SPORTS_LEAGUES = stringSet("sports_leagues")
+        private val SPORTS_TEAMS = stringSet("sports_teams")
+        private val SPORTS_BEST_QUALITY = bool("sports_best_quality")
+        private val SPORTS_HIDE_SCORES = string("sports_hide_scores")
+        private val SPORTS_PREVIEW = bool("sports_preview")
+        private val SPORTS_LIVE_ONLY = bool("sports_live_only")
+        private val RADAR_FAVORITES_ONLY = bool("radar_favorites_only")
+        private val GOAL_ALERTS = bool("goal_alerts")
+        private val ACCENT = string("accent")
+        private val BACKGROUND = string("background_theme")
+        private val UI_STYLE = string("ui_style")
+        private val FONT_SIZE = string("font_size")
+        private val TRANSPARENCY = int("panel_transparency")
+        private val CLOCK_SIZE = string("clock_size")
+        private val CLOCK_DATE = bool("clock_show_date")
+        private val STREAM_BADGES = bool("show_stream_badges")
+        private val SOLID_INFO_BAR = bool("solid_info_bar")
+        private val CLOCK_CORNER = string("clock_corner")
+        private val LOGO_STYLE = string("logo_style")
+        private val TWO_LINE_NAMES = bool("two_line_names")
+        private val TWO_LINE_TITLES = bool("two_line_titles")
+        private val GENRE_COLOURS = bool("genre_colours")
+        private val SHOW_PLAYLIST_GROUP = bool("show_playlist_and_group")
+        private val SHOW_ALL = bool("show_all_channels")
+        private val SHOW_FAVORITES = bool("show_favorites_group")
+        private val SHOW_RECENT = bool("show_recent_group")
+        private val SHOW_CATCHUP = bool("show_catchup_group")
+        private val PLAIN_NAMES = bool("plain_channel_names")
+        private val LOOSE_GUIDE = bool("loose_guide_match")
+        private val GUIDE_ID_ONLY = bool("guide_id_only")
+        private val HOME_WATCH_NEXT = bool("home_watch_next")
+        private val GUIDE_OFFSETS = stringSet("guide_channel_offsets")
+        private val ANIMATIONS = bool("animations")
+        private val LANGUAGE = string("language")
+        private val TV_GUIDE_MINUTES = int("tv_guide_minutes")
+        private val MULTIVIEW_LAYOUT = string("multiview_layout")
         // Sedate TV: automatic deletion and the Recordings order.
-        private val AUTO_DELETE_KEEP_LAST = intPreferencesKey("auto_delete_keep_last")
-        private val AUTO_DELETE_PER_SERIES = stringSetPreferencesKey("auto_delete_keep_last_per_series")
-        private val AUTO_DELETE_DAYS = intPreferencesKey("auto_delete_after_days")
-        private val AUTO_DELETE_FREE_GB = intPreferencesKey("auto_delete_below_free_gb")
-        private val RECORDINGS_SORT = stringPreferencesKey("recordings_sort")
-        private val AUTO_INSTALL_UPDATES = booleanPreferencesKey("auto_install_updates")
-        private val REWIND_CHANNELS = intPreferencesKey("rewind_channels") // Sedate rewind-channels
-        private val REWIND_KEEP_SEC = intPreferencesKey("rewind_keep_sec")
+        private val AUTO_DELETE_KEEP_LAST = int("auto_delete_keep_last")
+        private val AUTO_DELETE_PER_SERIES = stringSet("auto_delete_keep_last_per_series")
+        private val AUTO_DELETE_DAYS = int("auto_delete_after_days")
+        private val AUTO_DELETE_FREE_GB = int("auto_delete_below_free_gb")
+        private val RECORDINGS_SORT = string("recordings_sort")
+        private val AUTO_INSTALL_UPDATES = bool("auto_install_updates")
+        private val REWIND_CHANNELS = int("rewind_channels") // Sedate rewind-channels
+        private val REWIND_KEEP_SEC = int("rewind_keep_sec")
         // Google Drive recordings: "sync_" keys stay on this device (never in a backup or a synced setup).
-        private val SYNC_REC_DRIVE = booleanPreferencesKey("sync_rec_drive")
-        private val SYNC_REC_DRIVE_REFRESH = stringPreferencesKey("sync_rec_drive_refresh")
-        private val SYNC_REC_DRIVE_CLIENT = stringPreferencesKey("sync_rec_drive_client")
-        private val SYNC_REC_DRIVE_KEEP_LOCAL = booleanPreferencesKey("sync_rec_drive_keep_local")
+        private val SYNC_REC_DRIVE = bool("sync_rec_drive")
+        private val SYNC_REC_DRIVE_REFRESH = string("sync_rec_drive_refresh")
+        private val SYNC_REC_DRIVE_CLIENT = string("sync_rec_drive_client")
+        private val SYNC_REC_DRIVE_KEEP_LOCAL = bool("sync_rec_drive_keep_local")
 
         fun create(context: Context): SettingsStore = forFile(context.preferencesDataStoreFile("settings"))
 

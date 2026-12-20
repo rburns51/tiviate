@@ -46,15 +46,16 @@ class Backup(
         // The playlists' own guide sources are recreated (with new ids) when they reload; hand-assigned guide
         // channels point at them by id, so keep which old id belonged to which playlist.
         out.put("autoSources", rows(sql.query("SELECT id, playlistId FROM epg_source WHERE origin = 'AUTO' AND playlistId IS NOT NULL")))
-        out.put(
-            "channels",
-            rows(
-                sql.query(
-                    "SELECT playlistId, stableKey, hidden, customSort, name, renamed, epgOverride, ownNumber FROM channel " +
-                        "WHERE hidden = 1 OR customSort IS NOT NULL OR renamed = 1 OR epgOverride IS NOT NULL OR ownNumber IS NOT NULL",
-                ),
+        val channels = rows(
+            sql.query(
+                "SELECT playlistId, stableKey, hidden, customSort, name, renamed, epgOverride, ownNumber FROM channel " +
+                    "WHERE hidden = 1 OR customSort IS NOT NULL OR renamed = 1 OR epgOverride IS NOT NULL OR ownNumber IS NOT NULL",
             ),
         )
+        // R8: choices still waiting for their playlist to load are choices all the same (a restore or a sync cut
+        // short before the load); without them a sync would send their absence as removals.
+        choices.waiting().let { w -> for (i in 0 until w.length()) channels.put(w.get(i)) }
+        out.put("channels", channels)
         // This device's own sync setup (and its passwords) stays here.
         out.put("settings", encodeSettings(settings.exportRaw().filterKeys { !app.tiviate.data.SettingsStore.deviceOnly(it) }))
         out.toString(1)
@@ -70,6 +71,8 @@ class Backup(
         }
         strip("playlist", "lastSyncAt", "lastError", "detectedEpgUrl", "serverTimezone")
         strip("epg_source", "lastSyncAt", "lastError", "activeGeneration")
+        // The account sync's ids: each TV keeps its own here (this sync matches rows by their local ids).
+        strip("playlist", "uuid"); strip("custom_group", "uuid"); strip("profile", "uuid")
         o.optJSONObject("settings")?.let { st -> st.keys().asSequence().toList().filter(app.tiviate.data.SettingsStore::syncLocal).forEach(st::remove) }
         return o.toString()
     }
@@ -91,12 +94,18 @@ class Backup(
             val sql = db.openHelper.writableDatabase
             sql.beginTransaction()
             try {
+                val uuids = listOf("custom_group", "profile").associateWith { table -> rows(sql.query("SELECT id, uuid FROM `$table`")) }
                 for (table in CLEAR_ORDER) if (table in tables && table != "playlist") sql.execSQL("DELETE FROM `$table`")
                 for (table in tables) if (table != "playlist") insertAll(sql, table, t.optJSONArray(table))
+                // Rows that are still here keep their account ids (a setup from this sync carries none).
+                for ((table, kept) in uuids) for (i in 0 until kept.length()) kept.getJSONObject(i).let { r ->
+                    sql.execSQL("UPDATE `$table` SET uuid = ? WHERE id = ? AND uuid = ''", arrayOf<Any>(r.getString("uuid"), r.getLong("id")))
+                }
                 app.tiviate.data.Profiles.applyKids(sql, watching)
-                // Choices undone on the other device are undone here too (shortcut: own numbers and guide links stay as they were).
-                sql.execSQL("UPDATE channel SET hidden = 0, customSort = NULL")
-                sql.execSQL("UPDATE channel SET name = COALESCE(originalName, name), renamed = 0 WHERE renamed = 1")
+                // Choices undone on the other device are undone here too (shortcut: own numbers and guide links stay as
+                // they were). R8: only those, not every channel's: the received ones are applied after this transaction
+                // (they may wait for a playlist load), and an app stopped in between must not have lost them all.
+                undoChoicesNotIn(sql, root)
                 sql.setTransactionSuccessful()
             } finally {
                 sql.endTransaction()
@@ -106,10 +115,35 @@ class Backup(
         choices.apply(root, replace = false)
     }
 
+    /** Hidden, sorted and renamed channels that [root] doesn't list as such are undone. */
+    private fun undoChoicesNotIn(sql: androidx.sqlite.db.SupportSQLiteDatabase, root: JSONObject) {
+        val listed = HashSet<String>()
+        val renamed = HashSet<String>()
+        for (c in objects(root, "channels")) {
+            val k = c.getLong("playlistId").toString() + "\u001F" + c.getString("stableKey")
+            listed += k
+            if (c.optInt("renamed") == 1) renamed += k
+        }
+        val current = rows(sql.query("SELECT playlistId, stableKey, renamed FROM channel WHERE hidden = 1 OR customSort IS NOT NULL OR renamed = 1"))
+        for (i in 0 until current.length()) {
+            val c = current.getJSONObject(i)
+            val k = c.getLong("playlistId").toString() + "\u001F" + c.getString("stableKey")
+            val args = arrayOf<Any>(c.getLong("playlistId"), c.getString("stableKey"))
+            if (k !in listed) sql.execSQL(
+                "UPDATE channel SET hidden = 0, customSort = NULL, name = CASE WHEN renamed = 1 THEN COALESCE(originalName, name) ELSE name END, renamed = 0 " +
+                    "WHERE playlistId = ? AND stableKey = ?", args,
+            ) else if (c.getLong("renamed") == 1L && k !in renamed) sql.execSQL(
+                "UPDATE channel SET name = COALESCE(originalName, name), renamed = 0 WHERE playlistId = ? AND stableKey = ?", args,
+            )
+        }
+    }
+
     private fun checkHeader(root: JSONObject) {
         // Renaming the app: keep accepting the other names, or their backups (and the Move button) won't restore.
         require(root.optString("app") in app.tiviate.APP_NAMES) { "Not a ${app.tiviate.APP_NAME} backup" }
-        require(root.optInt("format") in 1..FORMAT) { "This backup was made by a newer ${app.tiviate.APP_NAME}" }
+        // A newer format is read for what this version understands (unknown tables, columns and settings are skipped),
+        // so one updated device never locks the others out.
+        require(root.optInt("format") >= 1) { "Not a ${app.tiviate.APP_NAME} backup" }
     }
 
     /**
@@ -186,7 +220,9 @@ class Backup(
         importSettings(restored, own)
 
         val playlistIds = (0 until (t.optJSONArray("playlist")?.length() ?: 0)).map { t.getJSONArray("playlist").getJSONObject(it).getLong("id") }
-        choices.forget()
+        // R8: the choices wait for their playlists before the reloads (replacing what an earlier restore left), so an
+        // app stopped during a reload still has them, and each load applies its own.
+        choices.apply(root)
         for (id in playlistIds) runCatching { reloadPlaylist(id) }
         choices.apply(root)
     }

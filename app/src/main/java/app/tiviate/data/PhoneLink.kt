@@ -31,8 +31,12 @@ class PhoneLink(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val onReceive: (Map<String, String>) -> Unit,
 ) {
-    /** SYNC: another device on the Wi-Fi syncs with this one (Settings → Sync); it has no page of its own. */
-    enum class Form { PLAYLIST, KEYS, ORGANISE, SYNC }
+    /**
+     * SYNC: another device on the Wi-Fi syncs with this one (Settings → Sync); it has no page of its own.
+     * SERVER: Sedate TV's sign-in, before a server is known: the phone types the account server's address on its own
+     * page and goes through [onAsk] (the TV checks the server and answers with the phone's sign-in link).
+     */
+    enum class Form { PLAYLIST, KEYS, ORGANISE, SYNC, SERVER }
 
     private val random = SecureRandom()
     private val _code = MutableStateFlow(newCode())
@@ -202,7 +206,7 @@ class PhoneLink(
         }
         when {
             method == "GET" && path == "/alive" -> respond(out, 200, "text/plain; charset=utf-8", name)
-            method == "GET" && path == "/" -> respond(out, 200, "text/html; charset=utf-8", if (form == Form.ORGANISE) organiserPage() else page())
+            method == "GET" && path == "/" -> respond(out, 200, "text/html; charset=utf-8", when (form) { Form.ORGANISE -> organiserPage(); Form.SERVER -> serverPage(); else -> page() })
             method == "POST" && (path == "/send" || (path == "/api" && onAsk != null) || (path == "/type" && onType != null)) -> {
                 // Locked: every code is refused anyway, so answer before reading (up to 40 MB of) a body to compare one.
                 lockLeft().takeIf { it > 0 }?.let { return tooMany(socket, input, out, it, length) }
@@ -360,7 +364,7 @@ class PhoneLink(
                 ${field(t("Name (optional)"), "name")}
             """
             Form.KEYS -> field("TMDB", "tmdb") + field("OMDb", "omdb") + field("OpenSubtitles", "opensubtitles")
-            Form.ORGANISE, Form.SYNC -> ""
+            Form.ORGANISE, Form.SYNC, Form.SERVER -> ""
         }
         val intro = if (form == Form.PLAYLIST) t("Send a playlist to your TV: your provider's login, a playlist link or an M3U file.")
             else t("Send your API keys to your TV. Fields you leave empty stay as they are.")
@@ -406,6 +410,47 @@ $('f').addEventListener('submit', async e => {
 </script></body></html>"""
     }
 
+
+    /**
+     * Sedate TV's sign-in without a known server: the phone sends the server's address to /api with the code. The
+     * answer is {"ok":true,"url":"…"} (the link that signs this TV in) or {"ok":false,"error":"…"}; the page then
+     * offers the link as a button.
+     */
+    private fun serverPage(): String {
+        fun h(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+        fun js(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("<", "\\u003c").replace(">", "\\u003e") + "\""
+        return """<!doctype html><html lang="${h(I18n.current)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${app.tiviate.APP_NAME}</title><style>
+:root{color-scheme:dark}body{margin:0;font-family:system-ui,-apple-system,Roboto,sans-serif;background:#10131f;color:#eaf2ff}
+main{max-width:520px;margin:0 auto;padding:28px 16px 48px}h1{font-size:24px;margin:0 0 6px}p{color:#a9bbd6;margin:0 0 18px;line-height:1.5}
+label{display:block;font-size:14px;color:#a9bbd6;margin:16px 0 6px}
+input{width:100%;box-sizing:border-box;padding:13px;border-radius:6px;border:1px solid #2a314a;background:#161a29;color:#eaf2ff;font-size:16px}
+input:focus{outline:2px solid #f5b841;border-color:transparent}#code{font-size:24px;letter-spacing:6px;max-width:160px}
+button,a.go{display:block;box-sizing:border-box;margin-top:24px;width:100%;padding:15px;border:0;border-radius:6px;background:#f5b841;color:#10131f;font-size:17px;font-weight:600;text-align:center;text-decoration:none}
+#status{margin-top:16px;min-height:24px;line-height:1.5}.hide{display:none}
+</style></head><body><main><h1>${app.tiviate.APP_NAME}</h1><p>${h(t("Type the address of your Sedate TV server. Then you sign in on this phone."))}</p>
+<form id="f"><label for="code">${h(t("Code shown on the TV"))}</label><input id="code" name="code" type="text" autocomplete="off" inputmode="numeric" maxlength="4">
+<label for="address">${h(t("Server address"))}</label><input id="address" name="address" type="text" placeholder="tv.example.com" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url">
+<button id="go" type="submit">${h(t("Continue"))}</button><a id="next" class="go hide" rel="noopener"></a><div id="status" role="status"></div></form></main>
+<script>
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search); if (q.get('code')) $('code').value = q.get('code');
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const status = $('status'); status.textContent = ${js(t("Checking the server…"))};
+  try {
+    const r = await fetch('/api', { method: 'POST', body: new URLSearchParams({ code: $('code').value.trim(), address: $('address').value.trim() }) });
+    if (r.status === 403) { status.textContent = ${js(t("Wrong code. Check the code on the TV."))}; return; }
+    if (r.status === 429) { status.textContent = ${js(t("Too many wrong codes. Wait %d s, then type the new code shown on the TV."))}.replace('%d', (await r.json()).wait); return; }
+    const a = await r.json();
+    if (a.ok && /^https?:\/\//.test(a.url)) {
+      status.textContent = ${js(t("The server is ready. Continue on this phone."))};
+      const n = $('next'); n.textContent = ${js(t("Continue to sign in"))}; n.href = a.url; n.classList.remove('hide'); $('go').classList.add('hide');
+    } else status.textContent = a.error || ${js(t("The TV couldn't take it. Try again."))};
+  } catch (x) { status.textContent = ${js(t("Couldn't reach the TV. Is the phone on the same Wi-Fi?"))}; }
+});
+</script></body></html>"""
+    }
 
     /**
      * Organise from your phone: groups (show or hide, rename, move) with their channels (show or hide, rename,

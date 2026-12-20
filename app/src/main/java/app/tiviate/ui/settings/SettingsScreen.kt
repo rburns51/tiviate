@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Dns
@@ -164,12 +165,19 @@ private enum class Section(val tag: String, val english: String, val icon: Image
     PARENTAL("section_parental", "Parental control", Icons.Rounded.Lock),
     PROFILES("section_profiles", "Profiles", Icons.Rounded.People),
     API_KEYS("section_api_keys", "API keys", Icons.Rounded.Key),
+    /** Sedate TV only. */
+    ACCOUNT("section_account", "Account", Icons.Rounded.Person),
     SYNC("section_sync", "Sync", Icons.Rounded.Sync),
     OTHER("section_other", "Other", Icons.Rounded.MoreHoriz),
     ABOUT("section_about", "About", Icons.Rounded.Info);
 
     /** Looked up each time, so a language change shows at once. */
     val label: String get() = t(english)
+
+    companion object {
+        /** The sections to show: Account belongs to Sedate TV's builds. */
+        val shown: List<Section> get() = entries.filter { it != ACCOUNT || BuildConfig.SEDATE }
+    }
 }
 
 /**
@@ -403,7 +411,7 @@ private fun SectionList(selectedSection: Section?, first: FocusRequester, modifi
             .padding(top = 6.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-            Section.entries.forEachIndexed { i, s ->
+            Section.shown.forEachIndexed { i, s ->
                 val selected = s == selectedSection
                 FocusSurface(
                     onClick = { onPick(s) },
@@ -451,7 +459,7 @@ private fun SectionTiles(modifier: Modifier, header: @Composable () -> Unit = {}
     val gap = if (minimal) 6.dp else 10.dp
     Column(modifier.verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
         header()
-        Section.entries.chunked(2).forEach { pair ->
+        Section.shown.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 pair.forEach { s ->
                     // Minimalist: a lower, square-ish tile with only the name and its value (no badge).
@@ -499,6 +507,7 @@ private fun SectionContent(section: Section) {
                 Section.PARENTAL -> ParentalSection()
                 Section.PROFILES -> ProfilesSection()
                 Section.API_KEYS -> ApiKeysSection()
+                Section.ACCOUNT -> AccountSection()
                 Section.SYNC -> SyncSection()
                 Section.OTHER -> OtherSection()
                 Section.ABOUT -> AboutSection()

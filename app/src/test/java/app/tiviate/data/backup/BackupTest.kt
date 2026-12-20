@@ -125,7 +125,7 @@ class BackupTest {
         target.channels().setHidden(1, listOf("B"), true) // hidden here, shown on the other device
         source.channels().setHidden(1, listOf("A"), true)
         source.favorites().toggle(1, "B", nowMs = 5)
-        val theirs = newSettings().also { it.update { s -> s.copy(activePlaylistId = 1, zoomPercent = 130) } }
+        val theirs = newSettings().also { it.update { s -> s.copy(activePlaylistId = 1, bannerTimeoutMs = 6_000) } }
         val mine = newSettings().also { it.update { s -> s.copy(activePlaylistId = 1, syncMode = "webdav", syncWebdavUrl = "https://dav/x") } }
 
         var reloaded = 0
@@ -136,7 +136,7 @@ class BackupTest {
         assertTrue(target.channels().byKey(1, "A")!!.hidden)
         assertTrue("shown again, as on the other device", !target.channels().byKey(1, "B")!!.hidden)
         val s = mine.settings.first()
-        assertEquals(130, s.zoomPercent)
+        assertEquals("a shared setting arrives (zoom stays on each device now)", 6_000, s.bannerTimeoutMs)
         assertEquals("webdav" to "https://dav/x", s.syncMode to s.syncWebdavUrl)
     }
 
@@ -144,14 +144,14 @@ class BackupTest {
     @Test
     fun aSyncedSetupLeavesOutWhereThisDeviceIs() = runBlocking {
         for (db in listOf(source, target)) db.playlists().insert(PlaylistEntity(id = 1, name = "My IPTV", type = PlaylistType.M3U_URL, url = "http://x/list.m3u"))
-        val theirs = newSettings().also { it.update { s -> s.copy(activePlaylistId = 1, lastGroup = "Sports", lastChannelKey = "A", activeProfileId = 2, zoomPercent = 130) } }
+        val theirs = newSettings().also { it.update { s -> s.copy(activePlaylistId = 1, lastGroup = "Sports", lastChannelKey = "A", activeProfileId = 2, bannerTimeoutMs = 6_000) } }
         val mine = newSettings().also { it.update { s -> s.copy(activePlaylistId = 1, lastGroup = "News", lastChannelKey = "B", activeProfileId = 1) } }
         val snapshot = Backup(source, theirs, "1").snapshot()
         assertTrue(snapshot, !snapshot.contains("last_group") && !snapshot.contains("last_channel_key") && !snapshot.contains("active_profile"))
         assertTrue("a backup still keeps them", Backup(source, theirs, "1").toJson().contains("last_group"))
         Backup(target, mine, "1").applySync(snapshot) {}
         val s = mine.settings.first()
-        assertEquals(130, s.zoomPercent)
+        assertEquals(6_000, s.bannerTimeoutMs)
         assertEquals(Triple("News", "B", 1L), Triple(s.lastGroup, s.lastChannelKey, s.activeProfileId))
     }
 

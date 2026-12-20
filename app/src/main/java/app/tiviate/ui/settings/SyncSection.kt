@@ -78,6 +78,7 @@ internal fun SyncSection() {
     val settings by graph.settings.settings.collectAsStateWithLifecycle(graph.settings.latest)
     val running by graph.deviceSync.running.collectAsStateWithLifecycle()
     val problem by graph.deviceSync.lastProblem.collectAsStateWithLifecycle()
+    val note by graph.deviceSync.lastNote.collectAsStateWithLifecycle()
     // A sync that asked which setup to keep: the store to answer for (Wi-Fi: the device picked).
     var choosing by remember { mutableStateOf<SyncStore?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -88,9 +89,18 @@ internal fun SyncSection() {
             message = graph.deviceSync.lastProblem.value?.takeIf { result == SyncResult.FAILED }?.let(::problemLabel) ?: resultLabel(result.name)
         }
     }
+    // Signed in to an account: it is the one way this TV syncs, so no second method is offered on top.
+    val account by graph.account.info.collectAsStateWithLifecycle()
+    account?.let { a ->
+        SectionColumn {
+            Heading(t("Sync between devices"))
+            Caption(tf("Your account (%s) keeps this TV in sync with your other TVs. Nothing to set up here.", a.email))
+        }
+        return
+    }
     SectionColumn {
         Heading(t("Sync between devices"))
-        Caption(t("Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. When both devices changed since the last sync, the one you sync from wins."))
+        Caption(t("Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep."))
         ValueRow(t("Way to sync"), modeLabel(settings.syncMode), "setting_sync_mode") {
             graph.appScope.launch {
                 graph.settings.update { it.copy(syncMode = MODES[(MODES.indexOf(it.syncMode) + 1) % MODES.size]) }
@@ -110,7 +120,7 @@ internal fun SyncSection() {
         }
         val choice = choosing
         if (choice != null) {
-            Caption(t("This device and the other one were both set up before their first sync. Which setup should both keep?"))
+            Caption(t("Both devices have their own playlists that have not been synced together. Choose which setup both devices keep."))
             NavRow(t("Keep this device's setup"), { run(choice, SyncDirection.SEND) }, tag = "setting_sync_send")
             NavRow(t("Use the other setup"), { run(choice, SyncDirection.TAKE) }, tag = "setting_sync_take")
         }
@@ -118,6 +128,7 @@ internal fun SyncSection() {
         (message ?: last?.takeIf { settings.syncLastAt > 0 }?.let {
             it + " · " + android.text.format.DateUtils.getRelativeTimeSpanString(settings.syncLastAt)
         })?.let { Text(it, modifier = Modifier.testTag("setting_sync_status"), style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)) }
+        note?.let { Caption(it) }
     }
 }
 

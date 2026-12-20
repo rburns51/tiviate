@@ -146,5 +146,25 @@ object Migrations {
         }
     }
 
-    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+    /**
+     * v12: an id that is the same on every TV for playlists, own groups and profiles (the account sync keys its
+     * documents with it, never with local row ids), and the account sync's record of what it last synced.
+     */
+    val MIGRATION_11_12 = object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            for (table in listOf("playlist", "custom_group", "profile")) {
+                db.execSQL("ALTER TABLE `$table` ADD COLUMN `uuid` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE `$table` SET uuid = $RANDOM_UUID WHERE uuid = ''")
+            }
+            db.execSQL("CREATE TABLE IF NOT EXISTS `account_doc` (`collection` TEXT NOT NULL, `key` TEXT NOT NULL, `version` INTEGER NOT NULL, `hash` TEXT NOT NULL, `raw` TEXT, `deleted` INTEGER NOT NULL, `pending` INTEGER NOT NULL, PRIMARY KEY(`collection`, `key`))")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `account_meta` (`name` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`name`))")
+        }
+    }
+
+    /** A random version 4 style UUID in SQL, one per row. */
+    const val RANDOM_UUID =
+        "(lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || " +
+            "substr('89ab', 1 + (abs(random()) % 4), 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6))))"
+
+    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
 }

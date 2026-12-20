@@ -47,6 +47,25 @@ class WebDavStore(private val http: OkHttpClient, folder: String, private val us
     override suspend fun write(json: String) {
         http.call(request().put(json.toRequestBody(JSON_TYPE)).build()).text()
     }
+
+    /** The file and its ETag; a server without ETags falls back to comparing the content. */
+    override suspend fun readTagged(): TaggedSetup {
+        val r = http.call(request().get().build())
+        if (r.code == 404) { r.close(); return TaggedSetup(null, null) }
+        val etag = r.header("ETag")
+        val json = r.text()
+        return TaggedSetup(json, etag?.let { "etag:$it" } ?: contentTag(json))
+    }
+
+    /** PUT with If-Match (or If-None-Match: * for the first write): the server refuses (412) when another device wrote. */
+    override suspend fun writeIf(json: String, tag: String?) {
+        if (tag != null && !tag.startsWith("etag:")) return super.writeIf(json, tag)
+        val b = request().put(json.toRequestBody(JSON_TYPE))
+        if (tag == null) b.header("If-None-Match", "*") else b.header("If-Match", tag.removePrefix("etag:"))
+        val r = http.call(b.build())
+        if (r.code == 412) { r.close(); throw StoreChanged() }
+        r.text()
+    }
 }
 
 /** A device code the viewer enters at [url] (on a phone or computer) to let the app into their Drive. */
@@ -125,9 +144,10 @@ class DriveStore(
         return "Bearer ${t.first}"
     }
 
+    /** The oldest file of that name: two devices writing first at once made two, and every device must pick the same one. */
     private suspend fun fileId(): String? {
         val q = "name='$SYNC_FILE'"
-        val url = "$driveBase/drive/v3/files?spaces=appDataFolder&fields=files(id)&q=" + java.net.URLEncoder.encode(q, "UTF-8")
+        val url = "$driveBase/drive/v3/files?spaces=appDataFolder&orderBy=createdTime&fields=files(id)&q=" + java.net.URLEncoder.encode(q, "UTF-8")
         val files = JSONObject(http.call(Request.Builder().url(url).header("Authorization", bearer()).build()).text()).optJSONArray("files")
         return files?.takeIf { it.length() > 0 }?.getJSONObject(0)?.getString("id")
     }
@@ -179,15 +199,28 @@ class FolderStore(private val context: Context, private val tree: Uri) : SyncSto
 }
 
 /** Another device on the same Wi-Fi, showing Settings → Sync, with the 4-digit code it shows. */
-class LanStore(private val http: OkHttpClient, private val address: String, private val code: String, peer: String) : SyncStore {
-    override val id = "lan:$peer"
+class LanStore(private val http: OkHttpClient, private val address: String, private val code: String, private val peer: String) : SyncStore {
+    /** "lan:" + the peer's name, and its install id once read (R10: two TVs of one model are two peers). */
+    override var id = "lan:$peer"
+        private set
 
     private suspend fun ask(fields: Map<String, String>): String {
         val body = FormBody.Builder().add("code", code).apply { fields.forEach { (k, v) -> add(k, v) } }.build()
         return http.call(Request.Builder().url("$address/api").post(body).build()).text()
     }
 
-    override suspend fun read(): String? = ask(mapOf("action" to "sync_get")).takeIf { it.isNotBlank() && it != "{}" }
+    private var idAsked = false
+
+    override suspend fun read(): String? {
+        val setup = ask(mapOf("action" to "sync_get")).takeIf { it.isNotBlank() && it != "{}" }
+        // Once the code worked (a wrong one must not count twice): an older version doesn't know "sync_id" and answers
+        // "{}", then the name alone, as before.
+        if (!idAsked) {
+            idAsked = true
+            runCatching { JSONObject(ask(mapOf("action" to "sync_id"))).optString("id") }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { id = "lan:$peer:$it" }
+        }
+        return setup
+    }
 
     override suspend fun write(json: String) {
         val answer = JSONObject(ask(mapOf("action" to "sync_put", "data" to json)))

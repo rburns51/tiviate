@@ -33,6 +33,10 @@ android {
         buildConfigField("boolean", "SELF_UPDATE", (!project.hasProperty("fdroid") && !play).toString())
         buildConfigField("boolean", "PLAY", play.toString())
         buildConfigField("boolean", "SEDATE", sedate.toString())
+        // A private build bakes its account server in (-Pserver=https://tv.example.com); the public build has none.
+        val accountServer = ((findProperty("server") as String?) ?: "").trim().trimEnd('/')
+        require(accountServer.isEmpty() || accountServer.startsWith("https://") || accountServer.startsWith("http://")) { "-Pserver must start with https:// (or http:// for a test server)" }
+        buildConfigField("String", "ACCOUNT_SERVER", "\"" + accountServer.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
         // Recordings in Google Drive: the build's own Google OAuth client ("TVs and Limited Input devices"), so viewers
         // only scan a QR code. Empty in plain builds and in the repository; Sedate TV reads it from outside it (below).
         buildConfigField("String", "GOOGLE_TV_CLIENT_ID", "\"\"")
