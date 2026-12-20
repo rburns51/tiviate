@@ -648,6 +648,7 @@ private fun Tile(
             if (shown && !isLocked()) { player.seekToDefaultPosition(); player.prepare(); player.play() }
         }
     }
+    TileStallWatch(player, shown && !locked && !gaveUp, settings.stallReconnect, index, choice?.picked?.name) { failed = true; gaveUp = true } // Sedate reddit-fixes
     val showRetry = gaveUp && choice != null && player != null
     LaunchedEffect(showRetry) { onStopped(showRetry) }
     LaunchedEffect(player, audible) { player?.volume = if (audible) 1f else 0f }

@@ -84,16 +84,11 @@ fun WelcomeScreen() {
     val latest by produceState<app.tiviate.data.backup.BackupFile?>(null) {
         value = runCatching { app.tiviate.data.backup.BackupFiles.list(context).firstOrNull() }.getOrNull()
     }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) graph.restoreRequest.value = uri // the restore dialog asks before anything is replaced
-    }
     val restore: @Composable () -> Unit = {
         latest?.let { f ->
             ActionButton(t("Restore") + ": " + f.name.removePrefix("tiviate-backup-").removeSuffix(".json"), { graph.restoreRequest.value = f.uri }, tag = "welcome_restore_latest", icon = Icons.Rounded.Restore, modifier = Modifier.minimalTouchTarget())
         }
-        ActionButton(t("Restore a backup"), {
-            runCatching { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { note = ts("This device can't pick a file.", "welcome") }
-        }, tag = "welcome_restore", icon = Icons.Rounded.Restore, modifier = Modifier.minimalTouchTarget())
+        ActionButton(t("Restore a backup"), { nav.push(Screen.RestoreBackup) }, tag = "welcome_restore", icon = Icons.Rounded.Restore, modifier = Modifier.minimalTouchTarget())
     }
     // Sedate TV: signing in with an account comes first; the playlist cards below are "Add a playlist".
     val signInFocus = remember { FocusRequester() }
@@ -185,7 +180,7 @@ fun WelcomeScreen() {
                             }
                         },
                         onRestoreLatest = { latest?.let { graph.restoreRequest.value = it.uri } },
-                        onRestoreFile = { runCatching { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { note = ts("This device can't pick a file.", "welcome") } },
+                        onRestoreFile = { nav.push(Screen.RestoreBackup) }, // Sedate reddit-fixes (B3): the in-app chooser
                     )
                 } else Box(Modifier.weight(1.3f)) { sources(if (Tokens.minimal) 120.dp else 160.dp, false) }
             }

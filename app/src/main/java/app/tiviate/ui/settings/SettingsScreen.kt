@@ -1961,6 +1961,10 @@ internal fun PlayerSection() {
         ValueRow(t("Skip with Left/Right in the archive"), settings.archiveSkipSec.let { if (it < 60) tf("%d s", it) else tf("%d min", it / 60) }, "setting_archive_skip") {
             update { it.copy(archiveSkipSec = listOf(5, 10, 15, 30, 60, 120, 300).after(it.archiveSkipSec)) }
         }
+        // Sedate reddit-fixes (report A): how long a live channel's picture may stand still before it reconnects by itself.
+        ValueRow(t("Reconnect a stalled channel after"), settings.stallReconnect.label, "setting_stall_reconnect", caption = t(app.tiviate.player.StallReconnect.CAPTION)) {
+            update { it.copy(stallReconnect = app.tiviate.data.StallReconnectWait.entries.after(it.stallReconnect)) }
+        }
         ToggleRow(t("Play from another playlist when a channel can't play"), settings.failoverToOtherPlaylists, { update { it.copy(failoverToOtherPlaylists = !it.failoverToOtherPlaylists) } }, tag = "setting_failover")
         ToggleRow(t("Play a channel's repeats as its sources"), settings.repeatsAsSources, { update { it.copy(repeatsAsSources = !it.repeatsAsSources) } }, tag = "setting_repeats_as_sources", caption = t("Multi-source lists (one channel listed with several links) show one row; the player's Sources option picks a link."))
         // Only with repeats as sources: the player looks up a channel's other links then.
@@ -2622,9 +2626,6 @@ internal fun BackupRows() {
         status = t("Restoring… loading your channels")
         restoreBackup(graph, activity ?: return, uri) { ok -> busy = false; if (!ok) status = t("Couldn't read this backup") }
     }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) confirm = uri
-    }
     val writePermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
 
     Part("bk_h") {
@@ -2651,10 +2652,9 @@ internal fun BackupRows() {
                 backups = app.tiviate.data.backup.BackupFiles.list(context)
             }
         }, tag = "backup_now")
-    NavRow(t("Restore a backup"), {
-        // Report #158: Fire TV has no file picker.
-        runCatching { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { status = t("This device can't pick a file.") }
-    }, tag = "backup_pick", caption = t("Choose a file…"))
+    // Report #158 and Reddit (Fire TV): no system file picker, so the in-app chooser (Sedate reddit-fixes, B3).
+    val nav = app.tiviate.ui.LocalNavigator.current
+    NavRow(t("Restore a backup"), { nav.push(app.tiviate.ui.Screen.RestoreBackup) }, tag = "backup_pick", caption = t("From this device, a USB drive or your phone"))
     backups.take(5).forEach { f ->
         NavRow(t("Restore") + ": " + f.name.substringAfter("-backup-").removeSuffix(".json"), { confirm = f.uri }, tag = "backup_restore_${f.name}")
     }

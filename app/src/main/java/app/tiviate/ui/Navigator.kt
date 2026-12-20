@@ -46,6 +46,8 @@ sealed interface Screen {
     /** Sedate playback-diag: Recent Playback Problems, and Test This Channel (app.tiviate.ui.diag). */
     data object PlaybackProblems : Screen
     data class ChannelTest(val playlistId: Long, val stableKey: String) : Screen
+    /** Sedate reddit-fixes (B3): the in-app backup chooser (Fire TV has no file picker). */
+    data object RestoreBackup : Screen
 }
 
 /** A tiny back stack; screens are cheap to recreate and state that must survive lives in view models/DB. */

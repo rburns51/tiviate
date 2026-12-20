@@ -488,6 +488,8 @@ data class AppSettings(
     val recDriveKeepLocal: Boolean = false,
     /** Sedate TV (live-speed): "Match TV refresh rate to video", Off, Only when seamless or Always (per box; off by default). */
     val refreshRateMatch: RefreshRateMatch = RefreshRateMatch.OFF,
+    /** Sedate TV (reddit-fixes): "Reconnect a stalled channel after", Automatic (the rules before it), 5 to 30 s, or Off (per box). */
+    val stallReconnect: StallReconnectWait = StallReconnectWait.AUTOMATIC,
 ) {
     fun displayModeFor(channelKey: String?): DisplayMode = channelKey?.let { channelDisplayModes[it] } ?: displayMode
 }
@@ -791,6 +793,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         recDriveClient = p[SYNC_REC_DRIVE_CLIENT],
         recDriveKeepLocal = p[SYNC_REC_DRIVE_KEEP_LOCAL] ?: false,
         refreshRateMatch = RefreshRateMatch.fromStored(p[REFRESH_RATE_MATCH], p[MATCH_REFRESH]), // Sedate live-speed
+        stallReconnect = StallReconnectWait.fromStored(p[STALL_RECONNECT]), // Sedate reddit-fixes
     )
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
@@ -1023,6 +1026,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p.setOrRemoveKey(SYNC_REC_DRIVE_CLIENT, next.recDriveClient)
             p[SYNC_REC_DRIVE_KEEP_LOCAL] = next.recDriveKeepLocal
             p[REFRESH_RATE_MATCH] = next.refreshRateMatch.name // Sedate live-speed
+            p[STALL_RECONNECT] = next.stallReconnect.name // Sedate reddit-fixes
         }
 
         private val ACTIVE_PLAYLIST =long("active_playlist")
@@ -1177,7 +1181,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             // Picture and decoding: they depend on the box's chip, its HDMI link and the screen it drives.
             "buffer_preset", "prefer_software_decoder", "tunneling", "highest_quality", "match_refresh_rate", "refresh_rate_match", "display_mode",
             "zoom_percent", "video_texture_view", "film_speed", "black_on_switch", "multiview_big",
-            "multiview_two", "multiview_layout", "rewind_channels", "rewind_keep_sec",
+            "multiview_two", "multiview_layout", "rewind_channels", "rewind_keep_sec", "stall_reconnect",
             // Sound: the amplifier or soundbar on this TV and its delay.
             "audio_offset_ms", "prefer_surround", "audio_passthrough", "stereo_upmix", "prefer_software_audio",
             // The remote in this room: button maps and how the keys behave.
@@ -1308,6 +1312,8 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val SYNC_REC_DRIVE_KEEP_LOCAL = bool("sync_rec_drive_keep_local")
         // Sedate live-speed: kept on each box (not in SHARED): the screen and its HDMI link decide it.
         private val REFRESH_RATE_MATCH = string("refresh_rate_match")
+        // Sedate reddit-fixes: kept on each box (not in SHARED), like the buffer size: it follows this box's network and line.
+        private val STALL_RECONNECT = string("stall_reconnect")
 
         fun create(context: Context): SettingsStore = forFile(context.preferencesDataStoreFile("settings"))
 

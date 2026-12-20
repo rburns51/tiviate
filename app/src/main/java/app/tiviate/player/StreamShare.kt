@@ -49,6 +49,13 @@ class StreamShare(
     /** A connection is open (or being opened again) for [url]. */
     fun isOpen(url: String): Boolean = synchronized(lock) { streams[url] != null }
 
+    /**
+     * Sedate TV (reddit-fixes): closes [url]'s connection now, so it is opened again after the usual pause, for every reader
+     * (a recording reading it carries on past the gap, as after a drop). The old connection is closed before the new one is
+     * opened. False when none is open.
+     */
+    fun reopen(url: String): Boolean = synchronized(lock) { streams[url] }?.reopen() ?: false
+
     /** Reads the connection already open for [url], from the next whole packet; null when none is. */
     fun join(url: String): Reader? = synchronized(lock) { streams[url]?.add() }
 
@@ -98,6 +105,15 @@ class StreamShare(
         var job: Job? = null
         @Volatile private var call: Call? = null
         @Volatile private var ended = false
+        /** Sedate TV (reddit-fixes): the response being read, so [reopen] can close it (the first one has no [call] here). */
+        @Volatile private var reading: Response? = null
+
+        fun reopen(): Boolean {
+            val r = reading ?: return false
+            call?.cancel()
+            runCatching { r.close() }
+            return true
+        }
 
         /** Under [lock]. */
         fun add(): Reader = Reader(this, skipToPacket(position)).also { readers += it }
@@ -130,6 +146,7 @@ class StreamShare(
                     var got = 0L
                     if (r != null) {
                         if (opened++ > 0) synchronized(lock) { position = 0; readers.forEach { it.reconnected = true; it.skip = 0 } }
+                        reading = r // Sedate TV (reddit-fixes)
                         try {
                             val input = r.body.byteStream()
                             while (true) {
@@ -144,7 +161,10 @@ class StreamShare(
                             }
                         } catch (e: IOException) {
                             // Dropped: opened again below.
+                        } catch (e: IllegalStateException) {
+                            // Sedate TV (reddit-fixes): closed by reopen() while reading: opened again below.
                         } finally {
+                            reading = null
                             r.close()
                         }
                     }

@@ -247,5 +247,6 @@ fun statsLines(s: PlaybackStats): List<Pair<String, String>> = buildList {
     ).joinToString(" · ").ifEmpty { "—" })
     add(t("Buffer") to "%.1f s".format(s.bufferedMs / 1000f))
     add(t("Dropped") to "${s.droppedFrames} frames")
+    s.decoder?.let { add(t("Decoder") to it) } // Sedate reddit-fixes (B1)
     add(t("Connection") to if (s.bandwidthKbps > 0) "%.1f Mbps".format(s.bandwidthKbps / 1000f) else "—")
 }

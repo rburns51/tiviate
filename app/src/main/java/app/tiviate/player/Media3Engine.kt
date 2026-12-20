@@ -284,8 +284,9 @@ class Media3Engine(
                 // "playing" is still the watchdog's.
                 val liveItem = !file && archiveSpan == null && !isFilm()
                 val stallRule = LiveStall.ENABLED && liveItem && r.played
-                if (!preparing && stallRule) liveStallSample(now, p, buffering)
-                if (!preparing && reconnector.onSample(now, p.isPlaying, buffering && !stallRule && !(file && arriving), p.currentPosition)) {
+                val chosen = StallReconnectHook.sample(this@Media3Engine, now, p, liveItem && r.played, preparing) // Sedate reddit-fixes (report A)
+                if (!preparing && stallRule && !chosen) liveStallSample(now, p, buffering)
+                if (!preparing && reconnector.onSample(now, p.isPlaying && !chosen, buffering && !stallRule && !(file && arriving), p.currentPosition)) {
                     app.tiviate.data.EventLog.note("Player", if (buffering) "Stuck loading for ${watchdog.bufferingLimitMs / 1000} s (retry ${reconnector.attempt})" else "Picture stuck for 10 s (retry ${reconnector.attempt})")
                 }
                 catchUpSample(now, p, r, liveItem) // Sedate live-speed (item 4)
@@ -314,6 +315,7 @@ class Media3Engine(
                     app.tiviate.data.EventLog.note("Player", "Trying the hardware video decoder again")
                     switchDecoderAndResume()
                 }
+                if (decoderWatch.sample(now, p, judged)) switchDecoderAndResume() // Sedate reddit-fixes (B1)
                 // Sedate TV (playback-fix): a recording on this line next to the viewer's channel proves it carries two connections.
                 if (p.isPlaying && !file && requestPlaylist != null && app.tiviate.data.record.RecordingConnections.onPlaylist(requestPlaylist!!)) rewindChannels.proveTwo(requestPlaylist)
                 // Tunnelled frames never reach frameRateMeter: count them instead, for "Match refresh rate".
@@ -442,7 +444,7 @@ class Media3Engine(
     private val decoderCount = object : androidx.media3.exoplayer.analytics.AnalyticsListener {
         override fun onVideoDecoderInitialized(
             eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long,
-        ) { decodersSinceStart++ }
+        ) { decodersSinceStart++; decoderWatch.initialized(decoderName, settings.preferSoftwareDecoder, decoder.software) } // Sedate reddit-fixes (B1)
     }
 
     /** Writes how long the start took, once per play(): to its first picture, or its first sound on a channel without one. */
@@ -491,6 +493,38 @@ class Media3Engine(
             }
         }
     }
+
+    // --- Sedate TV (reddit-fixes, report A): what StallReconnectHook reads and does. ---
+    internal val stallReconnect = StallReconnect()
+    internal var stallKey: String? = null
+    internal var stallStarts = -1
+    /** False while the app is in the background (PlayerController.foreground): a hidden picture shows no frames. */
+    @Volatile internal var inForeground = true
+
+    internal fun stallFacts(): StallReconnectHook.Facts? {
+        val r = request ?: return null
+        return StallReconnectHook.Facts(
+            r.channelKey, r.url, fromBuffer = bufferedLocal != null && bufferedLink == r.url, paused = pausedAtMs != null, rewound = rewound,
+            handingOver = handingOver, decoderMayFix = !decoder.software && !settings.preferSoftwareDecoder && !settings.useTunneling,
+            tunnelled = settings.useTunneling, choice = settings.stallReconnect, resumeAtMs = settings.bufferPreset.restartMs.toLong(),
+        )
+    }
+
+    /** Closes this channel's connection first, then reconnects after the reconnect's pause (one-connection lines). */
+    internal fun reconnectClosingFirst(fromBuffer: Boolean, url: String) {
+        // The rewind buffer's provider connection may be shared with a recording of this channel: the share opens it again
+        // for every reader, so the recording carries on past the gap instead of being cut.
+        if (fromBuffer) StreamShare.shared.reopen(url)
+        else { val old = callGate.snapshot(); handingOver = true; player.clearMediaItems(); CallGate.close(old) }
+        if (!reconnector.onStall()) handingOver = false
+    }
+
+    internal fun stallGiveUp() = gaveUp(PlaybackIssue.NO_CONNECTION, Reconnector.STALL_DETAIL)
+
+    // --- Sedate TV (reddit-fixes, report B1): which video decoder plays and why; one swap of a decoder that drops frames. ---
+    internal val decoderWatch = DecoderWatch()
+    /** Not with "Prefer software video decoder", the freeze rule's software decoder, or tunnelling. */
+    private val judged: Boolean get() = !settings.preferSoftwareDecoder && !decoder.software && !settings.useTunneling
 
     /** Item 4: one sample a second for [LiveCatchUp]; it says the speed. */
     private fun catchUpSample(now: Long, p: ExoPlayer, r: Request, liveItem: Boolean) {
@@ -655,7 +689,7 @@ class Media3Engine(
             ) {
                 val from = out.size
                 super.buildVideoRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, out)
-                ReusableVideoRenderer.replaceIn(out, from, context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs)
+                ReusableVideoRenderer.replaceIn(out, from, context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs) { f, infos -> decoderWatch.order(f, infos, judged) } // Sedate reddit-fixes (B1)
             }
 
             // Sedate box-fixes (P1): subtitles that reach the renderer raw (not turned into cues while reading) are decoded the
@@ -1349,6 +1383,7 @@ class Media3Engine(
             sampleRate = a?.sampleRate?.takeIf { it > 0 } ?: 0,
             bufferedMs = player.totalBufferedDuration,
             droppedFrames = player.videoDecoderCounters?.droppedBufferCount ?: 0,
+            decoder = decoderWatch.statsLine(), // Sedate reddit-fixes (B1)
             bandwidthKbps = androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(context).bitrateEstimate / 1000,
         )
     }

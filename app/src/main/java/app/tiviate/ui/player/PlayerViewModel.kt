@@ -169,12 +169,13 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
             val channel = settings.lastChannelKey?.let { key -> settings.lastChannelPlaylistId?.let { repo.byKey(it, key) } ?: repo.byKey(pid, key) }
                 ?: repo.first(pid, Category.All)
                 ?: return@launch
-            controller.tune(channel, if (channel.playlistId == pid) playlist.userAgent else graph.playlists.get(channel.playlistId)?.userAgent)
+            controller.tune(channel, if (channel.playlistId == pid) playlist.userAgent else graph.playlists.get(channel.playlistId)?.userAgent, app.tiviate.player.TuneOrigin.START)
             showBanner()
         }
     }
 
-    fun tune(channel: ChannelEntity) {
+    /** [origin] (Sedate reddit-fixes, B2): the viewer's pick or zap by default; the list's autoplay preview is [app.tiviate.player.TuneOrigin.APP]. */
+    fun tune(channel: ChannelEntity, origin: app.tiviate.player.TuneOrigin = app.tiviate.player.TuneOrigin.VIEWER) {
         tuneJob?.cancel()
         _pending.value = null
         // The picture of the channel being left stays up until the next one shows (TextureView).
@@ -182,7 +183,7 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
         // Sedate live-speed: the event log times the change from the key (a zap's press, marked below, comes first).
         app.tiviate.player.ChannelTiming.keyPressed(keepIfWithinMs = ZAP_KEY_MS)
         // Favourites from all playlists: a channel of another playlist plays with that playlist's user agent.
-        controller.tune(channel, (if (channel.playlistId == _playlist.value?.id) _playlist.value else playlists.value.firstOrNull { it.id == channel.playlistId })?.userAgent)
+        controller.tune(channel, (if (channel.playlistId == _playlist.value?.id) _playlist.value else playlists.value.firstOrNull { it.id == channel.playlistId })?.userAgent, origin)
     }
 
     /** Previous channel ("last channel"): swaps back and forth between the last two. */
