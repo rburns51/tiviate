@@ -107,8 +107,8 @@ class Release087Test {
         Remote.left(); rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("guide_rail") }
         rule.downToRailSettings()
         Remote.ok()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("section_sync") }
-        rule.onNodeWithTag("section_sync").activate()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagExists(settingsTile("section_sync", "section_account_sync")) }
+        rule.onNodeWithTag(settingsTile("section_sync", "section_account_sync")).activate()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("setting_sync_now") }
         // The app's own sync at start may have written the file already: wait for this one to finish.
         val before = runBlocking { graph.settings.settings.first().syncLastAt }
@@ -126,6 +126,6 @@ class Release087Test {
         rule.waitUntil(15_000) { runBlocking { graph.settings.settings.first().syncLastAt } != before2 && !graph.deviceSync.running.value }
         val result = runBlocking { graph.settings.settings.first().syncLastResult }
         assertTrue("sync gave $result", runBlocking { graph.db.favorites().observeKeys(playlistId).first() }.contains(beacon))
-        rule.waitUntil(5_000) { shows("setting_sync_status", "taken") }
+        rule.waitUntil(5_000) { shows("setting_sync_status", app.tiviate.ui.t("The other setup was taken")) }
     }
 }
