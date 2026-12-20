@@ -36,7 +36,8 @@ class I18nTest {
         assertEquals("No program information", t("No programme information"))
         assertEquals("Favorites", t("Favorites"))
         I18n.use(context, "en")
-        assertEquals("No programme information", t("No programme information"))
+        // Sedate TV has one reviewed English wording for every English device (Robert, 19 Dec 2026); Tiviate keeps "programme".
+        assertEquals(if (app.tiviate.BuildConfig.SEDATE) "No program information" else "No programme information", t("No programme information"))
     }
 
     @Test
