@@ -2175,7 +2175,8 @@ private fun AboutSection() {
             LegalText(t("You add your own subscription from your own provider, and you are responsible for having the right to watch it."))
             // Not in the Play build: naming another app there invites a trademark flag, and the lines above already say it.
             if (!BuildConfig.PLAY) LegalText(t("Tiviate is an independent project. It is not affiliated with TiviMate or any IPTV provider, and contains none of their code, images or text."))
-            LegalText(t("No accounts, no ads and no tracking: your logins stay on this device."))
+            // Sedate TV: accounts and sync exist there, so its line says what PRIVACY.md says (wording approved by Robert).
+            LegalText(if (BuildConfig.SEDATE) t("An account is not required. Your playlists, logins and settings stay on this device unless you turn on sync or export a backup.") else t("No accounts, no ads and no tracking: your logins stay on this device."))
             Text(t("Licence: GNU GPL v3.0"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium))
             LegalText(
                 t("Open-source components: AndroidX Media3 (ExoPlayer), Jetpack Compose & Compose for TV, Room, WorkManager, ") +
