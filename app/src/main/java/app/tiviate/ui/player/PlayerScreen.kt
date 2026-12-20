@@ -731,7 +731,7 @@ fun PlayerScreen() {
                     playback = playback,
                     showNumber = settings.showChannelNumbers,
                     requestInfo = { ref -> vm.loadNowNext(listOf(ref)) },
-                    focusTag = vm.lastOptionTag,
+                    focusTag = OptionFocus.restore(vm.lastOptionTag), // Sedate TV (ui-fix): never Record or another start or stop
                     savedScroll = vm.optionsScroll,
                     onLeave = { vm.optionsScroll = it },
                     onUse = { vm.lastOptionTag = it },

@@ -165,7 +165,9 @@ fun PhonePanel(
         // not really on this network.
         Text(
             if (reach.vpn) t("A VPN is on. If the page doesn't open on the phone, turn the VPN off for a moment, or allow local network access in the VPN app.")
-            else t("Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN."),
+            else t("Page doesn't open? The phone must be on this same network, not on mobile data or a guest Wi-Fi, and with no VPN.") +
+                // Sedate TV (ui-fix): the TV on the phone's own hotspot is the case people hit most, said on its own.
+                " " + t("A phone that shares its hotspot with this TV usually can't open the page, so use another phone or a computer on the same network."),
             modifier = Modifier.testTag("phone_help"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize),
         )
         status?.let { Text(it, modifier = Modifier.testTag("phone_status"), style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)) }

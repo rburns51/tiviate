@@ -1252,5 +1252,6 @@
 "Time across the TV guide": "Tid i TV-guiden",
 "%s hours": "%s timer",
 "Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "Holder spillelister, favoritter, grupper, seerfremdrift og innstillinger like på enhetene dine, uten en konto hos oss. Lister som favoritter slås sammen, og en innstilling som er endret på begge enhetene, beholder verdien som ble synkronisert først. Hvis spillelister er endret på begge enhetene, spør appen hvilken du vil beholde.",
-"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "Begge enhetene har egne spillelister som ikke er synkronisert med hverandre. Velg hvilket oppsett begge enhetene skal beholde."
+"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "Begge enhetene har egne spillelister som ikke er synkronisert med hverandre. Velg hvilket oppsett begge enhetene skal beholde.",
+"Settings section: Recording": "Opptak"
 }

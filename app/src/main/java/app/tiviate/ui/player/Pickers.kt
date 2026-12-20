@@ -24,6 +24,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
@@ -55,29 +61,73 @@ fun ChoiceDialog(
     onDismiss: (() -> Unit)? = null,
     /** Minimalist: a thin line above this choice, between two kinds of choices (multi-view: actions, then channels). */
     dividerBefore: Int = -1,
+    /**
+     * Sedate TV (ui-fix): a few actions in a short fixed section above the list (multi-view: Layout, Make main picture,
+     * Empty this tile). They never scroll away; one Up from the ticked row reaches them, and Down comes back to it.
+     */
+    pinned: List<Choice> = emptyList(),
 ) {
     val first = remember { FocusRequester() }
-    val start = choices.indexOfFirst { it.selected }.coerceAtLeast(0)
+    val ticked = choices.indexOfFirst { it.selected }
+    // Nothing ticked: the first row (an empty multi-view tile: OK picks the first channel); the first action only while
+    // the list is still empty.
+    val startPinned = pinned.isNotEmpty() && choices.isEmpty()
+    val start = ticked.coerceAtLeast(0)
+    val tickedRow = remember { FocusRequester() }
+    val lastPinned = remember { FocusRequester() }
+    // Up from the ticked row goes to the actions until the viewer moves in the list (then Up is the row above, as always).
+    var upToActions by remember { mutableStateOf(true) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     // Focus once the choices are there (multi-view's channels load after the list opens, GitHub #38; an "Empty" row
     // can be there before them), with the ticked row scrolled into the list first: a row far down isn't composed.
     LaunchedEffect(choices.size, start) {
         // Nothing to choose: the switch takes the remote, not the screen behind the dialog (Reddit, 5 Dec 2026).
-        if (choices.isEmpty()) { if (toggle != null) focusSoon(first); return@LaunchedEffect }
+        if (choices.isEmpty() && pinned.isEmpty()) { if (toggle != null) focusSoon(first); return@LaunchedEffect }
         listState.scrollToItem((start - 2).coerceAtLeast(0))
         focusSoon(first)
     }
     val body: @Composable (Modifier) -> Unit = { listModifier ->
             Text(title, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
             message?.let { Text(it, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize)) }
+            if (pinned.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 2.dp else 6.dp)) {
+                pinned.forEachIndexed { i, c ->
+                    val last = i == pinned.lastIndex
+                    ChoiceRow(
+                        c.label, false,
+                        Modifier
+                            .then(if (startPinned && i == 0) Modifier.focusRequester(first) else Modifier)
+                            .then(if (last) Modifier.focusRequester(lastPinned) else Modifier)
+                            .then(
+                                if (!last || startPinned || choices.isEmpty()) Modifier
+                                else Modifier.onPreviewKeyEvent { e ->
+                                    // Down from the actions: back to the ticked row, where the list still is.
+                                    if (upToActions && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) runCatching { tickedRow.requestFocus() }.isSuccess else false
+                                },
+                            )
+                            .testTag("choice_${c.label}"),
+                        c.onClick,
+                    )
+                }
+            }
+            if (pinned.isNotEmpty() && choices.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(start = Tokens.RowPadH).height(1.dp).background(Tokens.Outline).testTag("choice_pinned_line"))
             if (choices.isEmpty() && empty != null) Text(empty, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
             LazyColumn(listModifier, state = listState, verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 2.dp else 6.dp), contentPadding = ListFocusRoom) {
                 itemsIndexed(choices, key = { i, c -> "$i-${c.label}" }) { i, c ->
                     val divider = Tokens.minimal && i > 0 && i == dividerBefore
+                    val isTicked = i == ticked
                     ChoiceRow(
                         c.label, c.selected,
                         (if (divider) Modifier.drawBehind { drawLine(Tokens.Outline, androidx.compose.ui.geometry.Offset(Tokens.RowPadH.toPx(), 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }.padding(top = 6.dp) else Modifier)
-                            .then(if (i == start) Modifier.focusRequester(first) else Modifier).testTag("choice_${c.label}"),
+                            .then(if (i == start && !startPinned) Modifier.focusRequester(first) else Modifier)
+                            .then(
+                                if (pinned.isEmpty()) Modifier
+                                else if (isTicked) Modifier.focusRequester(tickedRow).onPreviewKeyEvent { e ->
+                                    if (upToActions && e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) runCatching { lastPinned.requestFocus() }.isSuccess else false
+                                }
+                                // Another row took the focus: the viewer moves in the list now.
+                                else Modifier.onFocusChanged { if (it.isFocused) upToActions = false },
+                            )
+                            .testTag("choice_${c.label}"),
                         c.onClick,
                     )
                 }

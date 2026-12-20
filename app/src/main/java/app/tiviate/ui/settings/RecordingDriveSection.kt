@@ -45,7 +45,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Sedate TV, Settings → Recording, under "Save recordings to": the viewer's own Google Drive as the place for
+ * Sedate TV, Settings → Recording, "Save recordings to" and below: the viewer's own Google Drive as the place for
  * recordings. Sign-in is Google's sign-in for TVs, as Settings → Sync uses: a QR code and a short code to enter on a
  * phone or computer, so the box needs no Google account of its own.
  */
@@ -76,25 +76,29 @@ internal fun RecordingDriveSection() {
         }
     }
 
-    // Sedate TV (dvr-storage): one choice, Google Drive or This box only. Google Drive while signed out leads to sign-in.
+    // Sedate TV (dvr-storage): Google Drive or this box; Google Drive while signed out leads to sign-in. Sedate TV (ui-fix):
+    // one row for both, "Save recordings to": this device, a USB drive (when one is in) or Google Drive.
     val chosen = DriveRecordings.chosen(settings)
+    val folders = remember { app.tiviate.data.record.Recordings.folders(context) }
+    val folder = app.tiviate.data.record.Recordings.folder(context, settings.recordingFolder)
+    val index = folders.indexOfFirst { it.path == folder.path }.coerceAtLeast(0)
+    val free = android.text.format.Formatter.formatShortFileSize(context, app.tiviate.data.record.Recordings.freeBytes(folder))
     ValueRow(
-        t("Where recordings are kept"),
-        if (chosen) t("Google Drive") else t("This box only"),
-        "setting_rec_storage",
+        t("Save recordings to"),
+        if (chosen) t("Google Drive") else (if (index == 0) t("This device") else t("USB drive or memory card")) + "  ·  " + tf("%s free", free),
+        "setting_recording_folder",
         caption = when {
-            !chosen -> t("Recordings stay on this box.")
+            !chosen -> t("Recordings stay on this box.") + if (folders.size == 1) " " + t("Plug in a USB drive to record onto it.") else ""
             signedIn -> t("Recordings upload to your Google Drive while they record. Once Google Drive has all of a recording, the copy on this box is removed.")
             else -> t("Sign in to Google Drive below. Until then, recordings stay on this box.")
         },
     ) {
-        when {
-            chosen -> graph.appScope.launch { graph.settings.update { it.copy(recDrive = false) } }
-            signedIn -> graph.appScope.launch {
+        when (val next = saveToNext(chosen, index, folders.size)) {
+            is SaveTo.Folder -> graph.appScope.launch { graph.settings.update { it.copy(recDrive = false, recordingFolder = folders[next.index].path) } }
+            SaveTo.Drive -> if (signedIn) graph.appScope.launch {
                 graph.settings.update { it.copy(recDrive = true) }
                 runCatching { DriveRecordings.chooseDrive(context) }
-            }
-            else -> {
+            } else {
                 graph.appScope.launch { graph.settings.update { it.copy(recDrive = true) } }
                 if (code == null) client?.let { startSignIn(it) }
             }

@@ -1252,5 +1252,6 @@
 "Time across the TV guide": "Intervalul de timp din ghidul TV",
 "%s hours": "%s ore",
 "Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "Păstrează listele de redare, favoritele, grupurile, progresul vizionării și setările la fel pe dispozitivele dvs., fără un cont la noi. Listele precum favoritele sunt îmbinate, iar o setare modificată pe ambele dispozitive păstrează valoarea sincronizată prima. Dacă listele de redare au fost modificate pe ambele dispozitive, aplicația întreabă ce configurație să se păstreze.",
-"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "Ambele dispozitive au propriile liste de redare, nesincronizate între ele. Alegeți configurația pe care o păstrează ambele dispozitive."
+"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "Ambele dispozitive au propriile liste de redare, nesincronizate între ele. Alegeți configurația pe care o păstrează ambele dispozitive.",
+"Settings section: Recording": "Înregistrare"
 }

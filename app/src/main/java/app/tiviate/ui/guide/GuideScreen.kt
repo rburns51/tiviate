@@ -85,6 +85,8 @@ import app.tiviate.ui.components.RemoteImage
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import app.tiviate.ui.t
 import app.tiviate.ui.tf
@@ -111,7 +113,8 @@ private fun GuideScreenBody() {
     val settings by graph.settings.screenSettings.collectAsStateWithLifecycle(AppSettings())
     val reminders = remember(settings.reminders) { app.tiviate.data.Reminders.keys(settings) }
     val recordings by remember { graph.db.recordings().observeActive() }.collectAsStateWithLifecycle(emptyList())
-    val items = vm.channels.collectAsLazyPagingItems()
+    // Sedate TV (ui-fix): each row knows which list it came from, so the old group's rows are never taken for the new group's.
+    val items = vm.guideRows.collectAsLazyPagingItems()
 
     val now = rememberNow(30_000)
     val state = remember { GuideState(System.currentTimeMillis(), windowMs = tvGuideWindowMs(graph.settings.latest.tvGuideMinutes)) }
@@ -158,6 +161,7 @@ private fun GuideScreenBody() {
     // OK on a show still to come: a small card to be reminded, record it, or watch the channel now.
     var upcoming by remember { mutableStateOf<Pair<app.tiviate.data.db.ChannelEntity, app.tiviate.data.db.ProgrammeEntity>?>(null) }
     val customGroups by vm.customGroups.collectAsStateWithLifecycle()
+    val shownGroups = remember(groups) { groups.associate { it.name to it.shownName } } // Sedate TV (ui-fix): renamed groups
     FollowCustomGroup(category, customGroups) { vm.selectCategory(it) }
     val listState = rememberLazyListState()
     val gridFocus = remember { FocusRequester() }
@@ -180,13 +184,13 @@ private fun GuideScreenBody() {
     LaunchedEffect(playlist?.id) { playlist?.id?.let { vm.prefetchLogos(appContext, logoPx) } }
     LifecycleStartEffect(Unit) {
         vm.open()
-        state.backToNow(System.currentTimeMillis(), (if (state.row < items.itemCount) items.peek(state.row) else null)?.epgRef?.let { vm.programmes[it] }.orEmpty())
+        state.backToNow(System.currentTimeMillis(), (if (state.row < items.itemCount) items.peek(state.row)?.channel else null)?.epgRef?.let { vm.programmes[it] }.orEmpty())
         tick++
         onStopOrDispose { }
     }
     fun visibleRows() = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
 
-    fun channelAt(row: Int) = if (row in 0 until items.itemCount) items.peek(row) else null
+    fun channelAt(row: Int) = if (row in 0 until items.itemCount) items.peek(row)?.channel else null
     fun rowProgrammes(row: Int) = channelAt(row)?.epgRef?.let { vm.programmes[it] }.orEmpty()
 
     // Sedate TV (guide polish): where the list is heading while a scroll runs ([0], -1 when none; [1] counts the scrolls),
@@ -245,9 +249,14 @@ private fun GuideScreenBody() {
     }
 
     // Open on the playing channel with the programme on air focused.
-    LaunchedEffect(ready, items.itemCount, category) {
-        if (!ready || items.itemCount == 0 || initialised) return@LaunchedEffect
+    // Sedate TV (ui-fix): only once the rows shown are this group's: right after a switch Paging still shows the old
+    // group's, and opening on those left the header on the old group's first channel (Google TV Streamer, 12/19).
+    val anchor = remember { FocusAnchor() }
+    LaunchedEffect(ready, category) {
+        if (!ready) return@LaunchedEffect
+        snapshotFlow { !initialised && items.itemCount > 0 && items.itemSnapshotList.items.firstOrNull()?.gen == vm.listGen }.first { it }
         val row = vm.initialRow.coerceIn(0, items.itemCount - 1)
+        anchor.forget()
         state.focusRow(row, rowProgrammes(row))
         listState.scrollToItem((row - 2).coerceAtLeast(0))
         initialised = true
@@ -282,11 +291,49 @@ private fun GuideScreenBody() {
         }.collect { a -> vm.ensureProgrammes(a.refs, a.fromMs, a.fromMs + a.windowMs, urgent = a.urgent, minBatch = a.minBatch) }
     }
 
+    // Sedate TV (ui-fix): the logos where the focus is heading are decoded ahead (a page behind, two ahead), a few times a
+    // second while moving, so rows where a flight or a run of presses lands show their logos at once (they filled in
+    // late on the Streamer). The size is the one ChannelLogo asks for in the guide's rows.
+    val warmPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        ((if (Tokens.minimal) 32.dp else 40.dp) * (if (app.tiviate.ui.theme.ThemeState.bigLogos) 1.2f else 1f)).roundToPx() * 2
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { tick; state.row to travel[0] }.conflate().collect { (row, dir) ->
+            val page = pageRows().coerceAtLeast(1)
+            val around = warmRows(row, dir, page, items.itemCount)
+            vm.warmLogos(appContext, around.mapNotNull { channelAt(it) }, warmPx)
+            kotlinx.coroutines.delay(WARM_EVERY_MS)
+        }
+    }
+
     // When the focused row's programmes arrive after the focus was set, snap onto the real programme.
+    // Sedate TV (ui-fix): also when the programme held is not this row's (it was picked while the row showed another channel).
     LaunchedEffect(category) {
         snapshotFlow { tick; channelAt(state.row)?.epgRef?.let { vm.programmes[it] } }.collect { focusedRowProgrammes ->
-            if (focusedRowProgrammes != null && state.focused?.programme == null && initialised) {
+            if (focusedRowProgrammes != null && focusNeedsRepick(state.focused, focusedRowProgrammes) && initialised) {
                 state.focusRow(state.row, focusedRowProgrammes)
+                tick++
+            }
+        }
+    }
+
+    // Sedate TV (ui-fix): the list changed under the focus (Recent reordered after OK, a playlist reload): the focus follows
+    // its channel, or takes the row's new channel, so the header, the highlight and OK always mean the same channel.
+    LaunchedEffect(category) {
+        snapshotFlow {
+            val row = state.row
+            val item = if (row in 0 until items.itemCount) items.peek(row) else null
+            FocusProbe(tick, row, item?.gen ?: -1, item?.channel?.let(::guideChannelKey), items.itemCount)
+        }.collect {
+            if (!initialised) return@collect
+            val gen = items.itemSnapshotList.items.firstOrNull()?.gen ?: return@collect
+            if (gen != vm.listGen) return@collect // the old group's rows, shown for a moment after a switch
+            val fix = anchor.check(gen, state.row, { r -> channelAt(r)?.let(::guideChannelKey) }) { key ->
+                items.itemSnapshotList.indexOfFirst { it != null && guideChannelKey(it.channel) == key }.takeIf { it >= 0 }
+            }
+            if (applyFocusFix(fix, state, ::rowProgrammes)) {
+                if (fix is FocusFix.Follow) keepRowVisible(margin = 1)
+                GuideProbe.focusRow = state.row
                 tick++
             }
         }
@@ -318,6 +365,7 @@ private fun GuideScreenBody() {
     val flight = remember { GuideFlight() }
     val flightJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val lastRepeat = remember { longArrayOf(0L, 0L) } // [0]: the hold's last key repeat, [1]: when it went down
+    val lastPress = remember { longArrayOf(0L) } // Sedate TV (ui-fix): when Up or Down was last pressed
 
     /** Moves the focus [delta] rows, stopping at the ends; false when it could not move. */
     fun moveRows(delta: Int): Boolean {
@@ -347,7 +395,16 @@ private fun GuideScreenBody() {
 
     fun fly(direction: Int) {
         land()
-        if (moveRows(direction)) keepRowVisible(glideMs = GuideMotion.ROW_MS)
+        // Sedate TV (ui-fix): presses faster than the glide (14 a second on the Streamer) jump the list at once and keep a
+        // row of margin, so the highlight stays on screen and in step instead of trailing behind a glide that restarts.
+        val pressAt = android.os.SystemClock.uptimeMillis()
+        val since = pressAt - lastPress[0]
+        lastPress[0] = pressAt
+        if (moveRows(direction)) {
+            val first = listState.firstVisibleItemIndex
+            val inView = state.row in first until first + pageRows().coerceAtLeast(1)
+            keepRowVisible(glideMs = PressScroll.glideMs(since, GuideMotion.ROW_MS, inView), margin = PressScroll.margin(since))
+        }
         val started = android.os.SystemClock.uptimeMillis()
         flight.start(started)
         lastRepeat[0] = started
@@ -412,13 +469,22 @@ private fun GuideScreenBody() {
     val listProgrammes = rememberChannelProgrammes(if (listView) listChannel else null, settings.epgPastDays, now, settings.catchupGuess)
     // Sedate TV (guide polish): what the details above the grid show, taken when the focus settles (a moment after a
     // press, and after a hold lets go); only the details read it, so moving through the guide never redraws the top.
-    val settled = remember { mutableStateOf<SettledFocus?>(null) }
+    // Sedate TV (ui-fix): it starts from what is known about the row the guide opens on (the playing channel, and its
+    // programme when the guide has it), so coming back from full screen never flashes "No programme information".
+    val settled = remember {
+        mutableStateOf(graph.player.current.value?.let { c ->
+            SettledFocus(c, c.epgRef?.let { vm.programmes[it] }?.takeIf { it.isNotEmpty() }?.let { state.blockAt(it, System.currentTimeMillis()) }, false)
+        })
+    }
     val shownList by androidx.compose.runtime.rememberUpdatedState(listProgrammes)
+    val opened by androidx.compose.runtime.rememberUpdatedState(initialised)
     LaunchedEffect(Unit) {
         snapshotFlow { Triple(tick, flying, shownList to listIndex) }.collectLatest { (_, moving, _) ->
             if (moving) return@collectLatest
             kotlinx.coroutines.delay(DETAILS_SETTLE_MS)
             val channel = if (listView) listChannel else channelAt(state.row)
+            // Not open yet, or the row not loaded: the details keep what they show (no empty header in between).
+            if (!listView && (!opened || channel == null)) return@collectLatest
             val listed = shownList.getOrNull(listIndex)?.takeIf { listView }
             settled.value = SettledFocus(channel, listed?.let { FocusBlock(it.startMs, it.stopMs, it) } ?: state.focused.takeIf { !listView }, listView)
         }
@@ -757,7 +823,7 @@ private fun GuideScreenBody() {
             // Sedate TV (guide polish): the details follow the focus once it settles (a moment after a press, and after a
             // hold lets go), in a scope of their own, so moving through the guide never redraws the top of the screen.
             SettledDetails(settled, Modifier.weight(1f)) { f, m ->
-                val waiting = f != null && !f.list && f.channel?.epgRef?.let { !vm.programmes.containsKey(it) } == true
+                val waiting = f == null || !f.list && f.channel?.epgRef?.let { !vm.programmes.containsKey(it) } == true
                 FocusDetails(f?.block, f?.channel, now, m, description = !settings.guideSmallPreview, loading = waiting)
             }
             Clock(TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.Medium))
@@ -820,12 +886,17 @@ private fun GuideScreenBody() {
                     val rowHeight = wholeRowHeight(maxHeight, usual = guideRowHeight(guideScale(settings)), smallest = (if (Tokens.minimal) MINIMAL_SMALLEST_ROW else 48.dp) * guideScale(settings).coerceAtLeast(1f))
                     // Sedate TV (guide polish): a new text size changes the rows' height; the focus stays in view.
                     LaunchedEffect(rowHeight) { kotlinx.coroutines.delay(50); keepRowVisible() }
+                    // Sedate TV (ui-fix): the benchmark's view of which rows are on screen (at least half of them) (nothing runs unless it is on).
+                    LaunchedEffect(Unit) {
+                        snapshotFlow { listState.layoutInfo.let { info -> info.visibleItemsInfo.filter { it.offset + it.size / 2 in info.viewportStartOffset..info.viewportEndOffset }.let { v -> (v.firstOrNull()?.index ?: -1) to (v.lastOrNull()?.index ?: -1) } } }
+                            .collect { (a, b) -> if (GuideProbe.on) GuideProbe.shown(a, b) }
+                    }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(count = items.itemCount, key = { i -> channelAt(i)?.id ?: -i.toLong() - 1 }, contentType = { "row" }) { i ->
-                            val channel = items[i]
+                            val channel = items[i]?.channel
                             val isFocusedRow = i == focusedRow
                             val rowList = channel?.epgRef?.let { vm.programmes[it] }.orEmpty()
                             val guideLoaded = channel?.epgRef?.let { vm.programmes.containsKey(it) } ?: true
@@ -876,7 +947,8 @@ private fun GuideScreenBody() {
                                 FlyingInfo(
                                     number = if (fromOne) "${state.row + 1}" else c.number.toString(),
                                     name = c.name,
-                                    group = c.groupName?.takeIf { it.isNotBlank() && category !is Category.Group },
+                                    // Sedate TV (ui-fix): in All channels (and Favorites, Recent) the group says where in the list the viewer is.
+                                    group = c.groupName?.takeIf { it.isNotBlank() && category !is Category.Group }?.let { shownGroups[it] ?: it },
                                 )
                             }
                         }
@@ -959,6 +1031,9 @@ internal fun UpcomingChoices(
     )
 }
 
+/** Sedate TV (ui-fix): what the focus check watches: the focus row, its channel and the list it came from. */
+private data class FocusProbe(val tick: Int, val row: Int, val gen: Int, val key: String?, val count: Int)
+
 /** Sedate TV (guide polish): what the guide asks the loader for. */
 private data class LoadAsk(val refs: List<String>, val urgent: Int, val minBatch: Int, val fromMs: Long, val windowMs: Long)
 
@@ -967,6 +1042,9 @@ private const val DETAILS_SETTLE_MS = 80L
 
 /** Sedate TV (guide polish): faster than this (rows a second) a hold loads no programmes and shows logo tiles. */
 private const val FAST_ROWS_PER_S = 25f
+
+/** Sedate TV (ui-fix): how often the logos ahead are warmed while the focus moves. */
+private const val WARM_EVERY_MS = 150L
 
 /** Sedate TV (guide polish): the focus the details show, taken when it settled. */
 private class SettledFocus(val channel: app.tiviate.data.db.ChannelEntity?, val block: FocusBlock?, val list: Boolean)

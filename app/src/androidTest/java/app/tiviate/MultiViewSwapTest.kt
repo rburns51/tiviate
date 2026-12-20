@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.tiviate.data.SyncProgress
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -101,6 +102,8 @@ class MultiViewSwapTest {
     @Test
     fun anotherLayoutFromTheTileMenuKeepsTheStreams() {
         twoTilesPlaying()
+        val mainStops = java.util.concurrent.atomic.AtomicInteger()
+        val watcher = graph.appScope.launch { graph.player.engine.state.collect { if (it.channelKey == null) mainStops.incrementAndGet() } }
         org.junit.Assert.assertTrue(!rule.onAllNodesWithTagExists("multiview_big"))
         val before = opens()
 
@@ -115,6 +118,10 @@ class MultiViewSwapTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("multiview_big") }
         rule.waitUntil(15_000) { tilePlaying(0) && tilePlaying(1) }
         Thread.sleep(2_000)
-        assertEquals("the layout changed without opening the streams again", before, opens())
+        // Sedate TV (ui-fix): the first tile is the main player, which opens the 12 s test stream again by itself each time
+        // it ends (live TV never ends), so only the tile's own stream is counted; the main player must never have stopped.
+        assertEquals("the layout changed without opening the streams again", before[1], opens()[1])
+        watcher.cancel()
+        assertEquals("the main player kept playing", 0, mainStops.get())
     }
 }

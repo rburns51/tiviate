@@ -1255,5 +1255,6 @@
 "Time across the TV guide": "TV rehberinde zaman aralığı",
 "%s hours": "%s saat",
 "Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "Oynatma listelerinizi, favorilerinizi, gruplarınızı, izleme ilerlemenizi ve ayarlarınızı bizde hesap olmadan cihazlarınızda aynı tutar. Favoriler gibi listeler birleştirilir, iki cihazda da değiştirilen bir ayar ilk eşitlenen değeri korur. Oynatma listeleri iki cihazda da değiştirildiyse uygulama hangisinin korunacağını sorar.",
-"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "İki cihazın da henüz birlikte eşitlenmemiş kendi oynatma listeleri var. İki cihazın da hangi kurulumu koruyacağını seçin."
+"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "İki cihazın da henüz birlikte eşitlenmemiş kendi oynatma listeleri var. İki cihazın da hangi kurulumu koruyacağını seçin.",
+"Settings section: Recording": "Kayıt"
 }

@@ -1255,5 +1255,6 @@
 "Time across the TV guide": "टीव्ही गाइडमधील वेळ",
 "%s hours": "%s तास",
 "Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "तुमच्या प्लेलिस्ट, आवडते, ग्रुप, पाहण्याची प्रगती आणि सेटिंग्ज आमच्याकडे खाते न ठेवता तुमच्या डिव्हाइसवर सारख्याच ठेवते. आवडत्यांसारख्या याद्या एकत्र केल्या जातात, आणि दोन्ही डिव्हाइसवर बदललेली सेटिंग आधी सिंक झालेले मूल्य ठेवते. दोन्ही डिव्हाइसवर प्लेलिस्ट बदलल्या असल्यास, कोणती ठेवायची ते अॅप विचारते.",
-"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "दोन्ही डिव्हाइसकडे स्वतःच्या प्लेलिस्ट आहेत ज्या एकमेकांशी सिंक झालेल्या नाहीत. दोन्ही डिव्हाइसनी कोणते सेटअप ठेवायचे ते निवडा."
+"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "दोन्ही डिव्हाइसकडे स्वतःच्या प्लेलिस्ट आहेत ज्या एकमेकांशी सिंक झालेल्या नाहीत. दोन्ही डिव्हाइसनी कोणते सेटअप ठेवायचे ते निवडा.",
+"Settings section: Recording": "रेकॉर्डिंग"
 }

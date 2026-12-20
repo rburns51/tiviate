@@ -65,7 +65,11 @@ class MultiViewLinksTest {
         return graph.playlists.addM3uFile("Tile list", android.net.Uri.fromFile(file).toString(), null)
     }
 
-    /** Opens multi-view from the player's options and waits for the first tile (the channel on screen) to play. */
+    /**
+     * Opens multi-view from the player's options and waits for a tile's own player to play the channel. Sedate TV (ui-fix):
+     * the first tile is the main player itself now, so the channel goes into the second tile too (OK on the empty tile,
+     * OK on the list's first channel), and that tile's requests are the ones counted.
+     */
     private fun firstTilePlays() {
         Remote.down()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("options_panel") }
@@ -74,6 +78,13 @@ class MultiViewLinksTest {
         Remote.ok()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("multiview_screen") }
         rule.waitUntil(20_000) { tilePlaying(0) }
+        Remote.right()
+        Remote.ok()
+        rule.waitUntil(8_000) { rule.onAllNodesWithTagExists("multiview_picker") && rule.textExists("Tile 2") }
+        rule.waitForIdle()
+        Thread.sleep(500) // the channels load after the list opens
+        Remote.ok()
+        rule.waitUntil(20_000) { tilePlaying(1) }
     }
 
     @Test

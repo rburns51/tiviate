@@ -167,6 +167,22 @@ class SettingsTest {
         rule.waitUntil(3_000) { runCatching { rule.onNodeWithTag("section_player").assertIsFocused() }.isSuccess }
     }
 
+    /** Sedate TV (ui-fix): Right from the section list lands on the section's first row, not the row level with the section. */
+    @Test
+    fun rightFromTheSectionListLandsOnTheSectionsFirstRow() {
+        launchWith(xtream = false)
+        rule.downUntilFocused("Recording") // well down the list: its first row is far above it
+        Remote.ok()
+        rule.waitForIdle()
+        Remote.right()
+        rule.waitForIdle()
+        val listRight = rule.onNodeWithTag("section_recording").fetchSemanticsNode().boundsInRoot.right
+        val rows = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Focused))
+            .fetchSemanticsNodes().filter { it.boundsInRoot.left >= listRight && it.boundsInRoot.height > 0f }
+        val focused = rows.single { androidx.compose.ui.semantics.SemanticsProperties.Focused in it.config && it.config[androidx.compose.ui.semantics.SemanticsProperties.Focused] }
+        assertEquals("the first row of the section has the focus", rows.minOf { it.boundsInRoot.top }, focused.boundsInRoot.top)
+    }
+
     /** Reddit (Tokyotree, 5 Dec 2026): on a TV "Organise from your phone" opened below the screen, and Down didn't reach its code. */
     @Test
     fun organiseFromYourPhoneShowsItsCodeOnScreen() {

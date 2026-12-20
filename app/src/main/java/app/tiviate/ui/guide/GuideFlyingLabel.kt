@@ -63,7 +63,8 @@ internal fun GuideFlyingLabel(flying: Boolean, modifier: Modifier = Modifier, re
         ) {
             Text(info.number, maxLines = 1, style = TextStyle(color = Tokens.Text, fontSize = 44.sp, fontWeight = FontWeight.Bold))
             Text(info.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium))
-            info.group?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)) }
+            // Sedate TV (ui-fix): in All channels the group is the landmark while flying, so it reads at body size.
+            info.group?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("guide_flying_group"), style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold)) }
         }
     }
 }

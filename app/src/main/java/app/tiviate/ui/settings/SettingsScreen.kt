@@ -172,7 +172,8 @@ private enum class Section(val tag: String, val english: String, val icon: Image
     ABOUT("section_about", "About", Icons.Rounded.Info);
 
     /** Looked up each time, so a language change shows at once. */
-    val label: String get() = t(english)
+    // Sedate TV (ui-fix): "Recording" is also the status of a recording under way, so this section has its own key.
+    val label: String get() = if (this == RECORDING) sectionLabel(RECORDING_SECTION_KEY, english) else t(english)
 
     companion object {
         /** The sections to show: Account belongs to Sedate TV's builds. */
@@ -268,8 +269,16 @@ private fun TwoPaneSettings(video: (@Composable (Modifier) -> Unit)? = null) {
             // One tree for both styles: switching Appearance > Style keeps the section's rows (and the focus on Style)
             // instead of building them again. Classic provides null, which is the default: nothing changes there.
             // Minimalist: drawn over the help bar, so a dialog's scrim (see coverWindow) dims the whole screen.
-            Box(Modifier.weight(1f).fillMaxWidth().then(if (help != null) Modifier.zIndex(1f) else Modifier)) {
-                androidx.compose.runtime.CompositionLocalProvider(app.tiviate.ui.components.LocalRowHelp provides help) { SectionContent(section) }
+            // Sedate TV (ui-fix): Right from the section list lands on the section's first row, not the row level with it.
+            val content = remember { FocusRequester() }
+            Box(
+                Modifier.weight(1f).fillMaxWidth().then(if (help != null) Modifier.zIndex(1f) else Modifier)
+                    .focusProperties { onEnter = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right) firstRowOf(content) } }
+                    .focusGroup(),
+            ) {
+                Box(Modifier.focusRequester(content).focusGroup()) {
+                    androidx.compose.runtime.CompositionLocalProvider(app.tiviate.ui.components.LocalRowHelp provides help) { SectionContent(section) }
+                }
             }
             if (help != null) HelpBar(help.value)
         }
@@ -1186,25 +1195,12 @@ private fun RecordingSection() {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val settings by graph.settings.settings.collectAsStateWithLifecycle(graph.settings.latest)
-    val folders = remember { app.tiviate.data.record.Recordings.folders(context) }
-    val current = app.tiviate.data.record.Recordings.folder(context, settings.recordingFolder)
-    val index = folders.indexOfFirst { it.path == current.path }.coerceAtLeast(0)
     SectionColumn {
         Caption(t("Record the channel you are watching from the options, or a programme from the TV guide (long-press OK on it). While it records, a recording uses one of your provider's connections."))
         ToggleRow(t("Allow recording"), settings.recordingAllowed, { scope.launch { graph.settings.update { it.copy(recordingAllowed = !it.recordingAllowed) } } }, tag = "setting_recording_allowed", caption = t("Off: Record disappears from the player options and the TV guide, so nobody fills the storage by mistake. Recordings already made or booked stay."))
-        val free = android.text.format.Formatter.formatShortFileSize(context, app.tiviate.data.record.Recordings.freeBytes(current))
-        ValueRow(
-            t("Save recordings to"),
-            (if (index == 0) t("This device") else t("USB drive or memory card")) + "  ·  " + tf("%s free", free),
-            "setting_recording_folder",
-        ) {
-            if (folders.size > 1) {
-                val next = folders[(index + 1) % folders.size]
-                scope.launch { graph.settings.update { it.copy(recordingFolder = next.path) } }
-            }
-        }
-        if (folders.size == 1) Footnote(t("Plug in a USB drive to record onto it."))
-        RecordingDriveSection() // Sedate TV: Google Drive as the place for recordings
+        // Sedate TV: Google Drive as the place for recordings. Sedate TV (ui-fix): "Save recordings to" lives there now, one
+        // row for this device, a USB drive or Google Drive (it was two rows that said the same thing).
+        RecordingDriveSection()
         ValueRow(t("Start recordings early"), tf("%d min", settings.recordEarlyMin), "setting_record_early") {
             scope.launch { graph.settings.update { it.copy(recordEarlyMin = listOf(0, 1, 2, 5, 10, 15).after(it.recordEarlyMin)) } }
         }

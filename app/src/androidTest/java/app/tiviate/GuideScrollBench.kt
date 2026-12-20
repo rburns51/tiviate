@@ -140,6 +140,7 @@ class GuideScrollBench {
         val up = hold(keyCode, holdMs)
         Thread.sleep(150)
         val atUp = GuideProbe.focusRow
+        val logosAtLand = logosInMemory()
         var settle = -1L
         val deadline = SystemClock.uptimeMillis() + 5_000
         while (SystemClock.uptimeMillis() < deadline) {
@@ -151,7 +152,66 @@ class GuideScrollBench {
         gfx(label)
         frameWork(label)
         counters(label, 1)
-        log("$label: rows moved=${atUp - fromRow} (from $fromRow to $atUp), row 1.6 s after release=$later (overshoot ${later - atUp}), focused row drawn with programmes ${settle} ms after release (-1: it already had them)")
+        log("$label: rows moved=${atUp - fromRow} (from $fromRow to $atUp), row 1.6 s after release=$later (overshoot ${later - atUp}), focused row drawn with programmes ${settle} ms after release (-1: it already had them); logos in memory 150 ms after release $logosAtLand, 1.6 s after ${logosInMemory()}")
+    }
+
+    /** Sedate TV (ui-fix): how many rows wholly on screen have their logo in memory (Huge n is row n - 1, logo_n.png). */
+    private fun logosInMemory(): String {
+        val first = GuideProbe.shownFirst
+        val last = GuideProbe.shownLast
+        if (first < 0 || last < first) return "n/a"
+        val keys = coil3.SingletonImageLoader.get(ApplicationProvider.getApplicationContext()).memoryCache?.keys?.map { it.key }.orEmpty()
+        val have = (first..last).count { r -> keys.any { it.endsWith("/logo_${r + 1}.png") } }
+        return "$have/${last - first + 1}"
+    }
+
+    /**
+     * Sedate TV (ui-fix): quick single presses, as sent to the Google TV Streamer (48 Down presses in 3.4 s, 14 a second).
+     * Samples every 10 ms whether the focus row is wholly on screen, and after the last press how many logos are ready.
+     */
+    private fun rapid(label: String, presses: Int = 48, gapMs: Long = 70) {
+        GuideProbe.reset()
+        shell("dumpsys gfxinfo $pkg reset")
+        val fromRow = GuideProbe.focusRow
+        val running = java.util.concurrent.atomic.AtomicBoolean(true)
+        var samples = 0
+        var off = 0
+        var longestOffMs = 0L
+        var offSince = -1L
+        val sampler = Thread {
+            while (running.get()) {
+                val row = GuideProbe.focusRow
+                val inView = row in GuideProbe.shownFirst..GuideProbe.shownLast
+                val now = SystemClock.uptimeMillis()
+                samples++
+                if (!inView) { off++; if (offSince < 0) offSince = now; longestOffMs = maxOf(longestOffMs, now - offSince) } else offSince = -1L
+                Thread.sleep(10)
+            }
+        }.apply { start() }
+        val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val pressedFrom = SystemClock.uptimeMillis()
+        repeat(presses) { i ->
+            // Straight key events at the Streamer's pace (UiDevice.pressKeyCode takes about 250 ms a press here).
+            val at = SystemClock.uptimeMillis()
+            fun key(action: Int) = KeyEvent(at, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_DPAD_DOWN, 0, 0, -1, 0, 0, android.view.InputDevice.SOURCE_KEYBOARD)
+            ui.injectInputEvent(key(KeyEvent.ACTION_DOWN), false)
+            ui.injectInputEvent(key(KeyEvent.ACTION_UP), false)
+            val next = pressedFrom + (i + 1) * gapMs
+            (next - SystemClock.uptimeMillis()).takeIf { it > 0 }?.let(Thread::sleep)
+        }
+        val lastAt = SystemClock.uptimeMillis()
+        Thread.sleep(100)
+        val logosAt100 = logosInMemory()
+        Thread.sleep(400)
+        running.set(false)
+        sampler.join()
+        val logosAt500 = logosInMemory()
+        device.takeScreenshot(java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "$label.png"))
+        Thread.sleep(1_000)
+        gfx(label)
+        frameWork(label)
+        counters(label, presses)
+        log("$label: rows moved=${GuideProbe.focusRow - fromRow}; focus row off screen in $off of $samples samples (%.1f%%), longest %d ms; logos in memory on landing +100 ms %s, +500 ms %s (presses took %d ms; focus row %d, rows %d to %d wholly shown)".format(100f * off / samples.coerceAtLeast(1), longestOffMs, logosAt100, logosAt500, lastAt - pressedFrom, GuideProbe.focusRow, GuideProbe.shownFirst, GuideProbe.shownLast))
     }
 
     /** Not a measurement: opens the guide and waits (-e minutes N, default 5) while keys are sent with adb, for recordings. */
@@ -174,6 +234,11 @@ class GuideScrollBench {
         gfx("press")
         frameWork("press")
         counters("press", presses)
+
+        // Sedate TV (ui-fix): quick presses, as on the Streamer.
+        Thread.sleep(1_000)
+        rapid("rapid48")
+        Thread.sleep(1_000)
 
         flight("holdDown5s", KeyEvent.KEYCODE_DPAD_DOWN, 5_000)
         Thread.sleep(1_000)

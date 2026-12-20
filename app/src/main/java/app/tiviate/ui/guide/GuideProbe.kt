@@ -25,6 +25,12 @@ object GuideProbe {
     /** When the focused row was last drawn with its programmes (uptime ms). */
     @Volatile var focusLoadedAt = 0L
 
+    /** Sedate TV (ui-fix): the first and last rows wholly on screen, as last laid out. */
+    @Volatile var shownFirst = -1
+    @Volatile var shownLast = -1
+
+    fun shown(first: Int, last: Int) { shownFirst = first; shownLast = last }
+
     private val waiting = ConcurrentHashMap<String, Long>()
     private val seen = ConcurrentHashMap.newKeySet<String>()
 

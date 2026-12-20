@@ -61,22 +61,31 @@ class GuideFlightTest {
     }
 
     @Test
-    fun afterAboutASecondItMovesAPageEveryEightyMilliseconds() {
-        assertEquals(page * 1_000f / 80f, FlightCurve.rowsPerSecond(FlightCurve.FULL_MS, page), 0.01f)
-        assertEquals(page * 1_000f / 80f, FlightCurve.rowsPerSecond(2_500, page), 0.01f)
+    fun afterAboutASecondItReachesItsTopSpeed() {
+        // A page every 80 ms would be 87.5 rows a second with 7 rows on screen: the cap holds it at 50.
+        assertEquals(FlightCurve.MAX_ROWS_PER_S, FlightCurve.rowsPerSecond(FlightCurve.FULL_MS, page), 0.01f)
+        assertEquals(FlightCurve.MAX_ROWS_PER_S, FlightCurve.rowsPerSecond(2_500, page), 0.01f)
     }
 
     @Test
-    fun heldLongerItDoublesForLongLists() {
-        assertEquals(2 * page * 1_000f / 80f, FlightCurve.rowsPerSecond(FlightCurve.FASTEST_MS, page), 0.01f)
-        assertEquals(2 * page * 1_000f / 80f, FlightCurve.rowsPerSecond(9_000, page), 0.01f)
+    fun heldLongerItNeverGoesPastTheReadableSpeed() {
+        // Sedate TV (ui-fix): the first version doubled after 3 s, to about 175 rows a second, too fast to read the number.
+        for (ms in 350L..20_000L step 50) assertTrue("at $ms ms", FlightCurve.rowsPerSecond(ms, page) <= FlightCurve.MAX_ROWS_PER_S + 1e-3f)
+        for (rows in listOf(4, 7, 12, 40)) assertEquals(FlightCurve.MAX_ROWS_PER_S, FlightCurve.rowsPerSecond(9_000, rows), 0.01f)
+        assertTrue(FlightCurve.MAX_ROWS_PER_S in 40f..60f)
+    }
+
+    @Test
+    fun aGuideShowingThreeRowsFliesAPageEveryEightyMilliseconds() {
+        // Fewer rows on screen than the cap allows: a page every 80 ms, as before.
+        assertEquals(3 * 1_000f / 80f, FlightCurve.rowsPerSecond(FlightCurve.FULL_MS, 3), 0.01f)
     }
 
     @Test
     fun fiveSecondsCoversHundredsOfRowsNotDozens() {
-        // The old hold covered 74 rows in five seconds on the emulator.
+        // The old hold covered 74 rows in five seconds on the emulator; the guide-polish curve about 400 (too fast to read).
         val rows = fly(holdMs = 5_000).sum()
-        assertTrue("rows=$rows", rows in 300..500)
+        assertTrue("rows=$rows", rows in 180..240)
     }
 
     @Test

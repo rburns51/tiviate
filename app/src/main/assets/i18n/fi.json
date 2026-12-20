@@ -1254,5 +1254,6 @@
 "Time across the TV guide": "TV-oppaan aikaväli",
 "%s hours": "%s tuntia",
 "Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "Pitää soittolistasi, suosikkisi, ryhmäsi, katseluedistymisesi ja asetuksesi samoina laitteillasi ilman meillä olevaa tiliä. Listat, kuten suosikit, yhdistetään, ja molemmilla laitteilla muutettu asetus säilyttää arvon, joka synkronoitiin ensin. Jos soittolistoja muutettiin molemmilla laitteilla, sovellus kysyy, kumpi säilytetään.",
-"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "Molemmilla laitteilla on omat soittolistat, joita ei ole synkronoitu keskenään. Valitse, minkä asetuksen molemmat laitteet säilyttävät."
+"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "Molemmilla laitteilla on omat soittolistat, joita ei ole synkronoitu keskenään. Valitse, minkä asetuksen molemmat laitteet säilyttävät.",
+"Settings section: Recording": "Tallenteet"
 }

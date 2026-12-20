@@ -1255,5 +1255,6 @@
 "Time across the TV guide": "டிவி வழிகாட்டியின் நேர அளவு",
 "%s hours": "%s மணிநேரம்",
 "Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "எங்களிடம் கணக்கு இல்லாமலேயே உங்கள் பிளேலிஸ்ட்கள், பிடித்தவை, குழுக்கள், பார்த்த முன்னேற்றம், அமைப்புகளை உங்கள் சாதனங்களில் ஒரே மாதிரி வைத்திருக்கும். பிடித்தவை போன்ற பட்டியல்கள் இணைக்கப்படும்; இரண்டு சாதனங்களிலும் மாற்றப்பட்ட அமைப்பு முதலில் ஒத்திசைந்த மதிப்பை வைத்திருக்கும். பிளேலிஸ்ட்கள் இரண்டு சாதனங்களிலும் மாற்றப்பட்டிருந்தால், எதை வைத்திருக்க வேண்டும் என்று ஆப்ஸ் கேட்கும்.",
-"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "இரண்டு சாதனங்களிலும் இன்னும் ஒன்றாக ஒத்திசைக்கப்படாத சொந்தப் பிளேலிஸ்ட்கள் உள்ளன. இரண்டு சாதனங்களும் எந்த அமைப்பை வைத்திருக்க வேண்டும் என்பதைத் தேர்வுசெய்யவும்."
+"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "இரண்டு சாதனங்களிலும் இன்னும் ஒன்றாக ஒத்திசைக்கப்படாத சொந்தப் பிளேலிஸ்ட்கள் உள்ளன. இரண்டு சாதனங்களும் எந்த அமைப்பை வைத்திருக்க வேண்டும் என்பதைத் தேர்வுசெய்யவும்.",
+"Settings section: Recording": "பதிவுகள்"
 }
