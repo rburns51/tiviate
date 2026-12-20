@@ -820,6 +820,11 @@ private fun GuideScreenBody() {
                     val rowHeight = wholeRowHeight(maxHeight, usual = guideRowHeight(guideScale(settings)), smallest = (if (Tokens.minimal) MINIMAL_SMALLEST_ROW else 48.dp) * guideScale(settings).coerceAtLeast(1f))
                     // Sedate TV (guide polish): a new text size changes the rows' height; the focus stays in view.
                     LaunchedEffect(rowHeight) { kotlinx.coroutines.delay(50); keepRowVisible() }
+                    // Sedate TV (ui-fix): the benchmark's view of which rows are on screen (at least half of them) (nothing runs unless it is on).
+                    LaunchedEffect(Unit) {
+                        snapshotFlow { listState.layoutInfo.let { info -> info.visibleItemsInfo.filter { it.offset + it.size / 2 in info.viewportStartOffset..info.viewportEndOffset }.let { v -> (v.firstOrNull()?.index ?: -1) to (v.lastOrNull()?.index ?: -1) } } }
+                            .collect { (a, b) -> if (GuideProbe.on) GuideProbe.shown(a, b) }
+                    }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
