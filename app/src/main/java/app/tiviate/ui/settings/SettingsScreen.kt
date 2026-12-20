@@ -1191,7 +1191,7 @@ internal fun GeneralSection() {
         }
         }
         Part("g_back") {
-        Heading(t("Back"))
+        SectionOnlyHeading(t("Back"))
         // GitHub #63 (trmdi): Back from the guide back to the channel, not out of Tiviate.
         ToggleRow(t("Back in the TV guide returns to the channel"), settings.guideBackToVideo, { update { it.copy(guideBackToVideo = !it.guideBackToVideo) } }, tag = "setting_guide_back_to_video", caption = t("Back then goes between the channel and the TV guide; leave Tiviate with Exit Tiviate in the options."))
         ToggleRow(t("Confirm exit with a second Back"), settings.confirmExit, { update { it.copy(confirmExit = !it.confirmExit) } }, tag = "setting_confirm_exit")
@@ -1536,7 +1536,7 @@ internal fun PlaylistsSection() {
         }
         }
         Part("p_channels") {
-        Heading(t("Channels"))
+        SectionOnlyHeading(t("Channels"))
         ToggleRow(t("Tidier channel names"), settings.plainChannelNames, {
             val on = !settings.plainChannelNames
             scope.launch { graph.settings.update { it.copy(plainChannelNames = on) }; graph.playlists.applyPlainNames(on) }
@@ -1574,7 +1574,7 @@ internal fun PlaylistsSection() {
         ToggleRow(t("Number favorites 1, 2, 3…"), settings.numberFavorites, { scope.launch { graph.settings.update { it.copy(numberFavorites = !it.numberFavorites) } } }, tag = "setting_number_favorites", caption = t("In Favorites the list counts from 1, and the number keys pick from it."))
         }
         Part("p_updates") {
-        Heading(t("Updates"))
+        SectionOnlyHeading(t("Updates"))
         ValueRow(t("Update playlists"), settings.playlistUpdate.label, "setting_playlist_update") {
             scope.launch { graph.settings.update { it.copy(playlistUpdate = app.tiviate.data.PlaylistUpdate.entries.after(it.playlistUpdate)) } }
         }
@@ -1766,7 +1766,7 @@ internal fun GuideSection() {
     SectionColumn {
         val context = androidx.compose.ui.platform.LocalContext.current
         Part("tg_sources") {
-        Heading(t("TV guide sources"))
+        SectionOnlyHeading(t("TV guide sources"))
         Caption(t("The guide from your playlist is added automatically. Add more XMLTV links (plain, .gz or .xz) to fill gaps."))
         // Design A: one panel per guide. Its switch turns it on or off (GitHub #54: the playlist's own guide can step
         // aside for one the viewer added); the rows under it adjust, rename, remove and order it.
@@ -2366,7 +2366,7 @@ internal fun AboutSection() {
             }
         }
         Part("ab_help") {
-        Heading(t("Help and feedback"))
+        SectionOnlyHeading(t("Help and feedback"))
         val context = androidx.compose.ui.platform.LocalContext.current
         val scope = rememberCoroutineScope()
         var logNote by remember { mutableStateOf<String?>(null) }
