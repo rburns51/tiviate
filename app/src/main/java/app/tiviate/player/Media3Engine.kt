@@ -255,6 +255,8 @@ class Media3Engine(
     /** The error card for [issue]. */
     fun showIssue(issue: PlaybackIssue, detail: String?) {
         handingOver = false
+        // Sedate box-fixes (P1): an error card never sits over another channel's picture.
+        if (!pictureShown) { main.removeCallbacks(staleFrameCheck); staleFrameCheck.run() }
         _state.update {
             it.copy(isBuffering = false, isPlaying = false, issue = issue, issueDetail = detail, error = issue.title, notice = null, retrying = 0)
         }
@@ -287,8 +289,10 @@ class Media3Engine(
                 // Tunnelled video shows frames the app can't check for a frozen picture; a software decoder in use has nothing to fall back to.
                 val video = p.videoFormat
                 if (video != null && !decoder.software && !settings.preferSoftwareDecoder && !settings.useTunneling) {
-                    val shown = p.videoDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount.toLong() }
-                    if (shown != null && frozenPicture.onSample(now, p.isPlaying, shown, p.currentPosition) &&
+                    val counters = p.videoDecoderCounters?.also { it.ensureUpdated() }
+                    val shown = counters?.renderedOutputBufferCount?.toLong()
+                    // Sedate box-fixes (P2): only a decoder that is given pictures and shows none is frozen.
+                    if (shown != null && frozenPicture.onSample(now, p.isPlaying, shown, p.currentPosition, counters.queuedInputBufferCount.toLong()) &&
                         FreezeJudge.decoderToBlame(file, p.currentPosition, itemStartPositionMs, arriving)
                     ) {
                         decoder.froze(now)
@@ -360,6 +364,7 @@ class Media3Engine(
         // Sedate live-speed: the channel's first picture (timing, and its last picture may go).
         override fun onRenderedFirstFrame() {
             main.removeCallbacks(staleFrameCheck)
+            pictureKey = request?.channelKey // Sedate box-fixes (P1)
             noteFirstShown(picture = true)
         }
 
@@ -407,6 +412,9 @@ class Media3Engine(
     private val liveStall = LiveStall()
     private val catchUp = LiveCatchUp()
 
+    /** Sedate box-fixes (P1): this item's subtitles were turned off after a subtitle track failed (once per item). */
+    private var textOffForItem = false
+
     /** Timing of the latest start (play()): when, the key press before it, video decoders set up since, what was shown yet. */
     private var startedAt = 0L
     private var keyAt: Long? = null
@@ -416,6 +424,8 @@ class Media3Engine(
     @Volatile var firstShownKey: String? = null
         private set
     private var pictureShown = true
+    /** Sedate box-fixes (P1): whose picture is on the surface now (kept through a stop: the view keeps its last frame). */
+    private var pictureKey: String? = null
     /** The fast start this item started with (null: the setting's own). */
     private var fastStartMs: Int? = null
 
@@ -625,6 +635,17 @@ class Media3Engine(
                 super.buildVideoRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, out)
                 ReusableVideoRenderer.replaceIn(out, from, context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs)
             }
+
+            // Sedate box-fixes (P1): subtitles that reach the renderer raw (not turned into cues while reading) are decoded the
+            // old way instead of failing the whole item (SubtitleSafety).
+            override fun buildTextRenderers(
+                context: Context, output: androidx.media3.exoplayer.text.TextOutput, outputLooper: Looper, extensionRendererMode: Int,
+                out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
+            ) {
+                val from = out.size
+                super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
+                for (i in from until out.size) (out[i] as? androidx.media3.exoplayer.text.TextRenderer)?.experimentalSetLegacyDecodingEnabled(true)
+            }
         }
             .setEnableDecoderFallback(true)
             // FFmpeg audio only when the device has no decoder for the track (AC3/DTS on many TV chips).
@@ -725,7 +746,14 @@ class Media3Engine(
         firstShownKey = null // Sedate TV (splash-ready)
         pictureShown = false
         main.removeCallbacks(staleFrameCheck)
-        if (_state.value.channelKey != null && _state.value.channelKey != channelKey) main.postDelayed(staleFrameCheck, STALE_FRAME_MS)
+        // Sedate box-fixes (P1): measured against the picture on the surface, not the state (a stop, such as opening the
+        // Recordings list, cleared that, and a recording then sat on the last live picture for as long as it failed to start).
+        // A recording or film never starts under another item's picture.
+        when (StaleFrame.decide(pictureKey, channelKey)) {
+            StaleFrame.Action.KEEP -> Unit
+            StaleFrame.Action.BLACK_NOW -> staleFrameCheck.run()
+            StaleFrame.Action.BLACK_LATER -> main.postDelayed(staleFrameCheck, STALE_FRAME_MS)
+        }
         catchUp.reset()
         liveStall.reset()
         request = Request(
@@ -744,6 +772,7 @@ class Media3Engine(
         audioChecked = false
         subtitlesChecked = false
         tracksNoted = null
+        textOffForItem = false // Sedate box-fixes (P1)
         frameRateMeter.reset()
         tunnelledRate.reset()
         if (player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f) // a film's speed never carries over
@@ -1012,6 +1041,15 @@ class Media3Engine(
                 startCurrent()
                 return
             }
+        }
+        // Sedate box-fixes (P1): a subtitle track never stops the picture and sound. Subtitles go off for this item and it plays
+        // on from where it was (a second failure with subtitles off is not a subtitle's, and goes on below).
+        if (SubtitleSafety.textTrackFailed(error) && !textOffForItem) {
+            textOffForItem = true
+            app.tiviate.data.EventLog.note("Player", "A subtitle track could not be shown (${app.tiviate.data.Logs.clean(generateSequence<Throwable>(error) { it.cause }.last().message ?: error.errorCodeName)}): subtitles off for this item, playing on")
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            startCurrent(keepPlace = true)
+            return
         }
         when {
             audioDecoderFailed(error) && !softwareAudio && !settings.preferSoftwareAudio -> {
@@ -1437,12 +1475,16 @@ class Media3Engine(
             // ExoPlayer once did (Reddit, 5 Dec 2026). A channel without any shows nothing when they are chosen.
             .setTsSubtitleFormats(listOf(Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_CEA608).build()))
 
-        /** Sedate TV (playback-fix): a recording's MPEG-TS file is read by the TS reader alone. */
-        private val TS_ONLY = androidx.media3.extractor.ExtractorsFactory {
-            arrayOf(androidx.media3.extractor.ts.TsExtractor(androidx.media3.extractor.ts.TsExtractor.MODE_SINGLE_PMT, androidx.media3.common.util.TimestampAdjuster(0),
-                DefaultTsPayloadReaderFactory(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
-                    listOf(Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_CEA608).build())), androidx.media3.extractor.ts.TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES))
-        }
+        /**
+         * Sedate TV (playback-fix): a recording's MPEG-TS file is read by the TS reader alone. Sedate box-fixes (P1): set up
+         * as [EXTRACTORS] is, so DVB subtitles are turned into cues while reading (the hand-built reader handed them on raw).
+         */
+        private val TS_ONLY = SubtitleSafety.TsOnly(
+            DefaultExtractorsFactory()
+                .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
+                .setTsExtractorMode(androidx.media3.extractor.ts.TsExtractor.MODE_SINGLE_PMT)
+                .setTsSubtitleFormats(listOf(Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_CEA608).build())),
+        )
 
         /** Sedate TV (playback-fix): a file's loads are tried again up to 10 times, from where they stopped. */
         private val FILE_RETRIES = androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(10)

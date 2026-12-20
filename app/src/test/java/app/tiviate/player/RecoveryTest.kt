@@ -63,19 +63,34 @@ class FrozenPictureWatchTest {
     @Test
     fun framesThatStopWhileTheClockRunsAreFrozen() {
         val w = FrozenPictureWatch(limitMs = 6_000)
-        assertFalse(w.onSample(0, playing = true, framesShown = 10, positionMs = 0))
-        assertFalse(w.onSample(5_000, playing = true, framesShown = 10, positionMs = 5_000))
-        assertTrue(w.onSample(6_000, playing = true, framesShown = 10, positionMs = 6_000))
+        assertFalse(w.onSample(0, playing = true, framesShown = 10, positionMs = 0, framesFed = 20))
+        assertFalse(w.onSample(5_000, playing = true, framesShown = 10, positionMs = 5_000, framesFed = 145))
+        assertTrue(w.onSample(6_000, playing = true, framesShown = 10, positionMs = 6_000, framesFed = 170))
+    }
+
+    /** Sedate box-fixes (P2): no pictures going in (sound only after a disturbed start) is the stream's, not the decoder's. */
+    @Test
+    fun noPicturesGoingInIsNotAFrozenDecoder() {
+        val w = FrozenPictureWatch(limitMs = 6_000)
+        assertFalse(w.onSample(0, playing = true, framesShown = 10, positionMs = 0, framesFed = 20))
+        assertFalse(w.onSample(6_000, playing = true, framesShown = 10, positionMs = 6_000, framesFed = 20))
+        assertFalse(w.onSample(9_000, playing = true, framesShown = 10, positionMs = 9_000, framesFed = 25)) // a trickle
+        // Pictures start going in again and none come out: now it is the decoder.
+        w.reset()
+        assertFalse(w.onSample(10_000, playing = true, framesShown = 10, positionMs = 10_000, framesFed = 25))
+        assertTrue(w.onSample(16_000, playing = true, framesShown = 10, positionMs = 16_000, framesFed = 175))
+        // A new decoder (its counts start again) starts the watch again.
+        assertFalse(w.onSample(17_000, playing = true, framesShown = 10, positionMs = 17_000, framesFed = 3))
     }
 
     @Test
     fun newFramesPauseOrAStoppedClockAreNot() {
         val w = FrozenPictureWatch(limitMs = 6_000)
-        w.onSample(0, playing = true, framesShown = 10, positionMs = 0)
-        assertFalse(w.onSample(7_000, playing = true, framesShown = 11, positionMs = 7_000)) // a new frame
-        assertFalse(w.onSample(14_000, playing = false, framesShown = 11, positionMs = 7_000)) // paused
-        w.onSample(20_000, playing = true, framesShown = 11, positionMs = 7_000)
-        assertFalse(w.onSample(27_000, playing = true, framesShown = 11, positionMs = 7_500)) // the whole stream stalled: the watchdog's case
+        w.onSample(0, playing = true, framesShown = 10, positionMs = 0, framesFed = 20)
+        assertFalse(w.onSample(7_000, playing = true, framesShown = 11, positionMs = 7_000, framesFed = 200)) // a new frame
+        assertFalse(w.onSample(14_000, playing = false, framesShown = 11, positionMs = 7_000, framesFed = 200)) // paused
+        w.onSample(20_000, playing = true, framesShown = 11, positionMs = 7_000, framesFed = 200)
+        assertFalse(w.onSample(27_000, playing = true, framesShown = 11, positionMs = 7_500, framesFed = 400)) // the whole stream stalled: the watchdog's case
     }
 }
 

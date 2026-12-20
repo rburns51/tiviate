@@ -127,22 +127,30 @@ class StallWatchdog(bufferingLimitMs: Long = 20_000, private val frozenLimitMs: 
  * The picture stopped while the sound plays on (Reddit and report #240, Google TV Streamer: the box's video decoder froze
  * live TV on every channel, the software one played it). The stall watchdog can't see it: the clock still moves.
  */
-class FrozenPictureWatch(private val limitMs: Long = 6_000) {
+class FrozenPictureWatch(private val limitMs: Long = 6_000, private val minFed: Long = limitMs / 500) {
     private var frames = -1L
     private var since = 0L
     private var position = 0L
+    private var fed = 0L
 
     fun reset() { frames = -1L }
 
-    /** True when no new frame was shown for [limitMs] while playback moved on by about as much. */
-    fun onSample(nowMs: Long, playing: Boolean, framesShown: Long, positionMs: Long): Boolean {
-        if (!playing || framesShown != frames) {
+    /**
+     * True when no new frame was shown for [limitMs] while playback moved on by about as much, and the decoder was given
+     * pictures all that time ([framesFed]: video samples queued into it, at least [minFed] more).
+     * Sedate box-fixes (P2): with no pictures going in (a stream that brings sound only after a failed or disturbed start,
+     * a feed whose video stalled) the decoder is not frozen, and the software decoder would change nothing: that start
+     * on the Streamer was put on the software decoder and dropped 16% of its frames.
+     */
+    fun onSample(nowMs: Long, playing: Boolean, framesShown: Long, positionMs: Long, framesFed: Long): Boolean {
+        if (!playing || framesShown != frames || framesFed < fed) {
             frames = framesShown
             since = nowMs
             position = positionMs
+            fed = framesFed
             return false
         }
-        return nowMs - since >= limitMs && positionMs - position >= limitMs - 1_000
+        return nowMs - since >= limitMs && positionMs - position >= limitMs - 1_000 && framesFed - fed >= minFed
     }
 }
 

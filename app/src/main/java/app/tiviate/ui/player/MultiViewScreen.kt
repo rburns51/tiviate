@@ -242,14 +242,18 @@ fun MultiViewScreen() {
             onDispose { activity?.let { app.tiviate.ui.phone.Rotation.free(it) } }
         }
     }
-    // Back: the selected channel fullscreen (the main player takes over). Sedate TV (ui-fix): when that is the main
-    // picture it simply grows to fill the screen; else the tiles let go of their streams first, then the main player
-    // opens the selected channel, so the account never holds one connection more than the tiles did.
+    // Back: the main picture full screen (Sedate box-fixes P2, MultiViewExit). The main player's channel kept playing the
+    // whole time, so it simply grows to fill the screen: no connection opened, none dropped. The tiles let go of their
+    // streams first, their connections closed at once (TileCalls). Only a big picture the viewer made from another tile,
+    // or an emptied main picture, has the main player open a channel, after the tiles have closed theirs.
     fun leave() {
-        val n = order[selected].takeIf { tiles[it] != null } ?: tiles.indexOfFirst { it != null }
-        val channel = tiles.getOrNull(n)?.picked
-        if (n >= 0 && n == mainTile) { nav.back(); return }
-        tilePlayers.values.forEach { it.stop() }
+        val exit = MultiViewExit.of(order.toList(), tiles.map { it != null }, mainTile?.takeIf { tiles[it] != null }, layout.hasMain)
+        val closed = TileCalls.stopAll(tilePlayers.values.toList())
+        val channel = exit?.takeIf { it.tune }?.let { tiles[it.tile]?.picked }
+        app.tiviate.data.EventLog.note(
+            "Multi-view",
+            "Back: ${if (channel != null) "the big picture's channel opens full screen" else "the main picture full screen"}; tiles stopped, $closed open connection(s) closed",
+        )
         nav.back()
         channel?.let { graph.player.tune(it, playlistUa) }
     }
@@ -756,7 +760,8 @@ private fun TileStopped(modifier: Modifier) {
 @OptIn(UnstableApi::class)
 private fun tilePlayer(context: Context, http: OkHttpClient, userAgent: String, channel: ChannelEntity, udpProxy: String?): ExoPlayer {
     val selector = DefaultTrackSelector(context).apply { setParameters(buildUponParameters().setMaxVideoSize(1280, 720)) }
-    val sources = TileSource.mediaSources(context, http, userAgent, channel, udpProxy)
+    val gate = app.tiviate.player.CallGate() // Sedate box-fixes (P2): see TileCalls
+    val sources = TileSource.mediaSources(context, http, userAgent, channel, udpProxy, gate)
     return ExoPlayer.Builder(context, DefaultRenderersFactory(context).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true))
         .setMediaSourceFactory(sources)
         .setTrackSelector(selector)
@@ -768,6 +773,7 @@ private fun tilePlayer(context: Context, http: OkHttpClient, userAgent: String, 
             setMediaItem(MediaItem.Builder().setUri(channel.streamUrl).setMimeType(mime).build())
             volume = 0f
             playWhenReady = true // prepared by its Tile once Tiviate is on screen
+            TileCalls.register(this, gate)
         }
 }
 
