@@ -73,17 +73,22 @@ internal class BoxSettings(private val settings: SettingsStore, val box: BoxIden
     fun same(a: JSONObject, b: JSONObject): Boolean = AccountSync.hash(withoutSeen(a)) == AccountSync.hash(withoutSeen(b))
 
     /**
-     * Applies the account's copy of this box's document: every known per-box setting in it that differs from the
-     * value here, in one edit through the settings store (the screens and the player see it as a local change).
-     * A value of the wrong type is left out. Returns the number of settings changed; throws when they could not be saved.
+     * Applies the account's copy of this box's document, a three-way merge per key against [base] (the `settings`
+     * map this box last wrote or applied): a known per-box setting is taken when the account's value differs from the
+     * base (a key the base lacks counts as changed), also over a change made here, so when both changed the account
+     * wins. A key only changed here stays and goes out at the next write. No base (first sign-in, reinstall): every
+     * key the account holds is taken. One edit through the settings store (the screens and the player see it as a
+     * local change); a value of the wrong type is left out. Returns the number of settings changed; throws when they
+     * could not be saved.
      */
-    suspend fun apply(doc: JSONObject?): Int {
+    suspend fun apply(doc: JSONObject?, base: JSONObject?): Int {
         val s = doc?.optJSONObject("settings") ?: return 0
         val raw = settings.exportRaw()
         val changes = HashMap<String, Any?>()
         for (k in s.keys()) {
             if (!boxKey(k)) continue
             val v = decode(k, s.optJSONObject(k) ?: continue) ?: continue
+            if (base != null && base.optJSONObject(k)?.let { decode(k, it) } == v) continue // only this box changed it, or nobody
             if (raw[k] != v) changes[k] = v
         }
         if (changes.isNotEmpty() && !settings.putRaw(changes)) throw java.io.IOException("box settings not saved")
@@ -100,9 +105,10 @@ internal class BoxSettings(private val settings: SettingsStore, val box: BoxIden
         const val BOX_SETTINGS = "box_settings"
         const val SETTINGS_CATALOG = "settings_catalog"
 
-        /** Momentary state that stays on the box (on top of every "sync_" key, the secrets). */
+        /** Momentary state that stays on the box (on top of every "sync_" key, the secrets), and local row ids. */
         private val NEVER_STORED = setOf(
             "last_channel_key", "last_channel_playlist", "last_group", "recent_searches", "programme_history", "defaults_version", "skipped_update",
+            "active_playlist", "active_profile", "last_update_check",
         )
 
         fun neverStored(key: String) = key.startsWith("sync_") || key in NEVER_STORED

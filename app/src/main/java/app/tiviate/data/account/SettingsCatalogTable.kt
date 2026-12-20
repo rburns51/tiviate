@@ -19,7 +19,6 @@ import app.tiviate.data.record.RecordingsList
 
 /** The hand-written part of every stored setting, in the order Settings.kt declares the keys. */
 internal val CATALOG_TABLE: Map<String, CatalogMeta> = mapOf(
-    "active_playlist" to CatalogMeta("Other", "Active playlist", hint = "The playlist this box opens on.", copy = false),
     "buffer_preset" to CatalogMeta(
         "Playback",
         "Buffer size",
@@ -161,7 +160,6 @@ internal val CATALOG_TABLE: Map<String, CatalogMeta> = mapOf(
     "lock_settings" to CatalogMeta("Parental control", "Lock Settings too"),
     "reminders" to CatalogMeta("TV guide", "Reminders", hint = "Your programme reminders.", json = true),
     "recording_folder" to CatalogMeta("Recording", "Save recordings to", copy = false),
-    "last_update_check" to CatalogMeta("Other", "Last update check", hint = "When the app last looked for a new version.", copy = false),
     "audio_offset_ms" to CatalogMeta("Playback", "Audio sync", min = -500, max = 500),
     "pip_on_home" to CatalogMeta("Playback", "Picture-in-picture when Home is pressed"),
     "background_playback" to CatalogMeta(
@@ -205,7 +203,6 @@ internal val CATALOG_TABLE: Map<String, CatalogMeta> = mapOf(
     ),
     "auto_crash_reports" to CatalogMeta("About", "Send crash and problem reports automatically"),
     "profiles" to CatalogMeta("Profiles", "Profiles"),
-    "active_profile" to CatalogMeta("Other", "Active profile", hint = "The profile this box is using now.", copy = false),
     "reminder_lead_minutes" to CatalogMeta("TV guide", "Reminders come before the start", min = 1, max = 15),
     "reminder_auto_switch" to CatalogMeta("TV guide", "Switch to the channel when it starts"),
     "guide_font_size" to CatalogMeta("Appearance", "TV guide font size", hint = "Empty means the same as the app.", enumEntries = FontSize.entries),
@@ -341,7 +338,11 @@ internal val CATALOG_TABLE: Map<String, CatalogMeta> = mapOf(
         json = true,
     ),
     "animations" to CatalogMeta("Appearance", "Animations"),
-    "language" to CatalogMeta("General", "Language"),
+    "language" to CatalogMeta(
+        "General",
+        "Language",
+        optionLabels = app.tiviate.ui.I18n.LANGUAGES.toMap(),
+    ),
     "tv_guide_minutes" to CatalogMeta("Appearance", "Time across the TV guide", min = 90, max = 240),
     "multiview_layout" to CatalogMeta(
         "Playback",

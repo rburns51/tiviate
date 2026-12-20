@@ -38,6 +38,11 @@ class SettingsCatalogTest {
         val keys = (0 until catalog.length()).map { catalog.getJSONObject(it).getString("key") }
         assertEquals(stored, keys.toSet())
         assertEquals("each key once", keys.size, keys.toSet().size)
+        // Local row ids and momentary state are never stored, so not in the catalog either.
+        for (k in listOf("active_playlist", "active_profile", "last_update_check", "last_channel_key", "sync_mode")) {
+            assertTrue(k, BoxSettings.neverStored(k))
+            assertFalse(k, k in keys || k in CATALOG_TABLE)
+        }
     }
 
     @Test
@@ -69,6 +74,13 @@ class SettingsCatalogTest {
         assertEquals("shared", byKey.getValue("font_size").getString("scope"))
         assertEquals("bool", byKey.getValue("show_clock").getString("type"))
         assertFalse(byKey.getValue("recording_folder").getBoolean("copy"))
+        // The language: one option per language the app offers, labelled by its own name.
+        val language = byKey.getValue("language")
+        assertEquals("enum", language.getString("type"))
+        val options = language.getJSONArray("options")
+        assertEquals(app.tiviate.ui.I18n.LANGUAGES.size, options.length())
+        assertEquals("de", options.getJSONObject(app.tiviate.ui.I18n.LANGUAGES.indexOfFirst { it.first == "de" }).getString("value"))
+        assertEquals("Deutsch", options.getJSONObject(app.tiviate.ui.I18n.LANGUAGES.indexOfFirst { it.first == "de" }).getString("label"))
         // Optional: CATALOG_DUMP=/some/folder writes the catalog there to look at.
         System.getenv("CATALOG_DUMP")?.let { java.io.File(it, "catalog.json").writeText(catalog.toString(2)) }
     }

@@ -57,6 +57,12 @@ class AccountSync(
 
     private val record = HashMap<DocId, AccountDocEntity>()
     private val dirty = HashSet<DocId>()
+    /**
+     * The base of this box's own document: the `settings` map of the version it last wrote or applied, for the
+     * three-way merge (see [BoxSettings.apply]). Kept with the record; null when there is none yet.
+     */
+    private var boxBase: JSONObject? = null
+    private var boxBaseDirty = false
     private val docs = AccountDocs(db, settings, known = { it in record })
     private val lock = Mutex()
     /** Goes up at every wipe: a pass that started before it stops without writing anything back. */
@@ -136,6 +142,7 @@ class AccountSync(
 
     private suspend fun forget() {
         record.clear(); dirty.clear()
+        boxBase = null; boxBaseDirty = false
         db.withTransaction { db.account().clear(); db.account().clearMeta() }
     }
 
@@ -143,6 +150,7 @@ class AccountSync(
     private suspend fun wipe() {
         generation++
         record.clear(); dirty.clear()
+        boxBase = null; boxBaseDirty = false
         docs.wipe()
     }
 
@@ -161,6 +169,8 @@ class AccountSync(
         }
         record.clear(); dirty.clear()
         dao.all().associateByTo(record) { DocId(it.collection, it.key) }
+        boxBase = dao.meta(BOX_BASE)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        boxBaseDirty = false
         var problem: String? = null
 
         // 1. Pull everything since the cursor.
@@ -219,7 +229,10 @@ class AccountSync(
                     val results = api.push(chunk)
                     docs.begin()
                     for ((c, r) in chunk.zip(results)) when (r) {
-                        is PushResult.Ok -> remember(c.id, r.version, if (c.deleted) null else c.value, c.deleted, pending = false)
+                        is PushResult.Ok -> {
+                            remember(c.id, r.version, if (c.deleted) null else c.value, c.deleted, pending = false)
+                            if (boxes != null && c.id == boxes.docId) setBoxBase(c.value as? JSONObject)
+                        }
                         // No item: the document is not on the server any more; sent again with base 0 next round.
                         is PushResult.Conflict -> if (r.item != null) take(r.item, now, fromPush = true) else { record.remove(c.id); dirty += c.id }
                         is PushResult.Refused -> {
@@ -304,10 +317,12 @@ class AccountSync(
         val rec = record[id]
         if (!fromPush && rec != null && item.version <= rec.version) return // already seen (often this TV's own write)
         if (boxes != null && id == boxes.docId) {
-            // This box's own document, newer than what it last saw: the account's copy wins for every key it holds
-            // (also over a change made here meanwhile); keys only changed here go out next, see [boxChanges].
-            boxes.apply(if (item.deleted) null else item.value as? JSONObject)
+            // This box's own document, newer than what it last saw: merged per key against the base (only the account
+            // changed it, or both did: the account's value); keys only changed here go out next, see [boxChanges].
+            val theirs = if (item.deleted) null else item.value as? JSONObject
+            boxes.apply(theirs, boxBase)
             remember(id, item.version, item.value, item.deleted, pending = false)
+            setBoxBase(theirs)
             return
         }
         if (id.collection !in AccountDocs.COLLECTIONS) {
@@ -458,6 +473,12 @@ class AccountSync(
         dirty += id
     }
 
+    /** The base becomes the `settings` map of [doc], the version just written or applied (none: no base). */
+    private fun setBoxBase(doc: JSONObject?) {
+        boxBase = doc?.optJSONObject("settings")?.let { JSONObject(it.toString()) }
+        boxBaseDirty = true
+    }
+
     private suspend fun save(cursor: Long?) {
         val dao = db.account()
         val rows = dirty.mapNotNull { record[it] }
@@ -466,13 +487,16 @@ class AccountSync(
             if (rows.isNotEmpty()) dao.put(rows)
             for (id in gone) dao.remove(id.collection, id.key)
             cursor?.let { dao.putMeta(AccountMetaEntity(CURSOR, it.toString())) }
+            if (boxBaseDirty) boxBase.let { b -> if (b == null) dao.removeMeta(BOX_BASE) else dao.putMeta(AccountMetaEntity(BOX_BASE, b.toString())) }
         }
         dirty.clear()
+        boxBaseDirty = false
     }
 
     companion object {
         private const val ACCOUNT = "account"
         private const val CURSOR = "cursor"
+        private const val BOX_BASE = "box_base"
         private const val MAX_ROUNDS = 3
         private val FIRST = setOf(AccountDocs.PLAYLISTS, AccountDocs.GUIDE_SOURCES)
         private const val CHUNK = 500

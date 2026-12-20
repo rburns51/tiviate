@@ -61,7 +61,10 @@ class BoxSettingsSyncTest {
             override suspend fun loadGuides() {}
             override suspend fun remindersChanged() {}
         }
-        val sync = AccountSync(db, settings, session, HttpAccountApi(OkHttpClient(), session), local, box = box)
+        var sync = newSync()
+        private fun newSync() = AccountSync(db, settings, session, HttpAccountApi(OkHttpClient(), session), local, box = box)
+        /** The app starts again: a new sync over the same database and settings (nothing kept in memory). */
+        fun restart() { sync = newSync() }
 
         init { tvs += this }
 
@@ -197,17 +200,25 @@ class BoxSettingsSyncTest {
                 recDrive = true, recDriveRefresh = "token", zoomPercent = 130,
             )
         }
-        a.settings.putRaw(mapOf("defaults_version" to 1))
+        val activePlaylist = a.settings.exportRaw()["active_playlist"]
+        a.settings.putRaw(mapOf("defaults_version" to 1, "last_update_check" to 777L))
         a.sync()
         // Someone puts a never-stored key into the document: this box drops it at its next write.
-        adminEdit(a.boxDoc) { v -> v.getJSONObject("settings").put("sync_webdav_pass", enc("s", "planted")).put("last_group", enc("s", "Kids")) }
+        adminEdit(a.boxDoc) { v ->
+            v.getJSONObject("settings").put("sync_webdav_pass", enc("s", "planted")).put("last_group", enc("s", "Kids"))
+                .put("active_playlist", enc("l", 999L)).put("active_profile", enc("l", 998L)).put("last_update_check", enc("l", 12345L))
+        }
         a.sync()
         assertEquals("News", a.now().lastGroup)
         assertEquals("secret", a.now().syncWebdavPass)
+        val raw = a.settings.exportRaw()
+        assertEquals(activePlaylist, raw["active_playlist"])
+        assertEquals(null, raw["active_profile"])
+        assertEquals(777L, raw["last_update_check"])
         a.settings.update { it.copy(zoomPercent = 140) }
         a.sync()
         assertNothingNeverStoredSent()
-        assertFalse(a.onAccount().getJSONObject("settings").has("sync_webdav_pass"))
+        for (k in listOf("sync_webdav_pass", "active_playlist", "active_profile", "last_update_check")) assertFalse(k, a.onAccount().getJSONObject("settings").has(k))
         assertEquals(140, a.accountSetting("zoom_percent"))
     }
 
@@ -237,7 +248,7 @@ class BoxSettingsSyncTest {
     }
 
     @Test
-    fun onAConflictTheAccountsCopyWinsAndOnlyLaterLocalChangesGoOut() = runBlocking {
+    fun onAConflictEachSideKeepsWhatOnlyItChangedAndTheAccountWinsTheRest() = runBlocking {
         val a = Tv("a"); a.addPlaylist()
         a.settings.update { it.copy(bufferPreset = BufferPreset.SMALL, zoomPercent = 100) }
         a.sync()
@@ -245,26 +256,28 @@ class BoxSettingsSyncTest {
         adminEdit(a.boxDoc) { v -> v.getJSONObject("settings").put("buffer_preset", enc("s", "LARGE")).put("zoom_percent", enc("i", 100)).remove("audio_offset_ms") }
         a.settings.update { it.copy(bufferPreset = BufferPreset.MEDIUM, zoomPercent = 115, audioOffsetMs = 60) }
         a.sync()
-        // The account's copy won for the keys it holds.
+        // Both changed the buffer: the account's value won.
         assertEquals(BufferPreset.LARGE, a.now().bufferPreset)
-        assertEquals(100, a.now().zoomPercent)
         assertEquals("LARGE", a.accountSetting("buffer_preset"))
-        assertEquals(100, a.accountSetting("zoom_percent"))
+        // Only this box changed the zoom: its value stayed and went out.
+        assertEquals(115, a.now().zoomPercent)
+        assertEquals(115, a.accountSetting("zoom_percent"))
         // The key the account's copy lacked keeps this box's value and goes out.
         assertEquals(60, a.now().audioOffsetMs)
         assertEquals(60, a.accountSetting("audio_offset_ms"))
         // A change made after that goes out as usual.
-        a.settings.update { it.copy(zoomPercent = 115) }
+        a.settings.update { it.copy(zoomPercent = 125) }
         a.sync()
-        assertEquals(115, a.accountSetting("zoom_percent"))
+        assertEquals(125, a.accountSetting("zoom_percent"))
         assertEquals("LARGE", a.accountSetting("buffer_preset"))
     }
 
     @Test
-    fun aPushThatMeetsAnAdminEditTakesTheAccountsCopy() = runBlocking {
+    fun aPushThatMeetsAnAdminEditMergesPerKey() = runBlocking {
         val a = Tv("a"); a.addPlaylist()
+        a.settings.update { it.copy(bufferPreset = BufferPreset.MEDIUM, zoomPercent = 105) }
         a.sync()
-        a.settings.update { it.copy(bufferPreset = BufferPreset.MEDIUM) }
+        a.settings.update { it.copy(bufferPreset = BufferPreset.SMALL, zoomPercent = 120) }
         // The manager writes between this TV's pull and its push.
         var once = true
         server.beforeAnswer = { method ->
@@ -275,8 +288,60 @@ class BoxSettingsSyncTest {
         }
         a.sync()
         server.beforeAnswer = null
+        // Both changed the buffer: the account's value; only this box changed the zoom: its value, on both sides.
         assertEquals(BufferPreset.VERY_LARGE, a.now().bufferPreset)
         assertEquals("VERY_LARGE", a.accountSetting("buffer_preset"))
+        assertEquals(120, a.now().zoomPercent)
+        assertEquals(120, a.accountSetting("zoom_percent"))
+    }
+
+    @Test
+    fun theManagerChangesOneKeyAndTheBoxAnotherAndBothSurvive() = runBlocking {
+        val a = Tv("a"); a.addPlaylist()
+        a.settings.update { it.copy(bufferPreset = BufferPreset.SMALL, zoomPercent = 105) }
+        a.sync()
+        adminEdit(a.boxDoc) { v -> v.getJSONObject("settings").put("buffer_preset", enc("s", "LARGE")) }
+        a.settings.update { it.copy(zoomPercent = 130) }
+        a.sync()
+        assertEquals(BufferPreset.LARGE, a.now().bufferPreset)
+        assertEquals(130, a.now().zoomPercent)
+        assertEquals("LARGE", a.accountSetting("buffer_preset"))
+        assertEquals(130, a.accountSetting("zoom_percent"))
+        a.sync()
+        assertEquals(BufferPreset.LARGE, a.now().bufferPreset)
+        assertEquals(130, a.now().zoomPercent)
+    }
+
+    @Test
+    fun whenBothChangeTheSameKeyTheAccountsValueWins() = runBlocking {
+        val a = Tv("a"); a.addPlaylist()
+        a.settings.update { it.copy(zoomPercent = 105) }
+        a.sync()
+        adminEdit(a.boxDoc) { v -> v.getJSONObject("settings").put("zoom_percent", enc("i", 90)) }
+        a.settings.update { it.copy(zoomPercent = 140) }
+        a.sync()
+        assertEquals(90, a.now().zoomPercent)
+        assertEquals(90, a.accountSetting("zoom_percent"))
+        a.sync()
+        assertEquals(90, a.now().zoomPercent)
+        assertEquals("admin", server.docs[a.boxDoc]!!.deviceId)
+    }
+
+    @Test
+    fun theBaseSurvivesARestart() = runBlocking {
+        val a = Tv("a"); a.addPlaylist()
+        a.settings.update { it.copy(bufferPreset = BufferPreset.SMALL, zoomPercent = 105) }
+        a.sync()
+        a.restart()
+        // After the restart: the manager changes the buffer, this box the zoom. With the base forgotten, the
+        // account's zoom would win; with it kept, each side's own change survives.
+        adminEdit(a.boxDoc) { v -> v.getJSONObject("settings").put("buffer_preset", enc("s", "VERY_LARGE")) }
+        a.settings.update { it.copy(zoomPercent = 135) }
+        a.sync()
+        assertEquals(BufferPreset.VERY_LARGE, a.now().bufferPreset)
+        assertEquals(135, a.now().zoomPercent)
+        assertEquals("VERY_LARGE", a.accountSetting("buffer_preset"))
+        assertEquals(135, a.accountSetting("zoom_percent"))
     }
 
     @Test

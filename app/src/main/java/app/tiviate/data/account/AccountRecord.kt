@@ -23,7 +23,10 @@ data class AccountDocEntity(
     val pending: Boolean,
 )
 
-/** Small values of the account sync: the cursor, and the account the record belongs to. */
+/**
+ * Small values of the account sync: the cursor, the account the record belongs to, and the base of this box's settings
+ * document (the `settings` map it last wrote or applied).
+ */
 @Entity(tableName = "account_meta")
 data class AccountMetaEntity(@androidx.room.PrimaryKey val name: String, val value: String)
 
@@ -35,5 +38,6 @@ interface AccountDao {
     @Query("DELETE FROM account_doc") suspend fun clear()
     @Query("SELECT value FROM account_meta WHERE name = :name") suspend fun meta(name: String): String?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putMeta(row: AccountMetaEntity)
+    @Query("DELETE FROM account_meta WHERE name = :name") suspend fun removeMeta(name: String)
     @Query("DELETE FROM account_meta") suspend fun clearMeta()
 }
