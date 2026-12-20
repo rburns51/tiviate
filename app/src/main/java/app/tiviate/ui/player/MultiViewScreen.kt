@@ -172,7 +172,7 @@ fun MultiViewScreen() {
                 ensureActive() // replaced meanwhile
                 tiles[slot] = choice
                 // Sedate TV (ui-fix): the main picture's tile changes the main player's channel.
-                if (slot == mainTile) graph.player.tune(c, playlistUa)
+                if (slot == mainTile) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { graph.player.tune(c, playlistUa) }
             }
         }
     }
@@ -209,6 +209,12 @@ fun MultiViewScreen() {
         mainTile?.let { m -> graph.player.setMainVolume(if (if (sedate) audioTile == m else order.getOrNull(selected) == m) 1f else 0f) }
     }
     DisposableEffect(Unit) { onDispose { graph.player.setMainVolume(1f) } }
+    // Back from Home or the TV's sleep: the main player opens its channel again, as the player screen does (the tiles
+    // open theirs in Tile).
+    LifecycleStartEffect(Unit) {
+        if (mainTile?.let { tiles[it] } != null) graph.player.resumeAfterHidden()
+        onStopOrDispose { }
+    }
 
     // The channel on screen starts in the first tile (from the playlist it was playing from).
     LaunchedEffect(Unit) {
