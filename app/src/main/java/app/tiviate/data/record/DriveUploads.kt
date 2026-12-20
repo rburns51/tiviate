@@ -18,6 +18,28 @@ data class DriveUpload(
     val session: String? = null,
     val sent: Long = 0,
     val total: Long = 0,
+    // Sedate TV (dvr-storage): the upload while recording ([LiveUploader]). Every field survives a kill, a reboot, a power cut.
+    /** The sign-in this upload belongs to ([DriveRecordings.accountOf]): a session is never carried to another account. */
+    val account: String? = null,
+    /** A random mark put on the Drive file (an app property), so a file from a lost answer is found again, never doubled. */
+    val token: String? = null,
+    /** The Drive folder it goes to, and the Drive file once Google has all of it. */
+    val folder: String? = null,
+    val fileId: String? = null,
+    /** The box file's final size, once the recording ended (null while it records). */
+    val finalTotal: Long? = null,
+    /** Google refused a piece of unknown total: this one uploads after the recording ends instead. */
+    val knownLengthOnly: Boolean = false,
+    /** Why it is on this box only ([DriveProblem] name), when [state] is [FAILED]. */
+    val problem: String? = null,
+    /** The MD5 that both copies were seen to have: set once Drive's copy is confirmed. */
+    val md5: String? = null,
+    /** Times Drive's copy did not match and was thrown away (once is retried, twice is reported). */
+    val mismatches: Int = 0,
+    /** Failed tries in a row that may pass (network, busy): each run tries fewer times as it grows. */
+    val failures: Int = 0,
+    /** When it last tried (wall clock), for the daily retry. */
+    val lastTryMs: Long = 0,
 ) {
     companion object {
         /** Queued, or waiting to try again (no network, Google busy): [reason] says why when it is known. */
@@ -29,6 +51,10 @@ data class DriveUpload(
         const val MOVED = "moved"
         /** Stopped for a reason trying again won't fix (Drive full, signed out): [reason] says it; "Try again" restarts it. */
         const val FAILED = "failed"
+        /** Sedate TV (dvr-storage): Google has the whole file; its size and MD5 are being compared with the box's. */
+        const val VERIFYING = "verifying"
+        /** A deleted recording's Drive leftovers (a session or a half-checked file) still to clean up; kept under -id. */
+        const val DISCARD = "discard"
     }
 }
 
@@ -75,6 +101,9 @@ class DriveUploadBook(private val file: File) {
             id to DriveUpload(
                 e.optString("state", DriveUpload.WAITING), e.str("reason"), e.str("url"), e.str("fileKey"), e.str("session"),
                 e.optLong("sent"), e.optLong("total"),
+                e.str("account"), e.str("token"), e.str("folder"), e.str("fileId"),
+                if (e.has("finalTotal")) e.optLong("finalTotal") else null, e.optBoolean("knownLengthOnly"),
+                e.str("problem"), e.str("md5"), e.optInt("mismatches"), e.optInt("failures"), e.optLong("lastTryMs"),
             )
         }.toMap()
     }.getOrDefault(emptyMap()) // a file cut off by a kill mid-write: the uploads start again from their recordings' rows
@@ -87,14 +116,19 @@ class DriveUploadBook(private val file: File) {
             o.put(
                 id.toString(),
                 JSONObject().put("state", u.state).put("reason", u.reason).put("url", u.url).put("fileKey", u.fileKey)
-                    .put("session", u.session).put("sent", u.sent).put("total", u.total),
+                    .put("session", u.session).put("sent", u.sent).put("total", u.total)
+                    .put("account", u.account).put("token", u.token).put("folder", u.folder).put("fileId", u.fileId)
+                    .apply { u.finalTotal?.let { put("finalTotal", it) } }.put("knownLengthOnly", u.knownLengthOnly)
+                    .put("problem", u.problem).put("md5", u.md5).put("mismatches", u.mismatches).put("failures", u.failures)
+                    .put("lastTryMs", u.lastTryMs),
             )
         }
         runCatching {
             file.parentFile?.mkdirs()
             // Written beside it, then put in its place: a kill mid-write leaves the last whole state.
             val next = File(file.path + ".new")
-            next.writeText(o.toString())
+            // Sedate TV (dvr-storage): on the disk itself before the rename, so a power cut keeps a whole file.
+            java.io.FileOutputStream(next).use { out -> out.write(o.toString().toByteArray()); out.fd.sync() }
             if (!next.renameTo(file)) { file.delete(); next.renameTo(file) }
         }
     }

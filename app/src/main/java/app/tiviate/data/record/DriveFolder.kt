@@ -62,9 +62,17 @@ enum class DriveProblem {
     REFUSED,
     SERVER,
     NETWORK,
+    /** Sedate TV (dvr-storage): Drive's copy did not match the box's (size or MD5) twice; the box keeps the recording. */
+    MISMATCH,
 }
 
-class DriveException(val problem: DriveProblem, detail: String, cause: Throwable? = null) : IOException(detail, cause) {
+class DriveException(
+    val problem: DriveProblem,
+    detail: String,
+    cause: Throwable? = null,
+    /** Google's Retry-After, when it sent one (429, 503). */
+    val retryAfterMs: Long? = null,
+) : IOException(detail, cause) {
     /** Worth trying again later, from the upload work. */
     val retry: Boolean get() = soon || problem == DriveProblem.DAILY_LIMIT
     /** Worth trying again within the same upload, after a few seconds. */
@@ -156,8 +164,10 @@ class DriveFolder(
     private val tokens: DriveTokens,
     api: String = DriveEndpoints.api,
     private val chunkBytes: Int = CHUNK,
+    /** Sedate TV (dvr-storage): a socket that stops moving for this long counts as dropped (reads and writes). */
+    private val stallMs: Long = 120_000,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
-) {
+) : LiveDrive {
     /** A file in the folder: [url] is what the player asks for; [bytes] and [modifiedMs] are null when Google doesn't say. */
     data class Entry(val name: String, val url: String, val bytes: Long?, val modifiedMs: Long?)
 
@@ -165,7 +175,8 @@ class DriveFolder(
 
     // Google may take a while to answer the last piece of a large file. No redirects: the token stays with Google's own address.
     private val http by lazy {
-        http.newBuilder().readTimeout(2, TimeUnit.MINUTES).writeTimeout(60, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
+        http.newBuilder().readTimeout(stallMs, TimeUnit.MILLISECONDS).writeTimeout(minOf(stallMs, 60_000), TimeUnit.MILLISECONDS)
+            .connectTimeout(minOf(stallMs, 30_000), TimeUnit.MILLISECONDS).followRedirects(false).followSslRedirects(false).build()
     }
 
     // The pieces of an upload: never sent again silently by OkHttp after a drop, so the next piece always starts
@@ -227,14 +238,16 @@ class DriveFolder(
     /** A JSON answer, or the [DriveException] its status means. [missing]: what a 404 returns instead of failing. */
     private suspend fun json(request: Request.Builder, missing: JSONObject? = null): JSONObject? = call(request).use { r ->
         if (r.code == 404 && missing != null) return missing
-        if (!r.isSuccessful) throw failure(r.code, small(r))
-        try { JSONObject(small(r).ifEmpty { "{}" }) } catch (e: org.json.JSONException) { throw DriveException(DriveProblem.SERVER, "not a Drive answer") }
+        if (!r.isSuccessful) throw failure(r)
+        // Sedate TV (dvr-storage): a page that is not Google's (a hotel or café sign-in page) is a network that isn't there yet.
+        try { JSONObject(small(r).ifEmpty { "{}" }) } catch (e: org.json.JSONException) { throw DriveException(DriveProblem.NETWORK, "not a Drive answer") }
     }
 
     /** The folder the recordings go to: found (the app made it before, perhaps on another box) or made now. */
     private suspend fun folder(): String {
         folderId?.let { return it }
-        val q = "name='$FOLDER_NAME' and mimeType='$FOLDER_TYPE' and trashed=false and appProperties has { key='$MARK' and value='$MARK_FOLDER' }"
+        // Sedate TV (dvr-storage): found by its app property alone, so a folder the viewer renamed in Drive is still the one.
+        val q = "mimeType='$FOLDER_TYPE' and trashed=false and appProperties has { key='$MARK' and value='$MARK_FOLDER' }"
         val found = json(
             Request.Builder().url(api("drive/v3/files").addQueryParameter("q", q).addQueryParameter("spaces", "drive")
                 .addQueryParameter("orderBy", "createdTime").addQueryParameter("fields", "files(id)").addQueryParameter("pageSize", "10").build()),
@@ -358,7 +371,7 @@ class DriveFolder(
             error("the loop ends only by returning or throwing")
         } catch (e: UploadStopped) {
             // Stopped by the viewer: the half-made upload is cancelled. Stopped by the system: kept for the next try.
-            if (e.byViewer) { memory.keepSession(key, null); if (session.isNotEmpty()) cancel(session) }
+            if (e.byViewer) { memory.keepSession(key, null); if (session.isNotEmpty()) cancelSession(session) }
             throw e
         }
     }
@@ -451,12 +464,19 @@ class DriveFolder(
         }
     }
 
-    private suspend fun cancel(session: String) = withContext(NonCancellable) {
+    private suspend fun cancelSession(session: String) = withContext(NonCancellable) {
         runCatching { call(Request.Builder().url(session).delete()).close() }; Unit
     }
 
     /** At most 64 KB of an answer: errors and listings are small; a broken server must not fill a box's memory. */
     private fun small(r: Response): String = r.peekBody(64 * 1024).string()
+
+    /** [failure] with Google's Retry-After (seconds), when it sent one. */
+    private fun failure(r: Response): DriveException {
+        val e = failure(r.code, small(r))
+        val after = r.header("Retry-After")?.trim()?.toLongOrNull()?.takeIf { it in 0..86_400 } ?: return e
+        return DriveException(e.problem, e.message.orEmpty(), retryAfterMs = after * 1000)
+    }
 
     /** What Google's error answer means. */
     internal fun failure(code: Int, body: String): DriveException {
@@ -475,11 +495,93 @@ class DriveFolder(
             code == 404 -> DriveProblem.NOT_FOUND
             code == 413 -> DriveProblem.FULL
             code >= 500 || code == 408 -> DriveProblem.SERVER
+            // Sedate TV (dvr-storage): a redirect is never Google's answer here (a sign-in page of a hotel or café network).
+            code in 300..399 -> DriveProblem.NETWORK
             else -> DriveProblem.REFUSED
         }
         // Only the status and Google's reason word: never the answer itself, which could carry a name.
         return DriveException(problem, "HTTP $code" + if (reason.isNotEmpty()) " $reason" else "")
     }
+
+    // --- Sedate TV (dvr-storage): the upload while recording ([LiveUploader]) ---
+
+    override suspend fun folderId(): String = withContext(Dispatchers.IO) { folder() }
+
+    override fun forgetFolder() { folderId = null }
+
+    override suspend fun start(folder: String, name: String, token: String, total: Long?): String = withContext(Dispatchers.IO) {
+        val meta = JSONObject().put("name", name).put("parents", JSONArray().put(folder)).put("mimeType", mime(name))
+            .put("appProperties", JSONObject().put(MARK, MARK_FILE).put(UPLOAD_MARK, token))
+        val r = call(
+            Request.Builder().url(api("upload/drive/v3/files").addQueryParameter("uploadType", "resumable").addQueryParameter("fields", "id,size,md5Checksum").build())
+                .header("X-Upload-Content-Type", mime(name))
+                .apply { if (total != null) header("X-Upload-Content-Length", total.toString()) }
+                .post(meta.toString().toRequestBody(JSON)),
+        )
+        r.use {
+            if (!it.isSuccessful) throw failure(it)
+            val location = it.header("Location")?.toHttpUrlOrNull()
+            if (location == null || location.host != base.host || location.scheme != base.scheme || location.port != base.port) {
+                throw DriveException(DriveProblem.SERVER, "no upload address")
+            }
+            location.toString()
+        }
+    }
+
+    override suspend fun send(session: String, slice: FileSlice, total: Long?): LiveAnswer = withContext(Dispatchers.IO) {
+        val end = slice.offset + slice.length - 1
+        val body = object : RequestBody() {
+            override fun contentType(): MediaType = BINARY
+            override fun contentLength(): Long = slice.length
+            override fun writeTo(sink: BufferedSink) = slice.copyTo { b, n -> sink.write(b, 0, n) }
+        }
+        if (!slice.file.isFile) throw LocalFileGone()
+        liveAnswer(call(Request.Builder().url(session).header("Content-Range", "bytes ${slice.offset}-$end/${total ?: "*"}").put(body), pieces))
+    }
+
+    override suspend fun ask(session: String, total: Long?): LiveAnswer = withContext(Dispatchers.IO) {
+        liveAnswer(call(Request.Builder().url(session).header("Content-Range", "bytes */${total ?: "*"}").put(ByteArray(0).toRequestBody(null))))
+    }
+
+    private fun liveAnswer(r: Response): LiveAnswer = r.use {
+        when (it.code) {
+            200, 201 -> {
+                val o = try { JSONObject(small(it)) } catch (e: org.json.JSONException) { throw DriveException(DriveProblem.NETWORK, "not a Drive answer") }
+                LiveAnswer.Done(o.optString("id").takeIf { id -> id.isNotEmpty() } ?: throw DriveException(DriveProblem.NETWORK, "no file id"))
+            }
+            // "Resume incomplete": Range says what Google has ("bytes=0-1048575"); none means nothing yet.
+            308 -> LiveAnswer.Has(it.header("Range")?.substringAfterLast('-')?.trim()?.toLongOrNull()?.plus(1) ?: 0L)
+            404, 410 -> LiveAnswer.Gone
+            else -> throw failure(it)
+        }
+    }
+
+    override suspend fun meta(fileId: String): DriveFileMeta? = withContext(Dispatchers.IO) {
+        val o = json(Request.Builder().url(api("drive/v3/files").addPathSegment(fileId).addQueryParameter("fields", "id,size,md5Checksum,trashed").build()), missing = JSONObject().put("gone", true))!!
+        if (o.optBoolean("gone")) null
+        else DriveFileMeta(fileId, o.optString("size").toLongOrNull(), o.optString("md5Checksum").ifEmpty { null }, o.optBoolean("trashed"))
+    }
+
+    override suspend fun byToken(token: String): List<DriveFileMeta> = withContext(Dispatchers.IO) {
+        val clean = token.filter { it.isLetterOrDigit() || it == '-' }
+        val o = json(
+            Request.Builder().url(
+                api("drive/v3/files").addQueryParameter("q", "trashed=false and appProperties has { key='$UPLOAD_MARK' and value='$clean' }")
+                    .addQueryParameter("spaces", "drive").addQueryParameter("pageSize", "20").addQueryParameter("fields", "files(id,size,md5Checksum,trashed)").build(),
+            ),
+        )!!
+        val files = o.optJSONArray("files") ?: JSONArray()
+        (0 until files.length()).mapNotNull { i -> files.optJSONObject(i) }.mapNotNull { f ->
+            val id = f.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            DriveFileMeta(id, f.optString("size").toLongOrNull(), f.optString("md5Checksum").ifEmpty { null }, f.optBoolean("trashed"))
+        }
+    }
+
+    override suspend fun remove(fileId: String) = delete(mediaUrl(fileId))
+
+    override suspend fun cancel(session: String) = cancelSession(session)
+
+    override fun urlOf(fileId: String): String = mediaUrl(fileId)
 
     /** For the player: adds a fresh token to marked requests for this Drive's files, and asks once more with a new one on 401. */
     fun playbackAuth(): Interceptor = Interceptor { chain ->
@@ -506,6 +608,8 @@ class DriveFolder(
         private const val MARK = "tiviate"
         private const val MARK_FOLDER = "recordings"
         private const val MARK_FILE = "recording"
+        /** Sedate TV (dvr-storage): the app property holding an upload's own mark ([DriveUpload.token]). */
+        private const val UPLOAD_MARK = "tiviate_upload"
         private const val MAX_PAGES = 20
         private const val MAX_FAILURES = 6
         private const val BACKOFF_MS = 1_000L

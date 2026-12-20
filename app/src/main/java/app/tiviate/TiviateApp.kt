@@ -35,6 +35,8 @@ class TiviateApp : Application(), SingletonImageLoader.Factory {
         }
         // Sedate TV: automatic deletion of recordings runs once at start and after each recording finishes (off when its rules are).
         app.tiviate.data.record.AutoDeleteRunner.start(this)
+        // Sedate TV (dvr-storage): uploads to Google Drive carry on after a restart; stopped ones are tried again daily.
+        app.tiviate.data.record.DriveRecordings.start(this)
         // "Logos folder": its pictures are read at start and whenever another folder is picked.
         graph.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             graph.settings.settings.map { it.logoFolder }.distinctUntilChanged().collect { app.tiviate.ui.components.LocalLogos.index(this@TiviateApp, it) }

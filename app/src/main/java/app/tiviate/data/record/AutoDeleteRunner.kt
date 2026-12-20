@@ -147,7 +147,8 @@ object AutoDeleteRunner {
             val done = removals.filter { r ->
                 // Checked again just before: playing may have started since the plan.
                 if (r.recording.id in playing) return@filter false
-                runCatching { Recordings.delete(context, r.recording.id) }.isSuccess
+                // Sedate TV (dvr-storage): wherever the recording lives, its Drive copy goes too (kept when Drive can't be reached).
+                runCatching { DriveRecordings.deleteRecording(context, r.recording.id) == null }.getOrDefault(false)
             }
             RecordingsLibraryStore.addNotices(context, done.map { AutoDelete.Notice(now, it.recording.title, it.reason) }, now)
             RecordingsLibraryStore.forgetKept(context, graph.db.recordings().observeAll().first().mapTo(HashSet()) { it.id })

@@ -49,9 +49,14 @@ import app.tiviate.ui.theme.Tokens
 @Composable
 fun HoldWhilePlaying(itemKey: String) {
     val id = itemKey.removePrefix("recording:").takeIf { itemKey.startsWith("recording:") }?.toLongOrNull() ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
     DisposableEffect(id) {
         AutoDeleteRunner.playing += id
-        onDispose { AutoDeleteRunner.playing -= id }
+        onDispose {
+            AutoDeleteRunner.playing -= id
+            // Sedate TV (dvr-storage): a box copy kept only while it was watched goes now that Drive has it.
+            app.tiviate.data.record.DriveRecordings.playbackEnded(context, id)
+        }
     }
 }
 
