@@ -21,7 +21,7 @@ object RadarRank {
      */
     fun tier(show: GuideShow, sport: Boolean, kinds: Set<ProgrammeKind>): Int {
         val folded = show.categories.map(::fold)
-        val game = Matchup.of(show.title, show.subtitle) != null || show.eventUid != null
+        val game = Matchup.of(show.title, show.subtitle) != null || SportsGames.espnId(show.eventUid) != null
         val news = folded.any { it in NEWS_CATEGORIES }
         return when {
             sport && game && (show.isLive || SportsGames.liveByTitle(show.title)) -> LIVE_GAME

@@ -134,4 +134,34 @@ class SportsGamesTest {
         assertFalse(SportsGames.eventStays(show(1, "Event Ended"), listOf("PPV 1")))
         assertFalse(SportsGames.eventStays(show(1, "Signing Off"), listOf("PPV 1")))
     }
+
+    @Test
+    fun onlyAScoreboardsIdCountsAsAGame() {
+        assertEquals("401873139", SportsGames.espnId("s:20~l:28~e:401873139"))
+        assertEquals(null, SportsGames.espnId("s:espn_plus~l:espn_plus~e:6f1c2a9e-1b2c-4d5e-8f90-123456789abc"))
+        assertEquals(null, SportsGames.espnId(null))
+        // An ESPN+ studio show with a "LIVE:" title and a uuid is not a live game.
+        assertEquals(SportsGames.LIVE_EVENT, SportsGames.tier(show(1, "LIVE: ESPN FC Daily", live = true, uid = "s:espn_plus~l:espn_plus~e:abc-1"), noLiveFlags = false))
+        assertEquals(SportsGames.LIVE_GAME, SportsGames.tier(show(1, "LIVE: NFL", live = true, uid = "s:20~l:28~e:401873139"), noLiveFlags = false))
+    }
+
+    /** A club channel's replay of a game is not the live game: its own card, and that card is not a live game. */
+    @Test
+    fun aReplayDoesNotJoinTheLiveGame() {
+        val games = SportsGames.merge(
+            listOf(
+                show(1, "The Match\nPremier League: Liverpool v Tottenham Hotspur", start = 0) to listOf("a"),
+                show(2, "Premier League\nLiverpool v Tottenham Hotspur", start = 0, live = true) to listOf("b"),
+                show(3, "Liverpool v Tottenham Hotspur", start = 10, live = true) to listOf("c"),
+                show(4, "Replay\nLiverpool v Tottenham", start = 0, uid = "e:1") to listOf("d"),
+                show(5, "LIVE: EPL\nLiverpool v Tottenham", start = 0, uid = "e:1", live = true) to listOf("e"),
+            ),
+            byName, { it }, noLiveFlags = false,
+        )
+        // The replay with the live game's id stays with it; the club channel's replay is a card of its own.
+        assertEquals(listOf(listOf("a"), listOf("b", "c", "d", "e")), games.map { it.channels })
+        assertEquals(listOf(SportsGames.GAME, SportsGames.LIVE_GAME), games.map { it.tier })
+        assertEquals("Premier League: Liverpool v Tottenham Hotspur", Matchup.oneLine("The Match\nPremier League: Liverpool v Tottenham Hotspur"))
+        assertEquals("Golf · Day 2", Matchup.oneLine("Golf\nDay 2"))
+    }
 }

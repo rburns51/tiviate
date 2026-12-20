@@ -18,6 +18,9 @@ data class Matchup(val first: String, val second: String, val line: String) {
         /** What may follow the second side: " - Round 3", " (Replay)", ": Highlights". */
         private val TAIL = Regex("""\s+-\s+|\s*\(|:\s""")
 
+        /** A title on one line: the matchup's line ("Patriots at Chiefs"), else its lines joined with " · ". */
+        fun oneLine(title: String, subtitle: String? = null): String = of(title, subtitle)?.line ?: GuideFiller.clean(title).replace("\n", " · ")
+
         /** The sides from the title's last line with a separator, else the subtitle's; null when there is none. */
         fun of(title: String, subtitle: String?): Matchup? =
             lastIn(GuideFiller.clean(title)) ?: subtitle?.let { lastIn(GuideFiller.clean(it)) }

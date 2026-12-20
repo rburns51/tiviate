@@ -45,6 +45,11 @@ object SportsGames {
     /** "LIVE: NFL", "Live Premier League…": the title says it is live. */
     fun liveByTitle(title: String): Boolean = fold(GuideFiller.firstLine(title)).startsWith(LIVE)
 
+    private val ESPN_ID = Regex("""(?:^|~)e:(\d+)$""")
+
+    /** ESPN's id for the game in a guide's event id ("401873139" of "s:20~l:28~e:401873139"); null for other kinds ("e:<uuid>"). */
+    fun espnId(eventUid: String?): String? = eventUid?.let { ESPN_ID.find(it.trim())?.groupValues?.get(1) }
+
     /**
      * How high [show] (sport) goes in "on now": a live game; a live event without teams (golf, racing); a game or a new
      * showing not marked live; a studio or news programme; the rest (repeats, documentaries). [noLiveFlags]: the guide marks
@@ -55,8 +60,9 @@ object SportsGames {
     private fun tier(r: Read, noLiveFlags: Boolean): Int {
         val s = r.show
         val live = s.isLive || liveByTitle(s.title)
-        // "Inter - Milan" counts as a game here too, as it did before (sport is already decided).
-        val game = r.matchup != null || s.eventUid != null || SportsDetector.isMatchup(GuideFiller.clean(s.title), sportsChannel = true)
+        // "Inter - Milan" counts as a game here too, as it did before (sport is already decided). An event id says game only
+        // when it is a scoreboard's: ESPN+ gives its studio shows ids too ("LIVE: ESPN FC Daily").
+        val game = r.matchup != null || espnId(s.eventUid) != null || SportsDetector.isMatchup(GuideFiller.clean(s.title), sportsChannel = true)
         val talk = isTalk(s.categories)
         return when {
             live && game -> LIVE_GAME
@@ -72,6 +78,8 @@ object SportsGames {
 
     private fun same(a: Read, b: Read): Boolean {
         if (a.show.eventUid != null && b.show.eventUid != null) return a.show.eventUid == b.show.eventUid
+        // A replay ("The Match" on a club's channel) is not the live game it shows.
+        if (a.show.isLive != b.show.isLive) return false
         val ma = a.sides ?: return false
         val mb = b.sides ?: return false
         if (a.league != null && b.league != null && a.women != b.women) return false
@@ -112,7 +120,7 @@ object SportsGames {
         val shown: GuideShow by lazy { shows.firstOrNull { Matchup.of(it.title, it.subtitle) != null } ?: show }
 
         /** The card's title on one line: the matchup's line, else the title's lines joined. */
-        val title: String by lazy { shown.let { s -> Matchup.of(s.title, s.subtitle)?.line ?: GuideFiller.clean(s.title).replace("\n", " · ") } }
+        val title: String by lazy { Matchup.oneLine(shown.title, shown.subtitle) }
     }
 
     /**
@@ -147,9 +155,12 @@ object SportsGames {
         val byUid = HashMap<String, Int>()
         val byKey = HashMap<Pair<String, Long>, Int>()
         val byWord = HashMap<String, MutableList<Int>>()
+        // The same id first, so a game's liveness is known before others are compared with it.
         for ((i, r) in reads.withIndex()) {
             members[i] = arrayListOf(i)
             r.show.eventUid?.let { uid -> uids[i] = hashSetOf(uid); byUid[uid]?.let { join(i, it) } ?: run { byUid[uid] = i } }
+        }
+        for ((i, r) in reads.withIndex()) {
             val sides = r.sides
             if (sides == null) {
                 byKey[r.key]?.let { if (!apart(i, it)) join(i, it) } ?: run { byKey[r.key] = i }
@@ -160,7 +171,10 @@ object SportsGames {
             for (j in stems.flatMap { byWord[it].orEmpty() }) {
                 val other = find(j)
                 if (other == find(i) || !seen.add(other) || apart(i, j)) continue
-                if (members[other].orEmpty().any { same(r, reads[it]) }) join(i, other)
+                // A programme not marked live joins a live game only by its id (above): a replay is not the game.
+                val group = members[other].orEmpty()
+                val live = members[find(i)].orEmpty().any { reads[it].show.isLive }
+                if (group.any { reads[it].show.isLive } == live && group.any { same(r, reads[it]) }) join(i, other)
             }
             stems.forEach { byWord.getOrPut(it) { ArrayList() } += i }
         }
