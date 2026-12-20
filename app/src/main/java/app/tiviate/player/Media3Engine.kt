@@ -1307,6 +1307,9 @@ class Media3Engine(
     /** The viewer paused live TV or moved back in it: the bar's Live button and Options → Back to live show. */
     private var rewound = false
 
+    /** Sedate TV (round 8), for tests: the mark [seekInfo] carries as [SeekInfo.rewound], read even before there is a window. */
+    internal val rewoundMark: Boolean get() = rewound
+
     override fun seekTo(positionMs: Long) {
         val info = seekInfo() ?: return
         val target = positionMs.coerceIn(0, info.durationMs)

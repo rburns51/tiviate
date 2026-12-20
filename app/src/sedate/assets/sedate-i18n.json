@@ -88,7 +88,7 @@
     "Start Tiviate when the TV turns on": "Launch Sedate TV when the TV turns on",
     "On Android 10 and newer, allow \"Display over other apps\" for Tiviate when asked — the TV needs it to open Tiviate at start-up.": "On Android 10 or later, allow “Display over other apps” when prompted to enable launch at startup.",
     "Back in the TV guide returns to the channel": "Use Back to return from the guide to the channel",
-    "Back then goes between the channel and the TV guide; leave Tiviate with Exit Tiviate in the options.": "Back switches between the channel and the TV guide. To close the app, select Exit in the player bar.",
+    "Back then goes between the channel and the TV guide; leave Tiviate with Exit Tiviate in the options.": "Back switches between the channel and the TV guide. To close the app, show Exit in the player bar under Player Controls.",
     "Confirm exit with a second Back": "Press Back twice to exit Sedate TV",
     "Keep the channel playing in Settings": "Keep watching in Settings",
     "Leave empty to use Tiviate's": "Leave blank to use the Sedate TV default.",

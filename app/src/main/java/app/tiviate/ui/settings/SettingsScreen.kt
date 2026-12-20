@@ -2278,9 +2278,9 @@ internal fun AppearanceSection() {
         }
         ValueRow(
             t("Close the channel list and options after"),
-            if (settings.panelTimeoutSec == 0) t("Never") else "${settings.panelTimeoutSec} s",
+            app.tiviate.data.PanelTimeout.shown(settings.panelTimeoutSec, BuildConfig.SEDATE).let { if (it == 0) t("Never") else "$it s" },
             "setting_panel_timeout",
-        ) { update { it.copy(panelTimeoutSec = listOf(0, 10, 20, 30).after(it.panelTimeoutSec)) } }
+        ) { update { it.copy(panelTimeoutSec = app.tiviate.data.PanelTimeout.next(it.panelTimeoutSec, BuildConfig.SEDATE)) } }
         }
         Part("ap_search") {
         Heading(t("Search"))

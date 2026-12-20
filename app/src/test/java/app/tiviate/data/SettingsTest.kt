@@ -181,7 +181,7 @@ class SettingsTest {
         assertTrue(d.listShowProgramme)
         assertTrue(d.listShowDescription)
         assertEquals(GuideHighlight.ON_AIR, d.guideHighlight)
-        assertEquals("an idle menu or list hides after 10 s (owner, GitHub discussion #42)", 10, d.panelTimeoutSec)
+        assertEquals("an idle menu or list hides after 10 s (owner, GitHub discussion #42); Sedate TV 15 s (round 8)", PanelTimeout.default(app.tiviate.BuildConfig.SEDATE), d.panelTimeoutSec)
         assertEquals(emptyMap<String, DisplayMode>(), d.channelDisplayModes)
 
         store.update {

@@ -222,7 +222,7 @@ data class AppSettings(
     val programmesBesideList: Boolean = true,
     val guideHighlight: GuideHighlight = GuideHighlight.ON_AIR,
     /** Channel list and options close after this many idle seconds; 0 = stay until closed (10 by default: owner, discussion #42). */
-    val panelTimeoutSec: Int = 10,
+    val panelTimeoutSec: Int = PanelTimeout.default(BuildConfig.SEDATE),
     /** Display mode chosen for single channels ("<playlistId>:<stableKey>"), overriding [displayMode]. */
     val channelDisplayModes: Map<String, DisplayMode> = emptyMap(),
     // --- B2: organising
@@ -638,7 +638,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         listShowDescription = p[LIST_SHOW_DESCRIPTION] ?: true,
         programmesBesideList = p[PROGRAMMES_BESIDE_LIST] ?: true,
         guideHighlight = p[GUIDE_HIGHLIGHT]?.let { runCatching { GuideHighlight.valueOf(it) }.getOrNull() } ?: GuideHighlight.ON_AIR,
-        panelTimeoutSec = p[PANEL_TIMEOUT] ?: 10,
+        panelTimeoutSec = p[PANEL_TIMEOUT]?.let { PanelTimeout.shown(it, BuildConfig.SEDATE) } ?: PanelTimeout.default(BuildConfig.SEDATE),
         channelDisplayModes = p[CHANNEL_DISPLAY].orEmpty().mapNotNull { entry ->
             val mode = runCatching { DisplayMode.valueOf(entry.substringBefore('=')) }.getOrNull() ?: return@mapNotNull null
             entry.substringAfter('=') to mode
