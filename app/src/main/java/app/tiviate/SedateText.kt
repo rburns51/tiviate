@@ -77,8 +77,19 @@ object SedateText {
         if (!BuildConfig.SEDATE) emptyMap()
         else runCatching { parse(context.assets.open(ASSET).bufferedReader().use { it.readText() }, tag) }.getOrDefault(emptyMap())
 
+    /**
+     * [tag]'s block of the asset. English ("en", and "en-US" on top of it) holds Sedate TV's own English wording, keyed
+     * by the text the code asks for, so every other language keeps the translation of that same key.
+     */
     internal fun parse(json: String, tag: String): Map<String, String> {
-        val language = JSONObject(json).optJSONObject(tag) ?: return emptyMap()
-        return language.keys().asSequence().associateWith { language.getString(it) }
+        val root = JSONObject(json)
+        fun block(name: String): Map<String, String> {
+            val language = root.optJSONObject(name) ?: return emptyMap()
+            return language.keys().asSequence().associateWith { language.getString(it) }
+        }
+        return if (tag == "en-US") block("en") + block(tag) else block(tag)
     }
+
+    /** The key of [english] as worded at one place ([site]) only: see `I18n.t(english, site)`. */
+    fun siteKey(english: String, site: String): String = "$english @@$site"
 }

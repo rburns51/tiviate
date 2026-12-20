@@ -43,7 +43,8 @@ object I18n {
         val resolved = when (wanted) { "iw" -> "he"; "in" -> "id"; else -> wanted }
         if (resolved == current && table.isNotEmpty()) return
         current = resolved
-        table = if (resolved == "en") emptyMap() else load(context, resolved)
+        // Sedate TV: English has wording of its own too (SedateText.translations); other builds keep an empty table.
+        table = if (resolved == "en") app.tiviate.SedateText.translations(context, resolved) else load(context, resolved)
     }
 
     private fun load(context: Context, tag: String): Map<String, String> = runCatching {
@@ -53,6 +54,16 @@ object I18n {
     }.getOrDefault(emptyMap()) + app.tiviate.SedateText.translations(context, tag)
 
     fun t(english: String): String = app.tiviate.branded(table[english] ?: english, english)
+
+    /**
+     * Sedate TV: [english] as it reads at one place ([site]) when Sedate's English wording differs there from the
+     * same text elsewhere. Without such an entry (every other build, every other language) it is [t].
+     */
+    fun t(english: String, site: String): String =
+        table[app.tiviate.SedateText.siteKey(english, site)]?.let { app.tiviate.branded(it, english) } ?: t(english)
+
+    /** For tests: the table a build would load. */
+    internal fun useTable(tag: String, entries: Map<String, String>) { current = tag; table = entries }
 }
 
 /** Translates an English UI text (see [I18n]). */
@@ -60,3 +71,9 @@ fun t(english: String): String = I18n.t(english)
 
 /** Translates a text with %s / %d placeholders, then fills them in. */
 fun tf(english: String, vararg args: Any?): String = runCatching { I18n.t(english).format(*args) }.getOrDefault(english.format(*args))
+
+/** [t] for one place whose Sedate TV English wording is its own (see [I18n.t] with a site). */
+fun ts(english: String, site: String): String = I18n.t(english, site)
+
+/** [tf] for one place whose Sedate TV English wording is its own. */
+fun tfs(english: String, site: String, vararg args: Any?): String = runCatching { I18n.t(english, site).format(*args) }.getOrDefault(english.format(*args))

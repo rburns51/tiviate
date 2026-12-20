@@ -88,6 +88,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import app.tiviate.ui.t
+import app.tiviate.ui.ts
 import app.tiviate.ui.tf
 
 sealed interface RailEntry {
@@ -331,7 +332,7 @@ fun ChannelPanel(
                     Text(t("No channels here yet"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
                     // How a group like this fills up.
                     if (category == Category.Favorites || category == Category.AllFavorites) {
-                        Text(t("Hold OK on a channel and choose Add to Favorites."), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
+                        Text(ts("Hold OK on a channel and choose Add to Favorites.", "channel_list"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
                     }
                 }
             }

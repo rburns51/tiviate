@@ -125,6 +125,10 @@ fun PhonePanel(
             if (Tokens.RowIcons) RowIcon(androidx.compose.material.icons.Icons.Rounded.Smartphone)
             Text(t("Easier with your phone"), style = TextStyle(color = Tokens.Text, fontSize = if (minimal) Tokens.BodySize else 17.sp, fontWeight = if (minimal) FontWeight.SemiBold else FontWeight.Bold))
         }
+        // Sedate TV: what this panel is for, under its name.
+        if (app.tiviate.BuildConfig.SEDATE) app.tiviate.ui.settings.SedateCopy.phoneHelp(form)?.let {
+            Text(t(it), modifier = Modifier.testTag("phone_purpose"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
+        }
         if (!running) {
             Text(
                 t("The page for the phone couldn't start on this device. Close this and open it again. If it stays like this, restart the app."),

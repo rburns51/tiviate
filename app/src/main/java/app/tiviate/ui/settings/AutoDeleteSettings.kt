@@ -90,7 +90,7 @@ internal fun AutoDeleteRows() {
         }
     }
 
-    Heading(t("Automatic deletion"))
+    Part("ad_h") { Heading(t("Automatic deletion")) }
     val ask = pending
     if (ask != null) {
         AutoDeleteQuestion(
