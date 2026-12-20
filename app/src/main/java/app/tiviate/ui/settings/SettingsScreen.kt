@@ -673,6 +673,10 @@ private fun ApiKeysSection() {
     var results by remember { mutableStateOf<Map<app.tiviate.data.MetaRepository.Service, app.tiviate.data.MetaRepository.KeyCheck>>(emptyMap()) }
     var checking by remember { mutableStateOf(false) }
     var guide by remember { mutableStateOf(false) }
+    // Sedate TV: the viewer's own OpenRouter key and model, for Smart Match in Search.
+    var openRouter by remember(settings.openRouterKey) { mutableStateOf(settings.openRouterKey.orEmpty()) }
+    var smartModel by remember(settings.smartModel) { mutableStateOf(settings.smartModel ?: app.tiviate.data.SMART_MODEL) }
+    var smartResult by remember { mutableStateOf<app.tiviate.data.MetaRepository.KeyCheck?>(null) }
     SectionColumn {
         Caption(t("Optional. With your own free keys, Movies & Series add IMDb and Rotten Tomatoes ratings, cast, Top 10 today, Because you watched and subtitles from the internet. Without keys, Tiviate shows what your provider sends."))
         NavRow(if (guide) t("Hide the guide") else t("How to get the keys"), { guide = !guide }, tag = "apikeys_guide")
@@ -681,7 +685,8 @@ private fun ApiKeysSection() {
         if (LocalFormFactor.current == FormFactor.TV) {
             app.tiviate.ui.components.PhonePanel(app.tiviate.data.PhoneLink.Form.KEYS, { f ->
                 fun given(name: String) = f[name]?.trim()?.ifEmpty { null }
-                graph.settings.update { it.copy(tmdbKey = given("tmdb") ?: it.tmdbKey, omdbKey = given("omdb") ?: it.omdbKey, openSubtitlesKey = given("opensubtitles") ?: it.openSubtitlesKey) }
+                graph.settings.update { it.copy(tmdbKey = given("tmdb") ?: it.tmdbKey, omdbKey = given("omdb") ?: it.omdbKey, openSubtitlesKey = given("opensubtitles") ?: it.openSubtitlesKey, openRouterKey = given("openrouter") ?: it.openRouterKey) }
+                if (app.tiviate.BuildConfig.SEDATE) smartResult = graph.smart.check()
                 checking = true
                 results = app.tiviate.data.MetaRepository.Service.entries.associateWith { graph.meta.check(it) }
                 checking = false
@@ -712,6 +717,25 @@ private fun ApiKeysSection() {
                 TvTextField(t("Paste or type the key"), field.first, field.second, tag = "apikeys_${service.name.lowercase()}", hint = name, password = true)
             }
         }
+        if (app.tiviate.BuildConfig.SEDATE) {
+            Column(Modifier.fillMaxWidth().infoPanel(RoundedCornerShape(24.dp)).padding(horizontal = Tokens.RowPadH, vertical = if (Tokens.minimal) 10.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    InlineRowText("OpenRouter", t("Smart Match in Search: type loose words and an AI model finds the channel or programme. Search shows it only with a key saved."), Modifier.weight(1f))
+                    smartResult?.let { r ->
+                        val (text, color) = when (r) {
+                            app.tiviate.data.MetaRepository.KeyCheck.Works -> t("Key works") to Tokens.Cyan
+                            app.tiviate.data.MetaRepository.KeyCheck.Rejected -> t("Key not accepted") to Tokens.Danger
+                            app.tiviate.data.MetaRepository.KeyCheck.Missing -> t("No key") to Tokens.TextSecondary
+                            is app.tiviate.data.MetaRepository.KeyCheck.Failed -> tf("Couldn't check: %s", r.message) to Tokens.Danger
+                        }
+                        StatePill(text, color, "apikeys_result_openrouter")
+                    }
+                }
+                TvTextField(t("Paste or type the key"), openRouter, { openRouter = it }, tag = "apikeys_openrouter", hint = "OpenRouter", password = true)
+                TvTextField(t("Model"), smartModel, { smartModel = it }, tag = "apikeys_smart_model", hint = app.tiviate.data.SMART_MODEL)
+                Caption(t("Each search costs a small fraction of a cent on your OpenRouter account. Your typed words and a short list of guide titles and channel names are sent to OpenRouter."))
+            }
+        }
         RowInset {
             ActionButton(if (checking) t("Checking…") else t("Save and check"), {
                 if (checking) return@ActionButton
@@ -719,6 +743,11 @@ private fun ApiKeysSection() {
                 scope.launch {
                     graph.settings.update {
                         it.copy(tmdbKey = tmdb.trim().ifEmpty { null }, omdbKey = omdb.trim().ifEmpty { null }, openSubtitlesKey = openSubtitles.trim().ifEmpty { null })
+                    }
+                    if (app.tiviate.BuildConfig.SEDATE) {
+                        // The default model is not stored: a later default then reaches every TV.
+                        graph.settings.update { it.copy(openRouterKey = openRouter.trim().ifEmpty { null }, smartModel = smartModel.trim().takeIf { m -> m.isNotEmpty() && m != app.tiviate.data.SMART_MODEL }) }
+                        smartResult = graph.smart.check()
                     }
                     results = services.associateWith { graph.meta.check(it) }
                     checking = false

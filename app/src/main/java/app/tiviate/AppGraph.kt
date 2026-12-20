@@ -95,6 +95,9 @@ class AppGraph(context: Context) {
         app.tiviate.data.MetaRepository(db, http, settings, "$DATA_NAME v$version")
     }
 
+    /** Sedate TV: Smart Match in Search, with the viewer's own OpenRouter key. */
+    val smart: app.tiviate.data.SmartSearch by lazy { app.tiviate.data.SmartSearch(db, http, settings) }
+
     /** Scores and fixtures from ESPN, only once the viewer turns them on (Settings → Sports). */
     val scores: app.tiviate.data.SportsScores by lazy { app.tiviate.data.SportsScores(db, http, settings, guideVersion = { channels.guideVersion().first() }) }
 

@@ -212,6 +212,12 @@ data class ProgrammeEntity(
     @ColumnInfo(defaultValue = "0") val isNew: Boolean = false,
 )
 
+/** A channel as Smart Match's index reads it. */
+data class ChannelBrief(val name: String, val groupName: String?, val epgRef: String?)
+
+/** A programme as Smart Match's index reads it. */
+data class ProgrammeBrief(val epgRef: String, val startMs: Long, val stopMs: Long, val title: String, val description: String?, val category: String?)
+
 data class CategoryRow(
     @ColumnInfo(name = "name") val name: String?,
     @ColumnInfo(name = "count") val count: Int,

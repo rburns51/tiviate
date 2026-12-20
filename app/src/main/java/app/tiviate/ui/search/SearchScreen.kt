@@ -252,6 +252,26 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
         searching = false
     }
 
+    // Sedate TV, with the viewer's OpenRouter key saved: Smart Match above the plain results. The model is asked once the
+    // viewer has stopped typing for a moment; typing on cancels the ask. The plain search above is not touched.
+    val smartOn by remember { graph.smart.available }.collectAsStateWithLifecycle(false)
+    var smart by remember { mutableStateOf<SmartState>(SmartState.Off) }
+    LaunchedEffect(text, smartOn, kids) {
+        val q = text.trim()
+        if (!smartOn || sports || radar || q.length < app.tiviate.data.SmartSearch.MIN_LENGTH) { smart = SmartState.Off; return@LaunchedEffect }
+        smart = SmartState.Asking
+        delay(app.tiviate.data.SmartSearch.TYPING_MS)
+        val pid = graph.settings.settings.first().activePlaylistId ?: run { smart = SmartState.Off; return@LaunchedEffect }
+        val all = listOf(pid) + graph.playlists.playlists.first().filter { it.enabled && it.id != pid }.map { it.id }
+        smart = graph.smart.match(q, all)?.let { SmartState.Answered(it) } ?: SmartState.Off
+    }
+    // The folded guide is built as Search opens, so the first ask does not wait for it.
+    LaunchedEffect(smartOn) {
+        if (!smartOn || sports || radar) return@LaunchedEffect
+        val pid = graph.settings.settings.first().activePlaylistId ?: return@LaunchedEffect
+        graph.smart.warm(listOf(pid) + graph.playlists.playlists.first().filter { it.enabled && it.id != pid }.map { it.id })
+    }
+
     // Fullscreen is the player at the root: Sports often sits over the guide, where Back led to the guide (owner, on his TV).
     fun fullscreen() = nav.replaceAll(app.tiviate.ui.Screen.Player)
 
@@ -622,7 +642,8 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
             }
         }
 
-        if (text.isNotBlank() && result.channels.isEmpty() && result.programmes.isEmpty() && result.later.isEmpty() && result.archive.isEmpty() && titles.isEmpty()) {
+        if (!sports && !radar) SmartMatchSection(smart, current, onPlay = { play(it) }, onRemind = { remind(it) })
+        if (text.isNotBlank() && result.channels.isEmpty() && result.programmes.isEmpty() && result.later.isEmpty() && result.archive.isEmpty() && titles.isEmpty() && smart == SmartState.Off) {
             Text(if (searching) t("Searching…") else tf("Nothing found for “%s”", text), modifier = Modifier.testTag("search_status"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
         }
         // GitHub #124 (trmdi): what is on now on each channel found.
@@ -919,12 +940,28 @@ private fun ProgrammeCard(
     }
 }
 
+private val SMALL_WORDS = setOf("a", "an", "the", "and", "or", "of", "to", "in", "for", "with")
+
+/**
+ * Sedate TV in English: a section's heading in title case ("On Now & Next", "Catch-Up"), to match "Smart Match".
+ * Every other build and language keeps the heading as written.
+ */
+internal fun headingCase(title: String, english: Boolean = app.tiviate.BuildConfig.SEDATE && app.tiviate.ui.I18n.current.startsWith("en")): String {
+    if (!english) return title
+    var first = true
+    return title.split(' ').joinToString(" ") { word ->
+        val small = !first && word.lowercase() in SMALL_WORDS
+        first = false
+        if (small) word else word.split('-').joinToString("-") { part -> part.replaceFirstChar { it.uppercaseChar() } }
+    }
+}
+
 /** A section: its title in bold, as in Settings, with [count] in a small pill (results found). */
 @Composable
 internal fun Section(title: String, count: Int? = null, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 6.dp else 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = if (Tokens.minimal) TextStyle(color = Tokens.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) else TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
+            Text(headingCase(title), style = if (Tokens.minimal) TextStyle(color = Tokens.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) else TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
             count?.let {
                 // Minimalist: the count as plain secondary text, not a badge.
                 Text("$it", modifier = if (Tokens.minimal) Modifier else Modifier.background(Tokens.Outline, Tokens.PillShape).padding(horizontal = 9.dp, vertical = 1.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold))
