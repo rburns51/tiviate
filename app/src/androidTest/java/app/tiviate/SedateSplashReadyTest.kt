@@ -39,7 +39,11 @@ class SedateSplashReadyTest {
         @Suppress("UNCHECKED_CAST") return out as T
     }
 
+    /** Fade lines in the log before this test's start (counted before the launch, which may return after the fade). */
+    private var linesBefore = 0
+
     private fun startWith(fullscreen: Boolean) {
+        linesBefore = line.findAll(EventLog.text()).count()
         runBlocking {
             val id = graph.playlists.addM3uUrl("Main", fixtures.url("/list.m3u"), null, null)
             graph.playlists.sync(id).first { it is SyncProgress.Done || it is SyncProgress.Failed }
@@ -49,13 +53,16 @@ class SedateSplashReadyTest {
 
     /** Waits for the fade's log line; meanwhile, while the channel plays under the animation, it must be silent. */
     private fun awaitFade(silent: Boolean = true): Pair<Double, String> {
-        val before = line.findAll(EventLog.text()).count()
         val until = System.currentTimeMillis() + 15_000
+        var heardChecks = 0
         while (System.currentTimeMillis() < until) {
             val (volume, playing) = onMain { graph.player.mainVolume() to graph.player.engine.state.value.isPlaying }
-            val found = line.findAll(EventLog.text()).drop(before).firstOrNull()
-            if (found != null) return found.groupValues[1].toDouble() to found.groupValues[2]
-            if (silent && playing && volume != null) assertEquals("heard under the start animation", 0f, volume, 0f)
+            val found = line.findAll(EventLog.text()).drop(linesBefore).firstOrNull()
+            if (found != null) {
+                android.util.Log.i("SplashReadyTest", "checks while the channel played under the animation: $heardChecks, all at volume 0")
+                return found.groupValues[1].toDouble() to found.groupValues[2]
+            }
+            if (silent && playing && volume != null) { assertEquals("heard under the start animation", 0f, volume, 0f); heardChecks++ }
             Thread.sleep(30)
         }
         throw AssertionError("the start animation never faded")
