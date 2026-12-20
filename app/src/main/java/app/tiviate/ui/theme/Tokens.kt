@@ -102,9 +102,10 @@ object Tokens {
     val Cyan: Color get() = ThemeState.accent
     val Danger = Color(0xFFFF5A6E)
     /** The playing ("live") channel: its own colour, different from the focus. */
-    val Live = Color(0xFF3DDC84)
+    // Sedate TV: the accent, so the playing channel, its bars and every "live" mark match the rest of the look.
+    val Live: Color get() = if (BuildConfig.SEDATE) ThemeState.accent else Color(0xFF3DDC84)
     /** The playing channel's outline: a light green, so the yellow selection stands out over it. */
-    val LiveSoft = Color(0xFF9BEFC0).copy(alpha = 0.6f)
+    val LiveSoft: Color get() = if (BuildConfig.SEDATE) ThemeState.accent.copy(alpha = 0.6f) else Color(0xFF9BEFC0).copy(alpha = 0.6f)
     /** The channel the viewer is moving through with Up/Down in the guide: yellow, noticed at once. */
     val Selector = Color(0xFFFFD23F)
 
