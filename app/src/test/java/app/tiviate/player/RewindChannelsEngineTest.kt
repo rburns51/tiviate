@@ -202,4 +202,22 @@ class RewindChannelsEngineTest {
         assertTrue("the kept channel is still connected", e.rewindChannels.buffer(url(1))?.alive == true)
         assertFalse(app.tiviate.data.EventLog.text().contains("slow to start while a kept channel"))
     }
+
+    /**
+     * Sedate box-fixes (P3): with one channel kept, A then B (both watched) then back to A: B was kept first, and keeping
+     * only one let A go just before it was looked for, so A started afresh with none of its history (Streamer, 12/19).
+     */
+    @Test
+    fun backToTheChannelBeforeWithOneKeptFindsItsHistory() {
+        val e = engine(AppSettings(liveRewind = true, rewindChannels = 1))
+        val a = tune(e, 1)
+        watch(6)
+        tune(e, 2)
+        watch(6)
+        e.rewindPlaylistId = 1
+        e.play(url(1), emptyMap(), "ua", "live1")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("A's own list, at once", a, playing(e))
+        assertEquals("B is the one kept now", listOf(url(2)), e.rewindChannels.keptLinks)
+    }
 }

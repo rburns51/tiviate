@@ -936,13 +936,16 @@ class Media3Engine(
         val window = settings.liveRewindMinutes * 60_000L
         // Sedate rewind-channels: the channel left may be kept; the one tuned may be a kept one (connected: it plays at
         // once; frozen: it carries on after what it kept).
+        // Sedate box-fixes (P3): the channel tuned is taken back first. Kept the other way round, with one channel kept
+        // (A, then B, back to A) keeping B let A go just before it was looked for: A started afresh with no history.
+        val taken = rewindChannels.take(r.url, window)
         keepLeftChannel(r.url)
         // A second start while a kept channel is carrying on (a reconnect, "Try again") carries on too: a fresh start would wipe it.
         var resume = resumeKept || (resumingLink == r.url && bufferedLink == r.url && bufferedLocal == null) ||
             // Sedate box-fixes (P3): the channel on screen starting again (its connection lost, "Try again", a reconnect)
             // carries on after what it kept: a fresh start wiped the whole rewind history.
             (bufferedLink == r.url && (liveBuffer?.keptSeconds ?: 0.0) > 0.0)
-        rewindChannels.take(r.url, window)?.let { (kept, local) ->
+        taken?.let { (kept, local) ->
             app.tiviate.data.EventLog.note("Player", "Rewind: back on a kept channel (${if (local != null) "still connected" else "frozen"}) with ${kept.keptSeconds.toInt()} s kept")
             if (liveBuffer !== kept) liveBuffer?.clear()
             liveBuffer = kept
