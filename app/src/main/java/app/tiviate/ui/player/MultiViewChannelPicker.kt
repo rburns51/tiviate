@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -177,6 +178,17 @@ internal fun MultiViewChannelPicker(
     }.coerceAtLeast(0)
     val listState = rememberLazyListState()
     val first = remember { FocusRequester() }
+    // Sedate TV (ui-fix): one Up from the picture's channel reaches the actions, and Down from them comes back, with the
+    // list where it was, until the viewer moves in the list.
+    val actions = remember { FocusRequester() }
+    var upToActions by remember(at) { mutableStateOf(true) }
+    fun Modifier.upDown(onChannel: Boolean): Modifier = onPreviewKeyEvent { e ->
+        val code = e.nativeKeyEvent.keyCode
+        if (!upToActions || e.type != KeyEventType.KeyDown) false
+        else if (onChannel && code == AndroidKeyEvent.KEYCODE_DPAD_UP) runCatching { actions.requestFocus() }.isSuccess
+        else if (!onChannel && code == AndroidKeyEvent.KEYCODE_DPAD_DOWN && current != null && target >= 0) runCatching { first.requestFocus() }.isSuccess
+        else false
+    }
     // The list's own head rows come before the data rows (see the LazyColumn below).
     val head = if (searching) 0 else when (at) { is PickerAt.Channels -> 1; is PickerAt.Groups -> 2; else -> 0 }
     LaunchedEffect(at, rows != null, searching) {
@@ -219,10 +231,10 @@ internal fun MultiViewChannelPicker(
                         ) { Icon(Icons.Rounded.Mic, contentDescription = null, tint = Tokens.Cyan, modifier = Modifier.align(Alignment.Center).size(22.dp)) }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionButton(t("Layout"), onLayout, tag = "choice_Layout")
+                Row(Modifier.upDown(onChannel = false), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionButton(t("Layout"), onLayout, Modifier.focusRequester(actions), tag = "choice_Layout")
                     onMakeMain?.let { ActionButton(t("Make main picture"), it, tag = "choice_Make main picture") }
-                    onEmpty?.let { ActionButton(t("Empty"), it, tag = "choice_Empty") }
+                    onEmpty?.let { ActionButton(t("Empty this tile"), it, tag = "choice_Empty") }
                 }
                 val a = at
                 LazyColumn(
@@ -250,7 +262,9 @@ internal fun MultiViewChannelPicker(
                     }
                     if (rows == null) item { Note(t("Loading channels…")) }
                     itemsIndexed(rows.orEmpty()) { i, row ->
-                        val focus = if (!searching && i == target) Modifier.focusRequester(first) else Modifier
+                        val onChannel = !searching && i == target && row is ChannelEntity && row.id == current?.id
+                        val focus = (if (!searching && i == target) Modifier.focusRequester(first) else Modifier)
+                            .then(if (onChannel) Modifier.upDown(onChannel = true) else Modifier.onFocusChanged { if (it.isFocused) upToActions = false })
                         when (row) {
                             is PlaylistEntity -> PickerRow(onClick = { at = PickerAt.Groups(row) }, tag = "choice_${row.name}", modifier = focus) { RowName(row.name, row.id == start?.playlistId) }
                             is CategoryRow -> PickerRow(
