@@ -8,6 +8,8 @@ import app.tiviate.data.db.PlaylistType
 sealed interface Screen {
     data object Loading : Screen
     data object Welcome : Screen
+    /** Sedate TV: sign in with an account (the code on the TV, approved on the phone), then the first setup. */
+    data object SignIn : Screen
     /** Adds a playlist, or edits the one with [editId]. */
     data class AddPlaylist(val type: PlaylistType, val editId: Long? = null) : Screen
     /** [isEdit]: reloading a playlist the viewer edited (it must never be deleted from here). */

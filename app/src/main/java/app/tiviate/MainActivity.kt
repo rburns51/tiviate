@@ -226,6 +226,7 @@ class TiviateActivity : ComponentActivity() {
         super.onStart()
         // Settings → Sync: the other devices' changes come in when the app opens.
         graph.deviceSync.auto()
+        graph.accountSync?.onForeground(graph.appScope)
         // Back from the TV's sleep or home screen: an old guide updates as it does when Tiviate starts (Reddit, n8th8n:
         // sync ran on wake, the guide check only at the first start). The first start is AppRoot's.
         if (wasHidden) lifecycleScope.launch {

@@ -12,8 +12,9 @@ import androidx.room.RoomDatabase
         GroupPrefEntity::class, CustomGroupEntity::class, CustomGroupMemberEntity::class,
         MovieEntity::class, SeriesEntity::class, WatchProgressEntity::class, RecordingEntity::class,
         VodMarkEntity::class, TitlePrefEntity::class, MetaCacheEntity::class, ProfileEntity::class, KidsGroupEntity::class,
+        app.tiviate.data.account.AccountDocEntity::class, app.tiviate.data.account.AccountMetaEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class TiviateDatabase : RoomDatabase() {
@@ -26,6 +27,7 @@ abstract class TiviateDatabase : RoomDatabase() {
     abstract fun vod(): VodDao
     abstract fun recordings(): RecordingDao
     abstract fun profiles(): ProfileDao
+    abstract fun account(): app.tiviate.data.account.AccountDao
 
     companion object {
         fun create(context: Context): TiviateDatabase =

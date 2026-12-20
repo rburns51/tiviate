@@ -28,7 +28,40 @@ class AppGraph(context: Context) {
     val http: OkHttpClient by lazy { HttpClients.create() }
     /** Sync between devices (Settings → Sync). */
     val deviceSync: app.tiviate.data.backup.DeviceSyncManager by lazy { app.tiviate.data.backup.DeviceSyncManager(this, appContext) }
+    /** Sedate TV: this TV's account sign-in (its own file in the no-backup folder, token encrypted by the Keystore). */
+    val account: app.tiviate.data.account.AccountStore by lazy {
+        app.tiviate.data.account.AccountStore(File(appContext.noBackupFilesDir, "sedate-account.json"), app.tiviate.data.account.KeystoreCipher())
+    }
+    val accountClient: app.tiviate.data.account.AccountClient by lazy { app.tiviate.data.account.AccountClient(http) }
     val settings: SettingsStore by lazy { SettingsStore.create(appContext) }
+
+    /** The sign-in screens run the first account sync with it (set by [attachAccountSync]). */
+    @Volatile var accountFirstSync: app.tiviate.data.account.AccountFirstSync? = null
+    /** "Sync now" for the account (set by [attachAccountSync]). */
+    @Volatile var accountSyncNow: (suspend () -> Unit)? = null
+    /** The account sync, once [attachAccountSync] ran; its status is for the Settings screen. */
+    @Volatile var accountSync: app.tiviate.data.account.AccountSync? = null
+
+    /**
+     * Starts the account sync for [session] (call once at app start, with the sign-in's AccountSession): it syncs now,
+     * every 15 minutes and after local changes, and [accountFirstSync] / [accountSyncNow] become usable.
+     */
+    fun attachAccountSync(session: app.tiviate.data.account.AccountSession) {
+        if (accountSync != null) return
+        val sync = app.tiviate.data.account.AccountSync(
+            db, settings, session, app.tiviate.data.account.HttpAccountApi(http, session),
+            object : app.tiviate.data.account.AccountLocal {
+                override suspend fun reloadPlaylist(id: Long) { playlists.syncChannels(id) }
+                override suspend fun loadGuides() = playlists.loadGuidesAndLibraries()
+                override suspend fun remindersChanged() = app.tiviate.data.Reminders.reschedule(appContext, settings.settings.first())
+            },
+            box = app.tiviate.data.account.BoxIdentity.of(appContext),
+        )
+        accountSync = sync
+        accountFirstSync = sync
+        accountSyncNow = { sync.syncNow() }
+        sync.start(appScope)
+    }
     /** A restore's channel choices for playlists that couldn't load yet. */
     val channelChoices: app.tiviate.data.backup.ChannelChoices by lazy {
         app.tiviate.data.backup.ChannelChoices(db, app.tiviate.data.backup.ChannelChoices.file(appContext.filesDir), whileNoLoad = { playlists.whileNoLoad(it) })

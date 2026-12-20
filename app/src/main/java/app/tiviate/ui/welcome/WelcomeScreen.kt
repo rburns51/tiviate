@@ -1,5 +1,7 @@
 package app.tiviate.ui.welcome
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import app.tiviate.ui.minimalTouchTarget
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -92,7 +94,27 @@ fun WelcomeScreen() {
             runCatching { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { note = t("This device can't pick a file.") }
         }, tag = "welcome_restore", icon = Icons.Rounded.Restore, modifier = Modifier.minimalTouchTarget())
     }
-    val caption = note ?: t("New device or a reinstall? Your playlists and settings come back.")
+    // Sedate TV: signing in with an account comes first; the playlist cards below are "Add a playlist".
+    val signInFocus = remember { FocusRequester() }
+    val signIn: @Composable () -> Unit = {
+        if (app.tiviate.BuildConfig.SEDATE) {
+            val who = graph.account.info.collectAsStateWithLifecycle().value
+            if (who == null) {
+                ActionButton(t("Sign in"), { nav.push(Screen.SignIn) }, Modifier.minimalTouchTarget().focusRequester(signInFocus), primary = true, tag = "welcome_sign_in")
+            } else {
+                // Signed in, but no playlist here yet: the account had none, or the first setup could not finish.
+                ActionButton(t("Get my playlists"), { nav.push(Screen.SignIn) }, Modifier.minimalTouchTarget().focusRequester(signInFocus), primary = true, tag = "welcome_sign_in")
+                ActionButton(t("Sign out"), {
+                    graph.appScope.launch {
+                        graph.account.token()?.let { graph.accountClient.signOut(who.serverUrl, it) }
+                        graph.account.forget(wipe = false)
+                    }
+                }, Modifier.minimalTouchTarget(), tag = "welcome_sign_out")
+            }
+        }
+    }
+    val signedInAs = if (app.tiviate.BuildConfig.SEDATE) graph.account.info.collectAsStateWithLifecycle().value?.email else null
+    val caption = note ?: signedInAs?.let { app.tiviate.ui.tf("Signed in as %s. No playlist has arrived on this TV yet.", it) } ?: t("New device or a reinstall? Your playlists and settings come back.")
     val sources: @Composable (Dp, Boolean) -> Unit = { height, phone ->
         val gap = if (Tokens.minimal) (if (phone) 8.dp else 10.dp) else if (phone) 12.dp else 16.dp
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -124,12 +146,14 @@ fun WelcomeScreen() {
                     sources(if (Tokens.minimal) 104.dp else 136.dp, true)
                 }
                 Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    signIn()
                     restore()
                     Text(caption, style = TextStyle(color = Tokens.TextSecondary, fontSize = 12.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                 }
             }
         } else {
             // TV and tablets: the welcome on the left, the four sources on the right.
+            val sedateWho = if (app.tiviate.BuildConfig.SEDATE) graph.account.info.collectAsStateWithLifecycle().value else null
             Row(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minHeight).padding(horizontal = 56.dp, vertical = 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(48.dp),
@@ -139,24 +163,44 @@ fun WelcomeScreen() {
                     Logo(76.dp)
                     Headline(46.sp, Modifier.padding(top = 14.dp))
                     Text(t("Add the playlist from your TV provider to start watching. Tiviate is a player only and includes no channels."), Modifier.padding(top = 16.dp).widthIn(max = 330.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, lineHeight = 22.sp))
-                    Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { restore() }
-                    Text(caption, Modifier.padding(top = 10.dp, start = 4.dp).widthIn(max = 320.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = 12.5.sp, lineHeight = 18.sp))
+                    if (!app.tiviate.BuildConfig.SEDATE) {
+                        Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { restore() }
+                        Text(caption, Modifier.padding(top = 10.dp, start = 4.dp).widthIn(max = 320.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = 12.5.sp, lineHeight = 18.sp))
+                    }
                 }
-                Box(Modifier.weight(1.3f)) { sources(if (Tokens.minimal) 120.dp else 160.dp, false) }
+                if (app.tiviate.BuildConfig.SEDATE) Box(Modifier.weight(1f)) {
+                    // Sedate TV: three choices; "Add a playlist" opens the four kinds in place.
+                    SedateWelcome(
+                        signedInEmail = sedateWho?.email,
+                        signInFocus = signInFocus,
+                        latestBackup = latest?.name?.removePrefix("tiviate-backup-")?.removeSuffix(".json"),
+                        caption = caption,
+                        onSignIn = { nav.push(Screen.SignIn) },
+                        onSignOut = {
+                            val who = sedateWho
+                            graph.appScope.launch {
+                                if (who != null) graph.account.token()?.let { graph.accountClient.signOut(who.serverUrl, it) }
+                                graph.account.forget(wipe = false)
+                            }
+                        },
+                        onRestoreLatest = { latest?.let { graph.restoreRequest.value = it.uri } },
+                        onRestoreFile = { runCatching { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { note = t("This device can't pick a file.") } },
+                    )
+                } else Box(Modifier.weight(1.3f)) { sources(if (Tokens.minimal) 120.dp else 160.dp, false) }
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    LaunchedEffect(Unit) { runCatching { (if (app.tiviate.BuildConfig.SEDATE) signInFocus else first).requestFocus() } }
 }
 
 @Composable
-private fun Logo(size: Dp) {
+internal fun Logo(size: Dp) {
     // The logo layer of the adaptive icon has empty space around it: shift it so the mark lines up with the text.
     Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(size).offset(x = -size * 0.16f))
 }
 
 @Composable
-private fun Headline(fontSize: TextUnit, modifier: Modifier) {
+internal fun Headline(fontSize: TextUnit, modifier: Modifier) {
     val (text, nameAt) = brandTitle(t("Welcome to Tiviate"), APP_NAME)
     val styled = buildAnnotatedString {
         append(text)

@@ -78,6 +78,7 @@ internal fun SyncSection() {
     val settings by graph.settings.settings.collectAsStateWithLifecycle(graph.settings.latest)
     val running by graph.deviceSync.running.collectAsStateWithLifecycle()
     val problem by graph.deviceSync.lastProblem.collectAsStateWithLifecycle()
+    val note by graph.deviceSync.lastNote.collectAsStateWithLifecycle()
     // A sync that asked which setup to keep: the store to answer for (Wi-Fi: the device picked).
     var choosing by remember { mutableStateOf<SyncStore?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -87,6 +88,15 @@ internal fun SyncSection() {
             choosing = if (result == SyncResult.CHOOSE) store ?: graph.deviceSync.store(graph.settings.settings.first()) else null
             message = graph.deviceSync.lastProblem.value?.takeIf { result == SyncResult.FAILED }?.let(::problemLabel) ?: resultLabel(result.name)
         }
+    }
+    // Signed in to an account: it is the one way this TV syncs, so no second method is offered on top.
+    val account by graph.account.info.collectAsStateWithLifecycle()
+    account?.let { a ->
+        SectionColumn {
+            Heading(t("Sync between devices"))
+            Caption(tf("Your account (%s) keeps this TV in sync with your other TVs. Nothing to set up here.", a.email))
+        }
+        return
     }
     SectionColumn {
         Heading(t("Sync between devices"))
@@ -118,6 +128,7 @@ internal fun SyncSection() {
         (message ?: last?.takeIf { settings.syncLastAt > 0 }?.let {
             it + " · " + android.text.format.DateUtils.getRelativeTimeSpanString(settings.syncLastAt)
         })?.let { Text(it, modifier = Modifier.testTag("setting_sync_status"), style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)) }
+        note?.let { Caption(it) }
     }
 }
 

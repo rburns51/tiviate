@@ -158,6 +158,7 @@ fun PhonePanel(
         Step(4, when (form) {
             PhoneLink.Form.PLAYLIST -> t("Send your login, a link or an M3U file. The playlist then loads here.")
             PhoneLink.Form.KEYS -> t("Paste your keys and send them. They're saved and checked here.")
+            PhoneLink.Form.SERVER -> t("Type your server's address on the phone. The phone then goes on to sign in.")
             PhoneLink.Form.ORGANISE, PhoneLink.Form.SYNC -> t("Hide, rename and move groups and channels on the phone; changes show here at once.")
         })
         // The causes the app can't fix, said where the address is: a VPN on this device (Android knows), or the phone

@@ -21,6 +21,21 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * What this device answers another one on the Wi-Fi (Settings → Sync). R10: a setup sent here is applied under [lock],
+ * the one this device's own syncs hold, so the two never apply at once; "sync_id" names this install, so two devices of
+ * the same model keep separate sync bases on the device that syncs with them.
+ */
+class LanAnswers(private val side: SyncSide, private val lock: Mutex, private val deviceId: () -> String) {
+    suspend fun answer(fields: Map<String, String>): String = when (fields["action"]) {
+        "sync_id" -> JSONObject().put("id", deviceId()).toString()
+        "sync_get" -> side.snapshot()
+        "sync_put" -> runCatching { lock.withLock { side.apply(fields["data"].orEmpty()) } }
+            .fold({ """{"ok":true}""" }, { JSONObject().put("ok", false).put("error", it.message.orEmpty()).toString() })
+        else -> "{}"
+    }
+}
+
 /** Sync between devices (Settings → Sync): the store the settings name, this device's side, and automatic syncs. */
 class DeviceSyncManager(private val graph: AppGraph, private val context: Context) {
     private val _running = MutableStateFlow(false)
@@ -28,6 +43,9 @@ class DeviceSyncManager(private val graph: AppGraph, private val context: Contex
     private val _lastProblem = MutableStateFlow<Pair<SyncProblem, String>?>(null)
     /** Why the last sync failed (and the error's text), or null after one that worked (GitHub #92). */
     val lastProblem: StateFlow<Pair<SyncProblem, String>?> = _lastProblem
+    private val _lastNote = MutableStateFlow<String?>(null)
+    /** One line about the last sync (what it left out, or why it asks), or null ([SyncEngine.note]). */
+    val lastNote: StateFlow<String?> = _lastNote
     private val lock = Mutex()
     @Volatile private var lastAutoAt = 0L
 
@@ -53,7 +71,10 @@ class DeviceSyncManager(private val graph: AppGraph, private val context: Contex
             map().optJSONArray(storeId)?.let { it.optString(0).ifEmpty { null } to it.optString(1).ifEmpty { null } } ?: (null to null)
         override suspend fun set(storeId: String, local: String?, remote: String?) {
             val m = map().put(storeId, JSONArray().put(local.orEmpty()).put(remote.orEmpty()))
-            graph.settings.update { it.copy(syncBases = m.toString()) }
+            // R9: a full disk used to keep the old bases without a word; the sync now says it failed.
+            if (!graph.settings.putRaw(mapOf(SYNC_BASES to m.toString()))) {
+                throw java.io.IOException(app.tiviate.ui.t("This device could not save what it synced. Free some storage and sync again."))
+            }
         }
     }
 
@@ -71,7 +92,9 @@ class DeviceSyncManager(private val graph: AppGraph, private val context: Contex
         _running.value = true
         try {
             var problem: Throwable? = null
-            val result = SyncEngine(side, bases).sync(target, direction, onFailure = { problem = it })
+            val engine = SyncEngine(side, bases)
+            val result = engine.sync(target, direction, onFailure = { problem = it })
+            _lastNote.value = engine.note
             _lastProblem.value = problem?.let { syncProblem(it) to (it.message ?: it.javaClass.simpleName) }
             app.tiviate.data.EventLog.note("Sync", "${target.id.substringBefore(':')}: $result" + (problem?.let { " ($it)" } ?: ""))
             graph.settings.update { it.copy(syncLastAt = System.currentTimeMillis(), syncLastResult = result.name) }
@@ -95,17 +118,17 @@ class DeviceSyncManager(private val graph: AppGraph, private val context: Contex
     /** While Settings → Sync shows Wi-Fi: this device answers others on the network that know its code. */
     fun host(): LanHost = LanHost()
 
+    /** This install's own id for other devices' sync bases (a random id kept in a small file; R10). */
+    private val deviceId: String by lazy {
+        val file = java.io.File(context.filesDir, "sync_device_id")
+        runCatching { file.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: java.util.UUID.randomUUID().toString().also { id -> runCatching { file.writeText(id) } }
+    }
+
+    private val answers = LanAnswers(side, lock) { deviceId }
+
     inner class LanHost {
-        private val link = PhoneLink(PhoneLink.Form.SYNC, onAsk = { fields ->
-            runBlocking {
-                when (fields["action"]) {
-                    "sync_get" -> side.snapshot()
-                    "sync_put" -> runCatching { side.apply(fields["data"].orEmpty()) }
-                        .fold({ """{"ok":true}""" }, { JSONObject().put("ok", false).put("error", it.message.orEmpty()).toString() })
-                    else -> "{}"
-                }
-            }
-        }) { }
+        private val link = PhoneLink(PhoneLink.Form.SYNC, onAsk = { fields -> runBlocking { answers.answer(fields) } }) { }
         private var registration: NsdManager.RegistrationListener? = null
         val code get() = link.code
         val name: String = android.os.Build.MODEL
@@ -182,6 +205,7 @@ class DeviceSyncManager(private val graph: AppGraph, private val context: Contex
         }
 
         const val SERVICE_TYPE = "_tiviate-sync._tcp"
+        private const val SYNC_BASES = "sync_bases"
         private const val AUTO_EVERY_MS = 5 * 60_000L
     }
 }

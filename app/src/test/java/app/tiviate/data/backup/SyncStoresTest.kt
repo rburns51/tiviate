@@ -85,6 +85,7 @@ class SyncStoresTest {
     fun anotherDeviceOnTheWifiAnswersWithItsCode() = runBlocking {
         val store = LanStore(http, server.url("/").toString().trimEnd('/'), "4821", "tv")
         server.enqueue(MockResponse().setBody("""{"c":3}"""))
+        server.enqueue(MockResponse().setBody("{}")) // sync_id: an older version without an install id
         assertEquals("""{"c":3}""", store.read())
         server.enqueue(MockResponse().setBody("""{"ok":true}"""))
         store.write("""{"c":4}""")
@@ -94,6 +95,7 @@ class SyncStoresTest {
         val get = server.takeRequest()
         assertEquals("/api", get.path)
         assertEquals(mapOf("code" to "4821", "action" to "sync_get"), app.tiviate.data.PhoneLink.parseForm(get.body.readUtf8()))
+        assertEquals("sync_id", app.tiviate.data.PhoneLink.parseForm(server.takeRequest().body.readUtf8())["action"])
         val put = app.tiviate.data.PhoneLink.parseForm(server.takeRequest().body.readUtf8())
         assertEquals("sync_put" to """{"c":4}""", put["action"] to put["data"])
         assertEquals("lan:tv", store.id)

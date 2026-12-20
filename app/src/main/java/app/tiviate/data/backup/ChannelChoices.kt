@@ -69,6 +69,17 @@ class ChannelChoices(
         save(rest, saved.optJSONArray("autoSources"))
     }
 
+    /** The choices waiting for a playlist that still has no channels. */
+    suspend fun waiting(): JSONArray {
+        val out = JSONArray()
+        val saved = read()?.optJSONArray("channels") ?: return out
+        val empty = HashMap<Long, Boolean>()
+        for (i in 0 until saved.length()) saved.getJSONObject(i).let { c ->
+            if (empty.getOrPut(c.getLong("playlistId")) { db.channels().count(c.getLong("playlistId")) == 0 }) out.put(c)
+        }
+        return out
+    }
+
     /** Before a restore reloads its playlists: an earlier restore's waiting choices must not land on them. */
     suspend fun forget() = lock.withLock { save(JSONArray(), null) }
 
