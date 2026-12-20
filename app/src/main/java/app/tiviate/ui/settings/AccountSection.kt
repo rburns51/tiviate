@@ -34,7 +34,7 @@ internal fun AccountSection() {
     var syncing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     SectionColumn {
-        Heading(t("Account"))
+        Part("acct_h") { Heading(t("Account")) }
         val i = info
         if (i == null) {
             Caption(t("Sign in to keep your playlists, favourites and settings the same on every TV you use."))

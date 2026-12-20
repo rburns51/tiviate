@@ -41,6 +41,7 @@ import app.tiviate.ui.components.FocusSurface
 import app.tiviate.ui.components.touchRowHeight
 import app.tiviate.ui.player.focusSoon
 import app.tiviate.ui.t
+import app.tiviate.ui.ts
 import app.tiviate.ui.theme.ThemeState
 import app.tiviate.ui.theme.Tokens
 
@@ -101,7 +102,7 @@ internal fun SedateWelcome(
                     ChoiceRow(t("Xtream Codes"), Modifier.focusRequester(firstKind), subtitle = t("Server, username and password"), tag = "welcome_xtream") { nav.push(Screen.AddPlaylist(PlaylistType.XTREAM)) }
                     ChoiceRow(t("M3U link"), subtitle = t("Paste a playlist web address"), tag = "welcome_m3u") { nav.push(Screen.AddPlaylist(PlaylistType.M3U_URL)) }
                     ChoiceRow(t("Stalker portal"), subtitle = t("Portal address and MAC"), tag = "welcome_stalker") { nav.push(Screen.AddPlaylist(PlaylistType.STALKER)) }
-                    ChoiceRow(t("Local file"), subtitle = t("An .m3u file on this device"), tag = "welcome_local_file") { nav.push(Screen.AddPlaylist(PlaylistType.M3U_FILE)) }
+                    ChoiceRow(t("Local file"), subtitle = ts("An .m3u file on this device", "welcome"), tag = "welcome_local_file") { nav.push(Screen.AddPlaylist(PlaylistType.M3U_FILE)) }
                     ChoiceRow(t("Back"), tag = "welcome_playlist_back") { step = WelcomeStep.Choices; moved = true }
                 }
             }

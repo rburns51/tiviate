@@ -88,7 +88,8 @@ class SedateTextTest {
                 assertTrue("$tag: $shown", String.format(shown, "Amit Kumar").contains("Tiviate"))
             }
         }
-        assertEquals("only the files' languages", languages.keys - "en-US", JSONObject(sedateJson).keys().asSequence().toSet())
+        // English has no language file: its block is Sedate TV's own English wording (SedateCopyTest).
+        assertEquals("only the files' languages, and English", languages.keys - "en-US" + "en", JSONObject(sedateJson).keys().asSequence().toSet())
     }
 
     /** Endings joined to the name follow it, written the way each language writes them after "TV". */

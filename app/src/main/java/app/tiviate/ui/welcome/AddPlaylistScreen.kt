@@ -84,6 +84,7 @@ import app.tiviate.ui.components.PhonePanel
 import java.io.File
 import kotlinx.coroutines.launch
 import app.tiviate.ui.t
+import app.tiviate.ui.ts
 
 @Composable
 fun AddPlaylistScreen(initialType: PlaylistType, editId: Long? = null) {
@@ -265,8 +266,8 @@ fun AddPlaylistScreen(initialType: PlaylistType, editId: Long? = null) {
                     TvTextField(t("Playlist address"), url, { url = it }, Modifier.focusRequester(firstField), tag = "field_url", hint = "http://…/playlist.m3u")
                     nameField(t("Name (optional)"))
                 }
-                AdvancedPanel(listOf(t("TV guide address/EPG (optional)"), t("User-Agent")), advancedOpen, { advancedOpen = !advancedOpen }) {
-                    TvTextField(t("TV guide address/EPG (optional)"), epgUrl, { epgUrl = it }, tag = "field_epg", hint = t("Detected from the playlist when empty"))
+                AdvancedPanel(listOf(ts("TV guide address/EPG (optional)", "add_playlist"), t("User-Agent")), advancedOpen, { advancedOpen = !advancedOpen }) {
+                    TvTextField(ts("TV guide address/EPG (optional)", "add_playlist"), epgUrl, { epgUrl = it }, tag = "field_epg", hint = t("Detected from the playlist when empty"))
                     TvTextField(t("User-Agent"), userAgent, { userAgent = it }, tag = "field_ua", keyboardType = KeyboardType.Text)
                 }
             }
@@ -300,8 +301,8 @@ fun AddPlaylistScreen(initialType: PlaylistType, editId: Long? = null) {
             PlaylistType.M3U_FILE -> {
                 FileTiles()
                 FormPanel { nameField(t("Name (optional)")) }
-                AdvancedPanel(listOf(t("TV guide address/EPG (optional)")), advancedOpen, { advancedOpen = !advancedOpen }) {
-                    TvTextField(t("TV guide address/EPG (optional)"), epgUrl, { epgUrl = it }, tag = "field_epg")
+                AdvancedPanel(listOf(ts("TV guide address/EPG (optional)", "add_playlist")), advancedOpen, { advancedOpen = !advancedOpen }) {
+                    TvTextField(ts("TV guide address/EPG (optional)", "add_playlist"), epgUrl, { epgUrl = it }, tag = "field_epg")
                 }
             }
         }
@@ -315,7 +316,7 @@ fun AddPlaylistScreen(initialType: PlaylistType, editId: Long? = null) {
                     }
                     FormPanel(t("Optional")) {
                         TvTextField(t("Name"), name, { name = it }, tag = "field_name", keyboardType = KeyboardType.Text)
-                        TvTextField(t("TV guide address/EPG (optional)"), epgUrl, { epgUrl = it }, tag = "field_epg", hint = t("Detected from the playlist when empty"))
+                        TvTextField(ts("TV guide address/EPG (optional)", "add_playlist"), epgUrl, { epgUrl = it }, tag = "field_epg", hint = t("Detected from the playlist when empty"))
                         TvTextField(t("User-Agent"), userAgent, { userAgent = it }, toSave, tag = "field_ua", keyboardType = KeyboardType.Text)
                     }
                 }
@@ -352,7 +353,7 @@ fun AddPlaylistScreen(initialType: PlaylistType, editId: Long? = null) {
                     FileTiles()
                     FormPanel(t("Optional")) {
                         TvTextField(t("Name"), name, { name = it }, tag = "field_name", keyboardType = KeyboardType.Text)
-                        TvTextField(t("TV guide address/EPG (optional)"), epgUrl, { epgUrl = it }, toSave, tag = "field_epg")
+                        TvTextField(ts("TV guide address/EPG (optional)", "add_playlist"), epgUrl, { epgUrl = it }, toSave, tag = "field_epg")
                     }
                 }
             }

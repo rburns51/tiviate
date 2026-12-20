@@ -69,6 +69,7 @@ import app.tiviate.ui.Screen
 import app.tiviate.ui.components.ActionButton
 import app.tiviate.ui.components.FocusSurface
 import app.tiviate.ui.t
+import app.tiviate.ui.ts
 import app.tiviate.ui.theme.Tokens
 
 /** The first screen: pick how the provider's playlist comes in, or restore a backup (design 1, "Expressive split"). */
@@ -91,7 +92,7 @@ fun WelcomeScreen() {
             ActionButton(t("Restore") + ": " + f.name.removePrefix("tiviate-backup-").removeSuffix(".json"), { graph.restoreRequest.value = f.uri }, tag = "welcome_restore_latest", icon = Icons.Rounded.Restore, modifier = Modifier.minimalTouchTarget())
         }
         ActionButton(t("Restore a backup"), {
-            runCatching { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { note = t("This device can't pick a file.") }
+            runCatching { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { note = ts("This device can't pick a file.", "welcome") }
         }, tag = "welcome_restore", icon = Icons.Rounded.Restore, modifier = Modifier.minimalTouchTarget())
     }
     // Sedate TV: signing in with an account comes first; the playlist cards below are "Add a playlist".
@@ -125,7 +126,7 @@ fun WelcomeScreen() {
             }
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 SourceCard(Icons.Rounded.Router, t("Stalker portal"), t("Portal address and MAC"), Modifier.weight(1f).testTag("welcome_stalker"), height, phone) { nav.push(Screen.AddPlaylist(PlaylistType.STALKER)) }
-                SourceCard(Icons.Rounded.Description, t("Local file"), t("An .m3u file on this device"), Modifier.weight(1f), height, phone) { nav.push(Screen.AddPlaylist(PlaylistType.M3U_FILE)) }
+                SourceCard(Icons.Rounded.Description, t("Local file"), ts("An .m3u file on this device", "welcome"), Modifier.weight(1f), height, phone) { nav.push(Screen.AddPlaylist(PlaylistType.M3U_FILE)) }
             }
         }
     }
@@ -184,7 +185,7 @@ fun WelcomeScreen() {
                             }
                         },
                         onRestoreLatest = { latest?.let { graph.restoreRequest.value = it.uri } },
-                        onRestoreFile = { runCatching { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { note = t("This device can't pick a file.") } },
+                        onRestoreFile = { runCatching { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { note = ts("This device can't pick a file.", "welcome") } },
                     )
                 } else Box(Modifier.weight(1.3f)) { sources(if (Tokens.minimal) 120.dp else 160.dp, false) }
             }

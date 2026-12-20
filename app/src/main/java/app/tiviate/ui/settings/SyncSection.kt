@@ -101,7 +101,8 @@ internal fun SyncSection() {
     SectionColumn {
         Heading(t("Sync between devices"))
         Caption(t("Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep."))
-        ValueRow(t("Way to sync"), modeLabel(settings.syncMode), "setting_sync_mode") {
+        // Sedate TV: how a sync settles differences is this row's help (its short overview stays above).
+        ValueRow(t("Way to sync"), modeLabel(settings.syncMode), "setting_sync_mode", caption = if (app.tiviate.BuildConfig.SEDATE) t(SedateCopy.SYNC_DETAIL) else null) {
             graph.appScope.launch {
                 graph.settings.update { it.copy(syncMode = MODES[(MODES.indexOf(it.syncMode) + 1) % MODES.size]) }
             }

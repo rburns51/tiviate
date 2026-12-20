@@ -1,5 +1,6 @@
 package app.tiviate.data.record
 
+import app.tiviate.BuildConfig
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.ListenableWorker
@@ -190,6 +191,7 @@ class RecordingWorkerTest {
         }
         runAgain(id)
         assertEquals(RecordingStatus.FAILED, row(id).status)
-        assertEquals("The channel is no longer in the playlist", row(id).error)
+        // The reason is kept as the viewer reads it: Sedate TV's wording ends with a full stop.
+        assertEquals("The channel is no longer in the playlist" + if (BuildConfig.SEDATE) "." else "", row(id).error)
     }
 }
