@@ -92,4 +92,52 @@ class XmltvParserTest {
         assertTrue(c.programmes.isEmpty())
         assertEquals(3, c.channels.size)
     }
+
+    private fun parseText(programmes: String): List<XmltvProgramme> {
+        val xml = """<tv><channel id="t"><display-name>T</display-name></channel>$programmes</tv>"""
+        val collector = Collector(setOf("t"))
+        XmltvParser({ KXmlParser() }, ms("2026-10-22T00:00:00Z"), ms("2026-10-30T00:00:00Z")).parse(xml.byteInputStream(), collector)
+        return collector.programmes
+    }
+
+    /** A team channel's game: live, with the game's id, and no episode for Radar to call a series. */
+    @Test
+    fun aGamesLiveMarkAndIdAreKeptApartFromTheEpisode() {
+        val p = parseText(
+            """<programme start="20261023100000 +0000" stop="20261023130000 +0000" channel="t">
+                 <title>LIVE: NFL
+Patriots at Chiefs</title><category>Sports</category>
+                 <episode-num system="event_uid">s:20~l:28~e:401873139</episode-num>
+                 <episode-num system="home_team_uid">s:20~l:28~t:12</episode-num>
+                 <episode-num system="away_team_uid">s:20~l:28~t:17</episode-num>
+                 <live /><new />
+               </programme>""",
+        ).single()
+        assertTrue(p.isLive)
+        assertTrue(p.isNew)
+        assertEquals("s:20~l:28~e:401873139", p.eventUid)
+        assertEquals(null, p.episode)
+    }
+
+    @Test
+    fun anEpisodeStillWinsBesideAGameId() {
+        val p = parseText(
+            """<programme start="20261023100000 +0000" stop="20261023110000 +0000" channel="t">
+                 <title>Show</title>
+                 <episode-num system="event_uid">e:1</episode-num>
+                 <episode-num system="xmltv_ns">0.1.</episode-num>
+                 <episode-num system="onscreen">S1E2</episode-num>
+               </programme>""",
+        ).single()
+        assertEquals("S1E2", p.episode)
+        assertEquals("e:1", p.eventUid)
+        assertFalse(p.isLive)
+    }
+
+    @Test
+    fun withoutMarksNothingIsLiveAndThereIsNoGameId() {
+        val p = parse().programmes.first { it.title == "Morning & News" }
+        assertFalse(p.isLive)
+        assertEquals(null, p.eventUid)
+    }
 }

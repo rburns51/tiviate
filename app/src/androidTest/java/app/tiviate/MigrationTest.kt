@@ -20,6 +20,23 @@ class MigrationTest {
     @get:Rule
     val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), TiviateDatabase::class.java)
 
+    /** v13: programmes stay, not live and without a game id until the next guide refresh. */
+    @Test
+    fun programmesGainTheLiveMarkAndGameId() {
+        val v12 = "migration-v12-test.db"
+        helper.createDatabase(v12, 12).apply {
+            execSQL("INSERT INTO programme (sourceId, epgRef, startMs, stopMs, title, generation, isNew) VALUES (1, '1:a', 10, 20, 'Show', 0, 1)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(v12, 13, true, Migrations.MIGRATION_12_13)
+        db.query("SELECT title, isLive, eventUid FROM programme").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("Show", c.getString(0))
+            assertEquals(0, c.getInt(1))
+            assertTrue(c.isNull(2))
+        }
+    }
+
     /** v11 (0.9.5): channels gain request headers from the playlist, empty until the next sync. */
     @Test
     fun channelsGainRequestHeaders() {
