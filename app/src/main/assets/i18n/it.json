@@ -1168,7 +1168,7 @@
 "In Google Drive and on this device": "Su Google Drive e su questo dispositivo",
 "Upload to Google Drive failed: %s": "Caricamento su Google Drive non riuscito: %s",
 "Uploading to Google Drive: %d%%": "Caricamento su Google Drive: %d%%",
-"%d%% is already there.": "%d%% è già lì.",
+"%d%% is already there.": "%d%% è già caricato.",
 "Waiting to upload to Google Drive. %s": "In attesa di caricare su Google Drive. %s",
 "Waiting to upload to Google Drive.": "In attesa di caricare su Google Drive.",
 "Upload to Google Drive": "Carica su Google Drive",
