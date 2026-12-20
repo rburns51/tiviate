@@ -1251,5 +1251,6 @@
 "Time across the TV guide": "Zeitspanne im TV-Programm",
 "%s hours": "%s Stunden",
 "Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "Hält deine Playlists, Favoriten, Gruppen, deinen Wiedergabefortschritt und deine Einstellungen auf deinen Geräten gleich, ohne Konto bei uns. Listen wie Favoriten werden zusammengeführt, und bei einer Einstellung, die auf beiden Geräten geändert wurde, bleibt der Wert, der zuerst synchronisiert wurde. Wenn Playlists auf beiden Geräten geändert wurden, fragt die App, welche behalten werden sollen.",
-"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "Beide Geräte haben eigene Playlists, die noch nicht zusammen synchronisiert wurden. Wähle, welche Einrichtung beide Geräte behalten."
+"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "Beide Geräte haben eigene Playlists, die noch nicht zusammen synchronisiert wurden. Wähle, welche Einrichtung beide Geräte behalten.",
+"Settings section: Recording": "Aufnahme"
 }

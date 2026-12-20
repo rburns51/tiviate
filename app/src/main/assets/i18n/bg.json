@@ -1255,5 +1255,6 @@
 "Time across the TV guide": "Времеви обхват в ТВ програмата",
 "%s hours": "%s часа",
 "Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "Поддържа плейлистите, любимите, групите, напредъка в гледането и настройките ви еднакви на вашите устройства, без акаунт при нас. Списъци като любимите се обединяват, а настройка, променена на двете устройства, запазва стойността, която е синхронизирана първа. Ако плейлисти са променени и на двете устройства, приложението пита кои да се запазят.",
-"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "И двете устройства имат собствени плейлисти, които не са синхронизирани заедно. Изберете коя настройка да запазят и двете устройства."
+"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "И двете устройства имат собствени плейлисти, които не са синхронизирани заедно. Изберете коя настройка да запазят и двете устройства.",
+"Settings section: Recording": "Записи"
 }

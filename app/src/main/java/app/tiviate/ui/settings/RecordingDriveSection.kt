@@ -50,7 +50,10 @@ import kotlinx.coroutines.launch
  * phone or computer, so the box needs no Google account of its own.
  */
 @Composable
-internal fun RecordingDriveSection() {
+internal fun RecordingDriveSection(
+    /** Sedate TV (ui-fix): the box's own storage row, right under this choice (it reads differently under each). */
+    boxStorage: @Composable (driveChosen: Boolean) -> Unit = {},
+) {
     val graph = LocalGraph.current
     val nav = LocalNavigator.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -100,6 +103,8 @@ internal fun RecordingDriveSection() {
             }
         }
     }
+
+    boxStorage(chosen)
 
     NavRow(
         t("Google Drive"),

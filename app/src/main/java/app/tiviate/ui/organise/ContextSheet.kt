@@ -408,7 +408,9 @@ fun ChannelSheet(
         val sheetList = androidx.compose.foundation.lazy.rememberLazyListState()
         // Minimalist: a soft fade where the list can still scroll, so a row is never cut mid-letter.
         LazyColumn(if (Tokens.minimal) listModifier.verticalEdgeFade({ sheetList.canScrollBackward }, { sheetList.canScrollForward }, { Tokens.Surface }) else listModifier, state = sheetList, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp)) {
-            val firstRow = rows.indexOfFirst { it is SheetItem.Row && (ch == null || it.tag == "sheet_favorite") }.coerceAtLeast(0)
+            // Sedate TV (ui-fix): from the guide the sheet opens on the programme's first entry, then on the channel's.
+            val firstRow = rows.indexOfFirst { it is SheetItem.Row && it.tag == "sheet_description" }.takeIf { it >= 0 }
+                ?: rows.indexOfFirst { it is SheetItem.Row && (ch == null || it.tag == "sheet_favorite") }.coerceAtLeast(0)
             items(rows.size) { i ->
                 when (val item = rows[i]) {
                     is SheetItem.Top -> SheetTop(item)

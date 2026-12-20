@@ -1254,5 +1254,6 @@
 "Time across the TV guide": "Časovni obseg v TV-vodniku",
 "%s hours": "%s ur",
 "Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "Ohranja vaše sezname predvajanja, priljubljene, skupine, napredek gledanja in nastavitve enake na vaših napravah, brez računa pri nas. Seznami, kot so priljubljene, se združijo, nastavitev, spremenjena na obeh napravah, pa obdrži vrednost, ki je bila sinhronizirana prva. Če so bili seznami predvajanja spremenjeni na obeh napravah, aplikacija vpraša, kateri naj obdrži.",
-"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "Obe napravi imata lastne sezname predvajanja, ki še niso bili sinhronizirani. Izberite, katero nastavitev obdržita obe napravi."
+"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "Obe napravi imata lastne sezname predvajanja, ki še niso bili sinhronizirani. Izberite, katero nastavitev obdržita obe napravi.",
+"Settings section: Recording": "Snemanje"
 }

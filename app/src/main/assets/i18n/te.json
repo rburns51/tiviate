@@ -1255,5 +1255,6 @@
 "Time across the TV guide": "టీవీ గైడ్‌లో సమయ పరిధి",
 "%s hours": "%s గంటలు",
 "Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "మా వద్ద ఖాతా లేకుండానే మీ ప్లేలిస్ట్‌లు, ఇష్టమైనవి, గ్రూప్‌లు, చూసిన పురోగతి, సెట్టింగ్‌లను మీ పరికరాల్లో ఒకేలా ఉంచుతుంది. ఇష్టమైనవి వంటి జాబితాలు విలీనం అవుతాయి, రెండు పరికరాల్లో మార్చిన సెట్టింగ్ ముందుగా సింక్ అయిన విలువను ఉంచుతుంది. ప్లేలిస్ట్‌లు రెండు పరికరాల్లో మారితే, ఏది ఉంచాలో యాప్ అడుగుతుంది.",
-"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "రెండు పరికరాల్లో ఇంకా కలిపి సింక్ చేయని సొంత ప్లేలిస్ట్‌లు ఉన్నాయి. రెండు పరికరాలు ఏ సెటప్‌ను ఉంచాలో ఎంచుకోండి."
+"Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "రెండు పరికరాల్లో ఇంకా కలిపి సింక్ చేయని సొంత ప్లేలిస్ట్‌లు ఉన్నాయి. రెండు పరికరాలు ఏ సెటప్‌ను ఉంచాలో ఎంచుకోండి.",
+"Settings section: Recording": "రికార్డింగ్‌లు"
 }
