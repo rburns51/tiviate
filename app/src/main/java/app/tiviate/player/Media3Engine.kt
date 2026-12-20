@@ -566,6 +566,9 @@ class Media3Engine(
     private val bufferStallCheck = Runnable {
         val r = request ?: return@Runnable
         if (!awaitingBuffer(r)) return@Runnable
+        // Sedate box-fixes (P3): a start that is getting bytes was not refused; its first segments are only slow (the Rewind
+        // buffer's own wait), and starting it again would throw that away and open another connection.
+        if ((liveBuffer?.firstBytesMs ?: 0L) > 0L) return@Runnable
         if (!rewindChannels.startStalled(requestPlaylist)) return@Runnable
         app.tiviate.data.EventLog.note("Player", "The new channel was slow to start while a kept channel held a connection: kept channels on this line now keep only what they recorded")
         startBuffer(r, resumeKept = resumingLink == r.url)
@@ -927,8 +930,12 @@ class Media3Engine(
         // once; frozen: it carries on after what it kept).
         keepLeftChannel(r.url)
         // A second start while a kept channel is carrying on (a reconnect, "Try again") carries on too: a fresh start would wipe it.
-        var resume = resumeKept || (resumingLink == r.url && bufferedLink == r.url && bufferedLocal == null)
+        var resume = resumeKept || (resumingLink == r.url && bufferedLink == r.url && bufferedLocal == null) ||
+            // Sedate box-fixes (P3): the channel on screen starting again (its connection lost, "Try again", a reconnect)
+            // carries on after what it kept: a fresh start wiped the whole rewind history.
+            (bufferedLink == r.url && (liveBuffer?.keptSeconds ?: 0.0) > 0.0)
         rewindChannels.take(r.url, window)?.let { (kept, local) ->
+            app.tiviate.data.EventLog.note("Player", "Rewind: back on a kept channel (${if (local != null) "still connected" else "frozen"}) with ${kept.keptSeconds.toInt()} s kept")
             if (liveBuffer !== kept) liveBuffer?.clear()
             liveBuffer = kept
             bufferPlaylist = requestPlaylist
@@ -972,6 +979,10 @@ class Media3Engine(
                 if (unbufferable != r.url) app.tiviate.data.EventLog.note("Player", "Rewind can't keep this channel (no usable stream for it): playing it without Rewind")
                 unbufferable = r.url
             } else { bufferedLocal = local; bufferPlayingSince = SystemClock.elapsedRealtime(); stuckLists = 0 }
+            // Sedate box-fixes (P3): where a Rewind start's time goes (the provider's first bytes, then the first segments).
+            buffer.startTiming?.let { t ->
+                app.tiviate.data.EventLog.note("Player", "Rewind buffer: first data ${t.firstBytesMs} ms after it started, ready after ${t.readyMs} ms with %.1f s in ${t.parts} parts${if (t.resumed) ", ${buffer.keptSeconds.toInt()} s kept in all" else ""}".format(java.util.Locale.US, t.media))
+            }
             startCurrent()
         }
     }

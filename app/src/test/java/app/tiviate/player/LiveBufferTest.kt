@@ -69,7 +69,8 @@ class LiveBufferTest {
         val text = playlist()
         assertTrue(text.startsWith("#EXTM3U"))
         assertTrue("live: no end", "#EXT-X-ENDLIST" !in text)
-        assertEquals(List(5) { "2.000" }, Regex("""#EXTINF:([\d.]+),""").findAll(text).map { it.groupValues[1] }.toList().take(5))
+        // Sedate box-fixes (P3): the first two close after 1 s each (TsSegmenter.START_RAMP), then 2 s as before.
+        assertEquals(listOf("1.000", "1.000", "2.000", "2.000", "2.000"), Regex("""#EXTINF:([\d.]+),""").findAll(text).map { it.groupValues[1] }.toList().take(5))
         buffer.stop()
     }
 
@@ -90,7 +91,8 @@ class LiveBufferTest {
         assertEquals("the target duration stays about 2 s", "2", Regex("""#EXT-X-TARGETDURATION:(\d+)""").find(text)!!.groupValues[1])
         assertTrue("the earlier segments are kept", "#EXT-X-MEDIA-SEQUENCE:0\n" in text && "seg_0.ts" in text)
         assertEquals("the player is told the clock starts over", 1, Regex("#EXT-X-DISCONTINUITY\n").findAll(text).count())
-        assertTrue("…at the segment after the jump", "#EXT-X-DISCONTINUITY\n#EXTINF:2.000,\nseg_6.ts" in text)
+        // (seg_7, not seg_6: the start ramp made the first 2 s two segments.)
+        assertTrue("…at the segment after the jump", "#EXT-X-DISCONTINUITY\n#EXTINF:2.000,\nseg_7.ts" in text)
     }
 
     @Test
@@ -263,6 +265,31 @@ class LiveBufferTest {
         assertTrue("channel B's list has its own segments: $listed", listed.size >= 2 && listed.all { File(dir, it).exists() })
         assertTrue("channel B is still being taken in", buffer.alive)
         assertNull("channel A was left before it was ready", a.await())
+        buffer.stop()
+    }
+
+    /**
+     * Sedate box-fixes (P3): a channel sent at its own pace (no head start from the provider) is ready to play about 2 s
+     * after its first keyframe (two 1 s segments), not after two whole 2 s segments; the start's timing is told.
+     */
+    @Test
+    fun aStreamSentInRealTimeIsReadyAfterAboutTwoSeconds() = runBlocking {
+        val stream = video.reduce(ByteArray::plus) // 12 s
+        val perSecond = stream.size / 12L
+        routes["/live/rt.ts"] = {
+            MockResponse().setBody(Buffer().write(stream)).setHeader("Content-Type", "video/mp2t").throttleBody(perSecond / 10, 100, TimeUnit.MILLISECONDS)
+        }
+        val buffer = LiveBuffer(dir, OkHttpClient(), windowMs = 60_000)
+        val started = System.currentTimeMillis()
+        val local = buffer.start(server.url("/live/rt.ts").toString(), "Tiviate-test", emptyMap())
+        val readyMs = System.currentTimeMillis() - started
+        assertTrue(local != null)
+        // 2 s of media arrive in about 2 s (the stream opens on a keyframe); before, 4 s of media were needed first.
+        assertTrue("ready after $readyMs ms", readyMs in 1_500L..3_300L)
+        val t = buffer.startTiming!!
+        assertTrue("first data told: $t", t.firstBytesMs in 0L..1_000L && buffer.firstBytesMs > 0)
+        assertEquals(2, t.parts)
+        assertEquals(2.0, t.media, 0.05)
         buffer.stop()
     }
 }

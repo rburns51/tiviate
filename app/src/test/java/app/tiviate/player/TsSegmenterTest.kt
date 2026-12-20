@@ -112,4 +112,53 @@ class TsSegmenterTest {
         assertEquals("the first segment on the new clock says so", listOf(6), segments.indices.filter { segments[it].third })
         assertTrue("and starts at a keyframe, with its tables", pid(segments[6].first, 0) == 0 && segments[6].first[381].toInt() and 0x40 != 0)
     }
+
+    // --- Sedate box-fixes (P3): the start ramp. ---
+
+    private fun cutWithRamp(data: ByteArray): List<Triple<ByteArray, Long, Boolean>> {
+        val out = ArrayList<Triple<ByteArray, Long, Boolean>>()
+        val segmenter = TsSegmenter(2_000_000, TsSegmenter.START_RAMP) { bytes, durationUs, jumped -> out += Triple(bytes, durationUs, jumped) }
+        var at = 0
+        while (at < data.size) { val n = minOf(1_000, data.size - at); segmenter.write(data, at, n); at += n }
+        return out
+    }
+
+    private fun startsAtKeyframe(bytes: ByteArray): Boolean {
+        val video = (0 until bytes.size step 188).first { pid(bytes, it) == 256 }
+        return (bytes[video + 3].toInt() shr 5) and 1 == 1 && bytes[video + 5].toInt() and 0x40 != 0
+    }
+
+    /** A keyframe every second: the first two segments are 1 s each (the player starts on 2 s, not 4 s), then 2 s again. */
+    @Test
+    fun theFirstSegmentsCloseEarlyThenGrowBackToTwoSeconds() {
+        val segments = cutWithRamp(stream)
+        assertEquals(listOf(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L, 2_000_000L, 2_000_000L), segments.map { it.second })
+        assertTrue("the first starts at a keyframe, with its tables", pid(segments[0].first, 0) == 0 && startsAtKeyframe(segments[0].first))
+    }
+
+    /**
+     * A keyframe every 5 s (round 4: 13 to 20 s channel starts, two whole segments of up to three targets each): the first
+     * segment still starts at a keyframe and closes about 1 s later, the next 1.5 s later, so the player starts on 2.5 s.
+     */
+    @Test
+    fun sparseKeyframesStillGiveAQuickFirstSegment() {
+        val sparse = File("src/test/resources/segmenter/gop5s.ts").readBytes()
+        val segments = cutWithRamp(sparse)
+        val lengths = segments.map { it.second }
+        assertEquals("1 s, 1.5 s, 2 s, then up to the next keyframe (5 s after the first): $lengths", listOf(1_000_000L, 1_500_000L, 2_000_000L), lengths.take(3))
+        assertTrue("never before a keyframe", startsAtKeyframe(segments[0].first))
+        // Without the ramp, the same stream gave the player nothing for 10 s (two 5 s segments).
+        assertEquals(5_000_000L, cut(sparse, chunk = 1_000).first().second)
+    }
+
+    /** With a ramp, the pictures before the first keyframe are left out (the old way started on any picture). */
+    @Test
+    fun aJoinedStreamWaitsForItsFirstKeyframe() {
+        // Join the 1 s GOP stream 0.4 s in: the first keyframe is 0.6 s later.
+        val firstVideo = (0 until stream.size step 188).filter { pid(stream, it) == 256 && stream[it + 1].toInt() and 0x40 != 0 }
+        val joinAt = firstVideo[10] // the 11th picture, 0.4 s in at 25 fps
+        val segments = cutWithRamp(stream.copyOfRange(0, 188 * 3) + stream.copyOfRange(joinAt, stream.size))
+        assertTrue(startsAtKeyframe(segments[0].first))
+        assertEquals(1_000_000L, segments[0].second)
+    }
 }

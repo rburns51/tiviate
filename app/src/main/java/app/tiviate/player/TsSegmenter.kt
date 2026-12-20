@@ -10,8 +10,24 @@ import java.io.ByteArrayOutputStream
  */
 class TsSegmenter(
     private val targetUs: Long = 2_000_000,
+    /**
+     * Sedate box-fixes (P3): the first segments of this connection, each [Step] in turn, then [targetUs] as before. A
+     * channel start waits for the buffer's first segments, so they close early: at a keyframe once [Step.keyUs] long, or
+     * at any picture once [Step.anyUs] long (sparse or undetected keyframes), growing back to the normal length.
+     */
+    private val ramp: List<Step> = emptyList(),
     private val onSegment: (bytes: ByteArray, durationUs: Long, discontinuity: Boolean) -> Unit,
 ) {
+    /** A segment's length rule: it ends at a keyframe once [keyUs] long, or at any picture once [anyUs] long. */
+    data class Step(val keyUs: Long, val anyUs: Long)
+
+    /** Segments finished on this connection (the ramp's place). */
+    private var made = 0
+    /** Sedate box-fixes (P3): the first picture seen, for starting without a keyframe when none comes ([NO_KEY_START_US]). */
+    private var firstPicturePts = -1L
+
+    private fun step(): Step = ramp.getOrNull(made) ?: Step(targetUs, targetUs * MAX_WITHOUT_KEY)
+
     private val packet = ByteArray(PACKET)
     private var filled = 0
     private var pat: ByteArray? = null
@@ -110,8 +126,12 @@ class TsSegmenter(
      */
     private fun onPicture(pts: Long, key: Boolean) {
         if (key) keyframes = true
-        val overlong = current != null && signed(pts - startPts) * 100 / 9 >= targetUs * MAX_WITHOUT_KEY
-        if (key || !keyframes || overlong) cutAt(pts)
+        if (firstPicturePts < 0) firstPicturePts = pts
+        // Sedate box-fixes (P3): with a ramp the first segment starts at a keyframe (the picture then shows at once); only a
+        // stream with none to find for [NO_KEY_START_US] starts at any picture, as all streams did before.
+        if (current == null && ramp.isNotEmpty() && !key && signed(pts - firstPicturePts) * 100 / 9 < NO_KEY_START_US) return
+        val overlong = current != null && signed(pts - startPts) * 100 / 9 >= step().anyUs
+        if (key || !keyframes || overlong) cutAt(pts, overlong)
     }
 
     /**
@@ -136,14 +156,15 @@ class TsSegmenter(
     }
 
     /** A segment may start here: the one being filled ends when it is long enough. */
-    private fun cutAt(pts: Long) {
+    private fun cutAt(pts: Long, overlong: Boolean = false) {
         val tables = listOfNotNull(pat, pmt)
         if (tables.size < 2) return
         val segment = current
         if (segment != null) {
             val elapsedUs = signed(pts - startPts) * 100 / 9
-            if (elapsedUs < targetUs) return
+            if (!overlong && elapsedUs < step().keyUs) return
             onSegment(segment.toByteArray(), elapsedUs, jumped)
+            made++
             jumped = false
         }
         current = ByteArrayOutputStream().also { out -> tables.forEach { out.write(it, 0, PACKET) } }
@@ -194,18 +215,26 @@ class TsSegmenter(
         return ((b[0] shr 1) and 0x07 shl 30) or (b[1] shl 22) or ((b[2] shr 1) shl 15) or (b[3] shl 7) or (b[4] shr 1)
     }
 
-    private companion object {
-        const val PACKET = 188
-        const val SYNC = 0x47.toByte()
-        const val PTS_MASK = (1L shl 33) - 1
-        const val HALF = 1L shl 32
-        const val MAX_BACK_TICKS = 90_000L
-        const val MAX_GAP_TICKS = 900_000L
+    companion object {
+        /**
+         * Sedate box-fixes (P3): the rewind buffer's first segments after a (re)start: about 1 s, 1 to 1.5 s, 1.5 to 2 s,
+         * then the normal 2 s. With the two the player starts on, a channel plays about 2 s after its first keyframe
+         * instead of after two whole 2 s (or, with sparse keyframes, 6 s) segments.
+         */
+        val START_RAMP = listOf(Step(500_000, 1_000_000), Step(1_000_000, 1_500_000), Step(1_500_000, 2_000_000))
+        private const val PACKET = 188
+        private const val SYNC = 0x47.toByte()
+        private const val PTS_MASK = (1L shl 33) - 1
+        private const val HALF = 1L shl 32
+        private const val MAX_BACK_TICKS = 90_000L
+        private const val MAX_GAP_TICKS = 900_000L
         /** Sedate TV (playback-fix): a picture is read for at most this many packets before it counts as no keyframe. */
-        const val MAX_SCAN_PACKETS = 64
+        private const val MAX_SCAN_PACKETS = 64
         /** A segment this many targets long ends at the next picture, keyframe or not, so the list keeps growing. */
-        const val MAX_WITHOUT_KEY = 3
+        private const val MAX_WITHOUT_KEY = 3
+        /** Sedate box-fixes (P3): with a ramp, the first segment waits this long for a keyframe before starting anyway. */
+        private const val NO_KEY_START_US = 2_000_000L
         /** MPEG-1/2, MPEG-4 part 2, H.264, H.265, AVS2/3. */
-        val VIDEO_TYPES = setOf(0x01, 0x02, 0x10, 0x1B, 0x24, 0x42, 0xD2)
+        private val VIDEO_TYPES = setOf(0x01, 0x02, 0x10, 0x1B, 0x24, 0x42, 0xD2)
     }
 }
