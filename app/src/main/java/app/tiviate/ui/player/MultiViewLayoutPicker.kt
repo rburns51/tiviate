@@ -133,7 +133,7 @@ private fun LayoutThumbnail(layout: MultiViewLayout, current: Boolean, modifier:
 }
 
 /** The screen's outline and each tile as a filled block; corner pictures get a thin gap around them so they read as on top. */
-private fun DrawScope.drawLayout(layout: MultiViewLayout, tile: Color, frame: Color, gap: Color) {
+internal fun DrawScope.drawLayout(layout: MultiViewLayout, tile: Color, frame: Color, gap: Color) {
     val r = CornerRadius(2.dp.toPx())
     val inset = 1.5.dp.toPx()
     drawRoundRect(frame, cornerRadius = r, style = Stroke(1.dp.toPx()))

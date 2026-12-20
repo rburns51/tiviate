@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -144,6 +145,13 @@ fun MultiViewScreen() {
     // Sedate TV: the layout is data (MultiViewLayouts), remembered in Settings; the first frame already has it.
     val layout by produceState(MultiViewLayouts.of(graph.settings.latest)) { graph.settings.screenSettings.collect { value = MultiViewLayouts.of(it) } }
     var choosingLayout by remember { mutableStateOf(false) }
+    // Sedate TV: the layouts in a bar along the bottom. It shows as multi-view opens and hides after eight seconds.
+    val sedate = app.tiviate.BuildConfig.SEDATE
+    var bar by remember { mutableStateOf(if (sedate) LayoutBarState().peek() else LayoutBarState()) }
+    LaunchedEffect(bar.shown, bar.touch) { if (bar.shown) { delay(LAYOUT_BAR_MS); bar = bar.hide() } }
+    // Sedate TV: the tile with the sound. Moving to another picture takes the sound along once that picture has a
+    // channel; over an empty one (and while its channel is chosen) the sound stays where it was.
+    var audioTile by remember { mutableIntStateOf(0) }
     // A tile that stopped trying (Sedate TV #41) takes OK as "try again"; each press is a new number for that tile.
     val stopped = remember { mutableStateListOf(*Array(TILES) { false }) }
     val retryAsks = remember { mutableStateListOf(*Array(TILES) { 0 }) }
@@ -213,7 +221,13 @@ fun MultiViewScreen() {
         nav.back()
         channel?.let { graph.player.tune(it, playlistUa) }
     }
-    BackHandler(enabled = !picking && !choosingLayout) { leave() }
+    BackHandler(enabled = !picking && !choosingLayout) { if (bar.hasKeys) bar = bar.hide() else leave() }
+    LaunchedEffect(selected, order.toList(), tiles.toList()) {
+        val under = order[selected]
+        if (tiles[under] != null) audioTile = under
+        // The picture with the sound was emptied or left the layout: the sound goes to the selected one, else to any.
+        else if (tiles[audioTile] == null || order.indexOf(audioTile) >= layout.count) (0 until layout.count).map { order[it] }.firstOrNull { tiles[it] != null }?.let { audioTile = it }
+    }
     // One big and three small: a small tile's channel swaps into the big one (an imd-tv idea). Also straight from the
     // tile: hold OK, or on a touch screen a double tap or a long press (discussion #122, AlexYangYH).
     fun makeMain(i: Int): Boolean {
@@ -232,6 +246,7 @@ fun MultiViewScreen() {
     // when that picture is still there, else it goes to the layout's own sound tile.
     fun chooseLayout(to: MultiViewLayout) {
         choosingLayout = false
+        bar = if (bar.shown) bar.peek() else bar
         if (selected >= to.count) selected = to.audio
         graph.appScope.launch { graph.settings.update { MultiViewLayouts.choose(it, to) } }
         root.requestFocusSafely()
@@ -243,6 +258,18 @@ fun MultiViewScreen() {
             .onKeyEvent { e ->
                 if (picking || choosingLayout) return@onKeyEvent false
                 val code = e.nativeKeyEvent.keyCode
+                // The layout bar has the D-pad: Left and Right step through the layouts, OK takes one, Up puts it away.
+                if (bar.hasKeys) {
+                    if (e.type == KeyEventType.KeyDown) when (code) {
+                        AndroidKeyEvent.KEYCODE_DPAD_LEFT -> bar = bar.step(-1)
+                        AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> bar = bar.step(1)
+                        AndroidKeyEvent.KEYCODE_DPAD_UP -> bar = bar.hide()
+                        AndroidKeyEvent.KEYCODE_DPAD_DOWN -> bar = bar.copy(touch = bar.touch + 1)
+                        AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER -> bar.focus?.let { chooseLayout(it) }
+                        else -> return@onKeyEvent false
+                    }
+                    return@onKeyEvent code in setOf(AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER)
+                }
                 if (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER) {
                     when (okPress.onKey(e.nativeKeyEvent)) {
                         app.tiviate.ui.components.KeyAction.Short -> okOn(selected)
@@ -256,7 +283,12 @@ fun MultiViewScreen() {
                     AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { selected = layout.move(selected, TileMove.LEFT); true }
                     AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> { selected = layout.move(selected, TileMove.RIGHT); true }
                     AndroidKeyEvent.KEYCODE_DPAD_UP -> { selected = layout.move(selected, TileMove.UP); true }
-                    AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { selected = layout.move(selected, TileMove.DOWN); true }
+                    AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                        // Sedate TV: Down from a picture with none under it opens the layout bar.
+                        val to = layout.move(selected, TileMove.DOWN)
+                        if (sedate && to == selected) bar = bar.open(layout) else selected = to
+                        true
+                    }
                     else -> false
                 }
             }
@@ -273,7 +305,7 @@ fun MultiViewScreen() {
                     val i = order.indexOf(n)
                     if (i < shown) key(n) {
                         Tile(
-                            choice = tiles[n], index = i, selected = i == selected, http = graph.http, settings = prefs, locked = tileLocked(n), lockedNow = { tileLockedNow(n) },
+                            choice = tiles[n], index = i, selected = i == selected, audible = if (sedate) n == audioTile else i == selected, http = graph.http, settings = prefs, locked = tileLocked(n), lockedNow = { tileLockedNow(n) },
                             texture = layout.pip, retryAsk = retryAsks[n], onStopped = { stopped[n] = it },
                             modifier = Modifier.layoutId(i).pointerInput(i) {
                                 detectTapGestures(onDoubleTap = { makeMain(i) }, onLongPress = { makeMain(i) }) { if (selected == i) okOn(i) else selected = i }
@@ -306,7 +338,27 @@ fun MultiViewScreen() {
             Text(t("OK: choose a channel for the selected tile"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))
         }
     }
-    if (picking) {
+    if (sedate) Box(Modifier.fillMaxSize()) {
+        MultiViewLayoutBar(bar, layout, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp)) { chooseLayout(it) }
+    }
+    val tv = LocalFormFactor.current == FormFactor.TV
+    if (picking && sedate && tv) {
+        // Sedate TV: the channel list in a side panel, on the side away from the picture (MultiViewChannelPicker).
+        val n = order[selected]
+        val spot = layout.place(selected, 1000, 1000)
+        fun close() { picking = false; root.requestFocusSafely() }
+        MultiViewChannelPicker(
+            number = selected + 1, current = tiles[n]?.picked, from = tiles[audioTile]?.picked,
+            onRight = (spot.left + spot.right) / 2 < 500,
+            inPictures = (0 until layout.count).filter { it != selected }.mapNotNull { pos -> tiles[order[pos]]?.picked?.id?.let { it to pos + 1 } }.toMap(),
+            onMakeMain = if (layout.hasMain && selected != 0 && tiles[n] != null) { { makeMain(selected); close() } } else null,
+            onEmpty = if (tiles[n] != null) { { picks[n]?.cancel(); tiles[n] = null; close() } } else null,
+            onLayout = { close(); bar = bar.open(layout) },
+            onPick = { c -> close(); pickOrAsk(n, c) },
+            onDismiss = { close() },
+        )
+    }
+    if (picking && !(sedate && tv)) {
         // Reddit (Tiareid1): thousands of channels in one list, from which playlist? The list opens on all channels of
         // the tile's playlist as before; Back goes up to that playlist's groups, then to the playlists.
         var at by remember(selected) { mutableStateOf<PickAt?>(null) }
@@ -345,7 +397,7 @@ fun MultiViewScreen() {
                 // The layout from here too, not only in Settings: on the list the picker opens with. Sedate TV: one entry
                 // that opens the layout picker (drawings of all twelve).
                 val opening = at.let { it == null || it is PickAt.Channels && it.group == null }
-                if (opening) add(Choice(t("Layout"), false) { picking = false; choosingLayout = true })
+                if (opening) add(Choice(t("Layout"), false) { picking = false; if (sedate) { bar = bar.open(layout); root.requestFocusSafely() } else choosingLayout = true })
                 if (layout.hasMain && selected != 0 && tiles[order[selected]] != null) add(Choice(t("Make main picture"), false) {
                     makeMain(selected)
                     picking = false
@@ -426,7 +478,9 @@ private suspend fun withinLimit(graph: AppGraph, c: ChannelEntity, others: List<
 @OptIn(UnstableApi::class)
 @Composable
 private fun Tile(
-    choice: TileChoice?, index: Int, selected: Boolean, http: OkHttpClient, settings: AppSettings, locked: Boolean, lockedNow: () -> Boolean,
+    choice: TileChoice?, index: Int, selected: Boolean,
+    /** This tile has the sound (Sedate TV: the picture listened to last, until another with a channel is chosen). */
+    audible: Boolean, http: OkHttpClient, settings: AppSettings, locked: Boolean, lockedNow: () -> Boolean,
     /** Sedate TV: draw through a TextureView, for layouts where pictures sit on top of each other. */
     texture: Boolean = false,
     /** Sedate TV (#41): goes up by one each time OK asks this tile to try again. */
@@ -513,7 +567,7 @@ private fun Tile(
     }
     val showRetry = gaveUp && choice != null && player != null
     LaunchedEffect(showRetry) { onStopped(showRetry) }
-    LaunchedEffect(player, selected) { player?.volume = if (selected) 1f else 0f }
+    LaunchedEffect(player, audible) { player?.volume = if (audible) 1f else 0f }
     Box(
         modifier.padding(2.dp)
             .then(if (selected) Modifier.border(if (Tokens.minimal) Tokens.FocusBorder else 3.dp, Tokens.Selector) else Modifier)
@@ -551,6 +605,14 @@ private fun Tile(
                 .background(Tokens.Scrim, Tokens.SmallShape).padding(horizontal = if (Tokens.minimal) 6.dp else 8.dp, vertical = if (Tokens.minimal) 3.dp else 4.dp),
             style = TextStyle(color = if (selected) Tokens.Selector else Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium),
         )
+        // The sound is on another picture than the selected one: that picture says so.
+        if (audible && !selected && choice != null) {
+            val sound = t("Sound")
+            androidx.tv.material3.Icon(
+                androidx.compose.material.icons.Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = sound, tint = Tokens.Text,
+                modifier = Modifier.align(Alignment.TopEnd).padding(if (Tokens.minimal) 6.dp else 8.dp).background(Tokens.Scrim, Tokens.SmallShape).padding(4.dp).size(16.dp).testTag("multiview_sound_$index"),
+            )
+        }
     }
 }
 
