@@ -744,7 +744,9 @@ private fun GuideScreenBody() {
                 }
                 // Discussion #107: the playing channel's picture quality, as the info bar shows it.
                 if (playback.videoHeight > 0 && playback.issue == null) {
-                    Text(
+                    // Sedate TV: the frame rate beside it, in the box full screen flashes too.
+                    if (app.tiviate.BuildConfig.SEDATE) app.tiviate.ui.player.QualityBox(playback, Modifier.align(Alignment.BottomEnd).padding(8.dp), tag = "guide_preview_quality")
+                    else Text(
                         app.tiviate.ui.player.resolutionLabel(playback.videoHeight),
                         modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Tokens.Scrim, Tokens.SmallShape)
                             .padding(horizontal = 8.dp, vertical = 2.dp).testTag("guide_preview_quality"),
