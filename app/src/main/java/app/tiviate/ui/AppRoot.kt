@@ -96,6 +96,8 @@ fun AppRoot() {
         val settings = graph.settings.settings.first()
         val active = playlists.firstOrNull { it.id == settings.activePlaylistId } ?: playlists.first()
         if (settings.activePlaylistId != active.id) graph.settings.update { it.copy(activePlaylistId = active.id) }
+        // Sedate TV (splash-ready): what the start animation waits for before it fades.
+        SedateStartHold.plan = SedateSplashPolicy.plan(opening || graph.openTitle.value != null, phoneLayout, portrait, settings.startFullscreen, settings.guideScreen, settings.resumeOnPhone)
         nav.replaceAll(Screen.Player)
         // TV: start on the guide (Back goes fullscreen). Phones open on their Live screen (video and list).
         if (!opening && !settings.startFullscreen && settings.guideScreen && !phoneLayout) nav.push(Screen.Guide)
@@ -264,7 +266,7 @@ fun AppRoot() {
             Box(
                 Modifier.fillMaxSize().then(if (opaque) Modifier.background(Tokens.Background) else Modifier).graphicsLayer { alpha = fade.value }
                     // While the update dialog is open the screen behind it gets no focus and no keys.
-                    .onPreviewKeyEvent { dialogOpen || stillWatching.swallow(it.nativeKeyEvent) }
+                    .onPreviewKeyEvent { dialogOpen || stillWatching.swallow(it.nativeKeyEvent) || SedateStartHold.takeKey(it.nativeKeyEvent) /* Sedate TV */ }
                     .focusProperties { onEnter = { if (dialogOpen) cancelFocusChange() } }
                     .focusRequester(screensFocus)
                     .focusGroup()
@@ -317,7 +319,7 @@ fun AppRoot() {
                 Screen.DriveRecordings -> app.tiviate.ui.library.DriveRecordingsScreen()
                 Screen.MultiView -> app.tiviate.ui.player.MultiViewScreen()
             }
-            SedateSplashOver(nav.current) // Sedate TV
+            SedateSplashOver(nav.current, dialogOpen) // Sedate TV
             }
             }
             // The channel couldn't play and another playlist's copy took over: said once, when it starts playing

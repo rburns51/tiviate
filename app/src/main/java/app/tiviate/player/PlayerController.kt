@@ -556,6 +556,12 @@ class PlayerController(
 
     /** Sedate TV (ui-fix): multi-view shows this player as its main picture, silent while another tile has the sound. */
     fun setMainVolume(volume: Float) { engineOrNull?.player?.volume = volume }
+    /** Sedate TV (splash-ready): the main player's volume, null before the player exists. */
+    fun mainVolume(): Float? = engineOrNull?.player?.volume
+    /** Sedate TV (splash-ready): the channel playing now has shown its first picture (or, without video, started its sound). */
+    fun firstPictureShown(): Boolean = engineOrNull?.let { it.firstShownKey != null && it.firstShownKey == it.state.value.channelKey } == true
+    /** Sedate TV (splash-ready): the channel's error card is up. */
+    fun startFailed(): Boolean = engineOrNull?.state?.value?.issue != null
 
     fun release() {
         stop()

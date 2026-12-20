@@ -29,21 +29,21 @@ import kotlin.math.hypot
 /**
  * Sedate TV's start animation (gradle -Psedate only), drawn from the banner's own shapes (sedate-tv-banner.svg, 320 x 180
  * units): a full moon fades in, a shadow slides over it and leaves a crescent, the play triangle pops in, "TV" draws
- * itself, and then the triangle pulses slowly. AppRoot shows it only while the first screen is still loading, so it
- * never holds the app back: when loading is done the channel comes straight away, wherever the animation is.
+ * itself, and then the triangle pulses slowly for as long as it is held (no restart: the pulse simply goes on).
  * "Animations" off in Settings shows the finished logo, still.
  */
 /**
- * Over the first screen: the animation plays once to its end even when the first screen is ready sooner (on a fast
- * box that is at once), then fades away. With "Animations" off it is gone the moment the first screen is ready.
+ * Over the first screen. Sedate TV (splash-ready): on a cold start it stays until the channel shows its picture and the
+ * guide is filled (at least 2.5 s, at most 6 s; see SedateSplashReady.kt). Otherwise, as before: the animation plays once
+ * to its end even when the first screen is ready sooner, then fades away; with "Animations" off it is gone the moment
+ * the first screen is ready.
  */
 @Composable
-internal fun SedateSplashOver(screen: Screen) {
+internal fun SedateSplashOver(screen: Screen, dialogOpen: Boolean = false) {
     if (!app.tiviate.BuildConfig.SEDATE) return
-    val played = remember { androidx.compose.runtime.mutableStateOf(false) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(SedateSplashMotion.holdMs(ThemeState.animations)); played.value = true }
+    val visible = sedateSplashVisible(screen, dialogOpen)
     androidx.compose.animation.AnimatedVisibility(
-        visible = SedateSplashMotion.over(sedate = true, loading = screen == Screen.Loading, played = played.value),
+        visible = visible,
         enter = androidx.compose.animation.EnterTransition.None,
         exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if (ThemeState.animations) 300 else 0)),
     ) { SedateSplash() }
