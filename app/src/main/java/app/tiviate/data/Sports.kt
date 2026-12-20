@@ -1,6 +1,9 @@
 package app.tiviate.data
 
 import app.tiviate.core.match.EventChannels
+import app.tiviate.core.match.GameMatcher
+import app.tiviate.core.match.Seen
+import app.tiviate.core.sports.GameState
 import app.tiviate.core.match.GuideFiller
 import app.tiviate.core.match.GuideShow
 import app.tiviate.core.match.Matchup
@@ -23,6 +26,8 @@ import kotlinx.coroutines.withContext
 data class SportsGame(
     val programme: ProgrammeEntity, val channels: List<ChannelEntity>,
     val title: String = GuideFiller.clean(programme.title), val tier: Int = SportsGames.OTHER,
+    /** Every guide programme the card stands for, on all its channels. */
+    val programmeIds: Set<Long> = setOf(programme.id),
 )
 
 /**
@@ -49,19 +54,73 @@ internal class SportsFinder(private val db: TiviateDatabase, private val clock: 
     @Volatile private var cache: Found? = null
 
     // Callers are screens: the reading and sorting below would hold up the main thread on big lists.
-    /** [teams]: the names of the viewer's followed teams, whose games come first. */
-    suspend fun find(playlistId: Long, teams: List<String> = emptyList()): SportsNow = withContext(Dispatchers.Default) {
+    /**
+     * [teams]: the names of the viewer's followed teams, whose games come first. [board]: the scores board's games (scores
+     * on): a card with one of their ids is one card per ESPN game, stays on while ESPN says it is live, and is a followed
+     * team's game by ESPN's team ids. Nothing is asked of ESPN here.
+     */
+    suspend fun find(playlistId: Long, teams: List<String> = emptyList(), board: List<BoardGame> = emptyList()): SportsNow = withContext(Dispatchers.Default) {
         val now = clock()
         val version = guideVersion()
         val found = cache?.takeIf { it.playlistId == playlistId && it.version == version && now - it.atMs < KEEP_MS }
             ?: load(playlistId, now, version).also { cache = it }
         val favorites = db.favorites().observeKeys(playlistId).first().toSet()
-        val followed = { g: SportsGames.Game<ChannelEntity> -> SportsGames.follows(Matchup.of(g.shown.title, g.shown.subtitle), teams) }
+        val order = compareBy<ChannelEntity>({ it.stableKey !in favorites }, { it.sortIndex })
+        val espn = board.associateBy { it.game.id }
+        val games = if (espn.isEmpty()) found.games.map { (g, end) -> Triple(g, end, null) } else withEspn(found.games, espn, order, now)
+        val boardOf = java.util.IdentityHashMap<SportsGames.Game<ChannelEntity>, BoardGame>().apply { games.forEach { (g, _, b) -> if (b != null) put(g, b) } }
+        val followed = { g: SportsGames.Game<ChannelEntity> ->
+            val b = boardOf[g]
+            if (b != null) b.followed.isNotEmpty() else SportsGames.follows(Matchup.of(g.shown.title, g.shown.subtitle), teams)
+        }
         val favourite = { c: ChannelEntity -> c.stableKey in favorites }
-        fun card(g: SportsGames.Game<ChannelEntity>) = SportsGame(found.rows.getValue(g.show.id), g.channels, g.title, g.tier)
-        val onNow = SportsGames.rankOnNow(found.games.filter { (g, end) -> g.shows.any { it.startMs <= now } && end > now }.map { it.first }, followed, favourite).map(::card)
-        val later = SportsGames.rankLater(found.games.map { it.first }.filter { g -> g.shows.none { it.startMs <= now } && g.show.startMs < now + WINDOW_MS }, followed, favourite).map(::card)
+        fun card(g: SportsGames.Game<ChannelEntity>) = SportsGame(found.rows.getValue(g.show.id), g.channels, g.title, g.tier, g.shows.mapTo(HashSet()) { it.id })
+        val onNow = SportsGames.rankOnNow(games.filter { (g, end) -> g.shows.any { it.startMs <= now } && end > now }.map { it.first }, followed, favourite).map(::card)
+        val later = SportsGames.rankLater(games.map { it.first }.filter { g -> g.shows.none { it.startMs <= now } && g.show.startMs < now + WINDOW_MS }, followed, favourite).map(::card)
         SportsNow(onNow, later, events(playlistId, now, onNow.flatMapTo(HashSet()) { g -> g.channels.map { it.id } }))
+    }
+
+    /**
+     * The guide's games with the board's: cards with the same ESPN id are one, and a card without an id joins an ESPN game
+     * when it names both sides as ESPN does at an overlapping time ("Iowa at Tennessee" and "Hawkeyes at Volunteers").
+     * Until when each is on: while ESPN says live, on; once ESPN says final and the guide's slot is over, off.
+     */
+    private fun withEspn(
+        games: List<Pair<SportsGames.Game<ChannelEntity>, Long>>, espn: Map<String, BoardGame>, order: Comparator<ChannelEntity>, now: Long,
+    ): List<Triple<SportsGames.Game<ChannelEntity>, Long, BoardGame?>> {
+        fun idOf(g: SportsGames.Game<ChannelEntity>) = g.shows.firstNotNullOfOrNull { s -> SportsGames.espnId(s.eventUid)?.takeIf(espn::containsKey) }
+        val (withId, without) = games.partition { idOf(it.first) != null }
+        val joined = withId.groupByTo(LinkedHashMap()) { idOf(it.first)!! }
+        val rest = without.filter { entry ->
+            val g = entry.first
+            val into = joined.entries.firstOrNull { (id, cards) ->
+                val b = espn.getValue(id)
+                g.shows.any { s ->
+                    GameMatcher.programme(b.game, b.league, s.title, s.subtitle) == Seen.SURE &&
+                        cards.any { c -> c.first.shows.any { o -> overlaps(s, o) } }
+                }
+            }
+            into?.value?.add(entry)
+            into == null
+        }
+        val merged = joined.map { (id, cards) ->
+            val all = cards.sortedWith(compareBy(order) { it.first.channels.first() })
+            val game = SportsGames.Game(all.flatMap { it.first.shows }, all.flatMap { it.first.channels }.sortedWith(order).distinctBy { it.epgRef }, all.minOf { it.first.tier })
+            val b = espn.getValue(id)
+            val stop = game.shows.maxOf { it.stopMs }
+            val end = when {
+                b.game.state == GameState.LIVE -> Long.MAX_VALUE
+                b.game.state == GameState.POST && stop <= now -> stop
+                else -> all.maxOf { it.second }
+            }
+            Triple(game, end, b)
+        }
+        return merged + rest.map { (g, end) -> Triple(g, end, null) }
+    }
+
+    private fun overlaps(a: GuideShow, b: GuideShow): Boolean {
+        val overlap = minOf(a.stopMs, b.stopMs) - maxOf(a.startMs, b.startMs)
+        return overlap > 0 && overlap * 2 >= minOf(a.stopMs - a.startMs, b.stopMs - b.startMs)
     }
 
     /** The provider's event channels: not one whose guide says the event is over, nor one already on a game's card ([shown]). */
@@ -78,11 +137,12 @@ internal class SportsFinder(private val db: TiviateDatabase, private val clock: 
         val from = now - WINDOW_MS
         val to = now + WINDOW_MS
         // Categories are told apart here: SQL can't fold accents ("Fútbol") or split a programme's several categories.
-        val sportCategories = db.epg().categoriesBetween(playlistId, from, to, now - SportsGames.GRACE_MS)
+        // Games that ended in the last hours too: with scores on, ESPN may say one is still being played.
+        val sportCategories = db.epg().categoriesBetween(playlistId, from, to, now - LOOKBACK_MS)
             .filter { SportsDetector.mayBeSportCategory(it.split(SEP)) }
         // 900 categories and the query's 42 other arguments stay under SQLite's 999 (Fire OS 7).
         val rows = sportCategories.chunked(900).ifEmpty { listOf(emptyList()) }
-            .flatMap { db.epg().programmesRaw(candidates(playlistId, it, from, to, now - SportsGames.GRACE_MS)) }
+            .flatMap { db.epg().programmesRaw(candidates(playlistId, it, from, to, now - LOOKBACK_MS)) }
             .distinctBy { it.id }
         val favorites = db.favorites().observeKeys(playlistId).first().toSet()
         val order = compareBy<ChannelEntity>({ it.stableKey !in favorites }, { it.sortIndex })
@@ -137,6 +197,8 @@ internal class SportsFinder(private val db: TiviateDatabase, private val clock: 
     private companion object {
         const val WINDOW_MS = 12 * 3_600_000L
         const val KEEP_MS = 5 * 60_000L
+        /** How long after a game's slot ends ESPN's "live" can still keep it on. */
+        const val LOOKBACK_MS = 3 * 3_600_000L
         const val EVENTS = 100
         const val SEP = XmltvProgramme.CATEGORY_SEPARATOR
         /** In sports channels' names or groups ("Sky Sports", "ESPN2", "beIN"…). */

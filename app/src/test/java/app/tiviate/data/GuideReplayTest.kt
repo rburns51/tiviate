@@ -111,7 +111,48 @@ class GuideReplayTest {
                 assertTrue(found.onNow.any { g -> g.tier == SportsGames.STUDIO && g.channels.any { it.id == sky.id || it.name == sky.name } })
             }
         }
+        scoresOnTheBoard(db, pid)
         db.close()
+    }
+
+    /**
+     * Scores on, with a hand-made scoreboard (a local server, no network) for Patriots at Chiefs (ESPN 401873139): the
+     * board's card and the guide's card are the same game on the same channels, and the guide's card leaves the rows.
+     */
+    private fun scoresOnTheBoard(db: TiviateDatabase, pid: Long) = runBlocking {
+        val now = Instant.parse("2026-12-22T01:30:00Z").toEpochMilli()
+        val server = okhttp3.mockwebserver.MockWebServer()
+        val event = """{"id":"401873139","date":"2026-12-22T01:15Z","name":"New England Patriots at Kansas City Chiefs",
+            "competitions":[{"timeValid":true,"status":{"type":{"state":"in","shortDetail":"1st 8:12"}},"competitors":[
+            {"homeAway":"home","score":"7","team":{"id":"12","displayName":"Kansas City Chiefs","shortDisplayName":"Chiefs"}},
+            {"homeAway":"away","score":"3","team":{"id":"17","displayName":"New England Patriots","shortDisplayName":"Patriots"}}],
+            "broadcasts":[{"market":"national","names":["ABC"]}]}]}"""
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) = okhttp3.mockwebserver.MockResponse()
+                .setBody(if ("football/nfl" in request.path.orEmpty()) """{"events":[$event]}""" else """{"events":[]}""")
+        }
+        server.start()
+        val espn = SportsEndpoints.espn
+        SportsEndpoints.espn = server.url("/espn").toString()
+        try {
+            val store = SettingsStore.forFile(File(ApplicationProvider.getApplicationContext<android.content.Context>().filesDir, "replay-${System.nanoTime()}.preferences_pb"))
+            store.update { it.copy(sportsScores = true, sportsLeagues = setOf("football/nfl")) }
+            val scores = SportsScores(db, okhttp3.OkHttpClient(), store, guideVersion = { now }, clock = { now }, zone = { java.util.TimeZone.getTimeZone("America/New_York") }, country = { "US" })
+            val board = scores.board(pid, SportsDay.TODAY)!!
+            val card = board.leagues.flatMap { it.second }.single { it.game.id == "401873139" }
+            val games = (board.mine + board.leagues.flatMap { it.second }).distinctBy { it.game.id }
+            val guide = SportsFinder(db, clock = { now }, guideVersion = { now }).find(pid, board = games)
+            val row = guide.onNow.single { "Patriots" in it.title && "Chiefs" in it.title }
+            println("== scores on: board card ${card.channels.size} channels (${card.channels.count { it.seen == app.tiviate.core.match.Seen.SURE }} SHOWING IT), " +
+                "guide card ${row.channels.size} channels: ${card.channels.map { it.channel.name }}")
+            val rowRefs = row.channels.mapTo(HashSet()) { it.epgRef }
+            assertTrue("the board's channels are the guide card's", card.channels.all { it.channel.epgRef in rowRefs })
+            assertTrue("the guide card leaves the rows under the board", row.programmeIds.any { it in board.seenProgrammes })
+            assertEquals(12, card.channels.size)
+        } finally {
+            SportsEndpoints.espn = espn
+            server.shutdown()
+        }
     }
 
     private fun JSONObject.text(name: String): String? = if (isNull(name)) null else optString(name).ifEmpty { null }

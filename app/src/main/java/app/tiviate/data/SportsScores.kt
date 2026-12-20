@@ -5,6 +5,7 @@ import app.tiviate.core.match.GameMatcher
 import app.tiviate.core.match.QualityTag
 import app.tiviate.core.match.Seen
 import app.tiviate.core.match.SportsDetector
+import app.tiviate.core.match.SportsGames
 import app.tiviate.core.sports.EspnDays
 import app.tiviate.core.sports.EspnJson
 import app.tiviate.core.sports.Game
@@ -239,12 +240,29 @@ class SportsScores(
 
         // The guide: what is on now for live games; for later ones (a query per half-hour of kick-off) what starts around it.
         val hits = ArrayList<Triple<Game, ProgrammeEntity, Seen>>()
+        // Programmes that carry the game's own ESPN id ("s:20~l:28~e:401873139"): exact, before any guess by names.
+        val exact = HashSet<Long>()
+        val slots = HashSet<Triple<String, Long, Long>>()
         val (live, later) = games.partition { it.state == GameState.LIVE }
         for (group in listOf(live).filter { it.isNotEmpty() } + later.groupBy { it.startMs / (30 * MIN) }.values) {
             val onNow = group.first().state == GameState.LIVE
             val from = if (onNow) now - 12 * HOUR else group.minOf { it.startMs } - 120 * MIN
             val to = if (onNow) now else group.maxOf { it.startMs + league(it).lateMin * MIN }
             val until = if (onNow) now else group.minOf { it.startMs } + 20 * MIN
+            val ids = group.filter { g -> g.id.isNotEmpty() && g.id.all(Char::isDigit) }.associateBy { it.id }
+            val byId = ids.keys.chunked(400).flatMap { db.epg().programmesRaw(byEventId(playlistId, from, to, until, it)) }.distinctBy { it.id }
+            for (p in byId) {
+                val g = ids[SportsGames.espnId(p.eventUid)] ?: continue
+                exact += p.id
+                hits += Triple(g, p, Seen.SURE)
+                // Now the game's real slot is known: the same game under other names there is SURE too ("NFL Football" on the
+                // local stations, "New England Patriots at Kansas City Chiefs").
+                if (!slots.add(Triple(g.id, p.startMs, p.stopMs))) continue
+                val show = p.show()
+                db.epg().programmesRaw(guide(playlistId, p.startMs - 120 * MIN, p.stopMs, p.startMs, MATCHUPS))
+                    .filter { o -> o.id != p.id && SportsGames.sameGame(o.show(), show) }
+                    .forEach { o -> hits += Triple(g, o, Seen.SURE) }
+            }
             val terms = group.flatMap { GameMatcher.terms(it, league(it)) }.distinct()
             // 400 terms (800 arguments) stay under SQLite's 999 on Fire OS 7.
             val rows = terms.chunked(400).flatMap { db.epg().programmesRaw(guide(playlistId, from, to, until, it)) }.distinctBy { it.id }
@@ -276,11 +294,12 @@ class SportsScores(
                     .filter { GameMatcher.network(network, it.name) }
             }
             if (candidates.isEmpty()) continue
+            val confirmed = hits.filter { it.first.id == g.id && it.third == Seen.SURE }.mapTo(HashSet()) { it.second.id }
             val at = if (g.state == GameState.LIVE) now else g.startMs + 20 * MIN
             val onAt = chunkedIn(candidates.mapNotNull { it.epgRef }.distinct()) { db.epg().programmesFor(it, at, at + 1) }.associateBy { it.epgRef }
             for (c in candidates) {
                 val p = c.epgRef?.let(onAt::get)
-                val another = p != null && (SportsDetector.isMatchup(p.title, sportsChannel = false) || p.subtitle?.let { SportsDetector.isMatchup(it, sportsChannel = false) } == true) &&
+                val another = p != null && p.id !in confirmed && (SportsDetector.isMatchup(p.title, sportsChannel = false) || p.subtitle?.let { SportsDetector.isMatchup(it, sportsChannel = false) } == true) &&
                     GameMatcher.programme(g, league(g), p.title, p.subtitle) == null
                 if (!another) add(g, c, Seen.MAYBE)
             }
@@ -289,11 +308,20 @@ class SportsScores(
         val favorites = db.favorites().observeKeys(playlistId).first().toSet()
         return found.mapValues { (_, list) ->
             list.sortedWith(
-                compareBy({ it.seen != Seen.SURE }, { if (bestQuality) -QualityTag.rank(it.channel.name) else 0 }, { it.channel.stableKey !in favorites }, { it.channel.sortIndex }),
+                compareBy({ it.seen != Seen.SURE }, { it.programme?.id !in exact }, { if (bestQuality) -QualityTag.rank(it.channel.name) else 0 }, { it.channel.stableKey !in favorites }, { it.channel.sortIndex }),
             )
                 .distinctBy { it.channel.epgRef ?: "#${it.channel.id}" }.take(12)
         }
     }
+
+    /** Programmes on the playlist's visible channels that start in [[from], [to]], are still on at [until] and carry one of the ESPN [ids]. */
+    private fun byEventId(playlistId: Long, from: Long, to: Long, until: Long, ids: List<String>) = SimpleSQLiteQuery(
+        """SELECT p.* FROM programme p JOIN epg_source s ON s.id = p.sourceId AND p.generation = s.activeGeneration
+           WHERE p.startMs >= ? AND p.startMs <= ? AND p.stopMs > ?
+             AND p.epgRef IN (SELECT c.epgRef FROM channel c WHERE c.playlistId = ? AND ${ChannelQuery.VISIBLE})
+             AND p.eventUid IS NOT NULL AND (${ids.joinToString(" OR ") { "p.eventUid LIKE ?" }})""",
+        (listOf<Any>(from, to, until, playlistId) + ids.map { "%e:$it" }).toTypedArray(),
+    )
 
     /** Programmes on the playlist's visible channels that start in [[from], [to]], are still on at [until] and name one of [terms]. */
     private fun guide(playlistId: Long, from: Long, to: Long, until: Long, terms: List<String>) = SimpleSQLiteQuery(
@@ -308,6 +336,8 @@ class SportsScores(
         private const val SEP = "\u001F"
         private const val MIN = 60_000L
         private const val HOUR = 3_600_000L
+        /** A title or sub-title with two sides, whatever their names ([SportsGames.sameGame] decides). */
+        private val MATCHUPS = listOf("% at %", "% v %", "% v. %", "% vs %", "% vs. %", "% @ %")
         /** Live, then coming up, then finished; each by start. */
         private val ORDER = compareBy<Game>({ if (it.state == GameState.LIVE) 0 else if (it.state == GameState.PRE) 1 else 2 }, { it.startMs })
 

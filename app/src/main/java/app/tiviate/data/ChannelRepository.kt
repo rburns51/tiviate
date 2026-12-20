@@ -404,7 +404,8 @@ class ChannelRepository(
     private val sportsFinder = SportsFinder(db, clock) { guideVersion().first() }
 
     /** Sport on now and in the next 12 hours on the playlist's visible channels, from its guide; [teams]' games first. */
-    suspend fun sports(playlistId: Long, teams: List<String> = emptyList()): SportsNow = sportsFinder.find(playlistId, teams)
+    suspend fun sports(playlistId: Long, teams: List<String> = emptyList(), board: SportsBoard? = null): SportsNow =
+        sportsFinder.find(playlistId, teams, board?.let { b -> (b.mine + b.leagues.flatMap { it.second }).distinctBy { it.game.id } }.orEmpty())
 
     private val radarFinder = RadarFinder(db, clock)
 

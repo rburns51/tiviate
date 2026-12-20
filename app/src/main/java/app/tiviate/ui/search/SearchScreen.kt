@@ -197,8 +197,13 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
             while (true) {
                 val pid = graph.settings.settings.first().activePlaylistId
                 if (radar) radarNow = pid?.let { graph.channels.radar(it) } ?: app.tiviate.data.RadarNow(emptyList(), emptyList())
-                else if (sports || sportsShown) games = pid?.let { graph.channels.sports(it, app.tiviate.data.SportsScores.followed(graph.settings.latest).map { t -> t.name }) } ?: SportsNow(emptyList(), emptyList())
-                if (showBoard) board = graph.scores.board(pid, day)
+                val teams = app.tiviate.data.SportsScores.followed(graph.settings.latest).map { t -> t.name }
+                // The guide's games at once; with the board (scores on) again, joined with ESPN's games of the day.
+                if (!radar && (sports || sportsShown)) games = pid?.let { graph.channels.sports(it, teams, board?.takeIf { day == SportsDay.TODAY }) } ?: SportsNow(emptyList(), emptyList())
+                if (showBoard) {
+                    board = graph.scores.board(pid, day)
+                    if (!radar && (sports || sportsShown) && day == SportsDay.TODAY && pid != null) games = graph.channels.sports(pid, teams, board)
+                }
                 delay(30_000)
             }
         }
@@ -606,8 +611,9 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
                     sports && !withBoard && found.onNow.isEmpty() && found.events.isEmpty() && (found.later.isEmpty() || liveOnly) ->
                         Text(t("No sports in your TV guide right now. Games show here when the guide lists them."), style = secondary)
                     else -> {
-                        val onNow = found.onNow.filter { it.programme.id !in seen }
-                        val later = if (liveOnly) emptyList() else found.later.filter { it.programme.id !in seen }
+                        // A card stands for the game on all its channels: gone when the board shows any of them.
+                        val onNow = found.onNow.filter { g -> g.programmeIds.none(seen::contains) }
+                        val later = if (liveOnly) emptyList() else found.later.filter { g -> g.programmeIds.none(seen::contains) }
                         ProgrammeSection(t("Sports on now"), hits(onNow), "sports_now", withDay = false, first = firstGame, onFocus = { focusedHit = it; focusedGame = null }) { hit ->
                             watch(onNow.first { it.programme.id == hit.programme.id })
                         }
