@@ -96,6 +96,7 @@ import app.tiviate.ui.organise.TextInputDialog
 import app.tiviate.ui.player.clock
 import app.tiviate.ui.player.focusSoon
 import app.tiviate.ui.t
+import app.tiviate.ui.ts
 import app.tiviate.ui.tf
 import app.tiviate.ui.theme.Tokens
 import kotlinx.coroutines.flow.map
@@ -244,7 +245,7 @@ fun SeriesDetailsScreen(playlistId: Long, seriesId: Long) {
         actions = { first ->
             when {
                 failed -> {
-                    Text(t("The episodes couldn't be loaded."), style = TextStyle(color = Tokens.Danger, fontSize = Tokens.BodySize))
+                    Text(ts("The episodes couldn't be loaded.", "details"), style = TextStyle(color = Tokens.Danger, fontSize = Tokens.BodySize))
                     ActionButton(t("Try again"), { attempt++ }, first, tag = "series_retry")
                 }
                 info == null -> Text(t("Loading episodes…"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))

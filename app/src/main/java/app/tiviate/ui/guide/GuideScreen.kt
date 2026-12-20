@@ -717,7 +717,7 @@ private fun GuideScreenBody() {
             !settings.confirmExit || System.currentTimeMillis() - lastBackAt < 2_000 -> activity?.finish()
             else -> {
                 lastBackAt = System.currentTimeMillis()
-                toast = t("Press Back again to exit")
+                toast = app.tiviate.ui.ts("Press Back again to exit", "guide_exit")
             }
         }
     }

@@ -20,7 +20,7 @@ object AutoStart {
         try {
             context.startActivity(intent)
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(context, "This TV doesn't let apps start themselves at boot", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "This TV doesn't let apps start themselves at boot".let { if (app.tiviate.BuildConfig.SEDATE) app.tiviate.ui.t(it) else it }, Toast.LENGTH_LONG).show()
         }
     }
 }

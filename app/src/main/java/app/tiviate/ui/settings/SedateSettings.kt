@@ -139,6 +139,15 @@ internal fun SubTitle(text: String, tag: String) {
     )
 }
 
+/**
+ * A heading inside a section that Sedate TV's page already names with a sub-heading of its own (Playlist Updates over
+ * "Updates", Back Button over "Back"): drawn only where the section is shown as itself (round 8).
+ */
+@Composable
+internal fun SectionOnlyHeading(text: String) {
+    if (LocalParts.current == null) Heading(text)
+}
+
 @Composable
 private fun Parts(vararg ids: String, content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalParts provides ids.toSet(), content = content)
@@ -229,14 +238,14 @@ private fun PlaybackPage() {
 
 @Composable
 private fun RemotePage() {
+    // Round 8: Remote Buttons and Player Controls each open a page of their own, and a sub-heading over either only
+    // repeated its one row. The two rows lead the page, above the groups of settings.
+    Parts("r_buttons") { RemoteSection() }
+    Parts("r_cards") { RemoteSection() }
     SubTitle(t("Back Button"), "back_button")
     Parts("g_back") { GeneralSection() }
-    SubTitle(ts("Remote buttons", "subsection"), "remote_buttons")
-    Parts("r_buttons") { RemoteSection() }
     SubTitle(t("Navigation"), "navigation")
     Parts("r_nav") { RemoteSection() }
-    SubTitle(t("Player Controls"), "player_controls")
-    Parts("r_cards") { RemoteSection() }
 }
 
 @Composable
@@ -252,7 +261,7 @@ private fun RecordingPage() {
 
 @Composable
 private fun ProfilesPage() {
-    SubTitle(t("Profiles"), "profiles")
+    // Round 8: no sub-heading over the Profiles switch (it only repeated the switch's name).
     ProfilesSection()
     SubTitle(ts("Parental control", "subsection"), "parental_controls")
     ParentalSection()
@@ -272,7 +281,7 @@ private fun AccountPage() {
 private fun AppPage() {
     SubTitle(t("Appearance"), "appearance")
     Parts("ap_look", "ap_transp", "ap_anim", "ap_home", "ap_icon") { AppearanceSection() }
-    SubTitle(t("Language"), "language")
+    // Round 8: the Language row needs no sub-heading of the same name.
     Parts("g_lang") { GeneralSection() }
     SubTitle(ts("When Tiviate starts", "heading"), "startup")
     Parts("g_start") { GeneralSection() }

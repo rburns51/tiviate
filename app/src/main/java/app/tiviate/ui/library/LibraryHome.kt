@@ -97,6 +97,7 @@ import app.tiviate.ui.player.ChoiceDialog
 import app.tiviate.ui.player.clock
 import app.tiviate.ui.player.focusSoon
 import app.tiviate.ui.t
+import app.tiviate.ui.ts
 import app.tiviate.ui.tf
 import app.tiviate.ui.theme.ThemeState
 import app.tiviate.ui.theme.Tokens
@@ -451,7 +452,7 @@ private fun HomeRows(
                 }
                 if (recent.isNotEmpty()) item(key = "recent") {
                     Box(Modifier.homeRow("recent")) {
-                        TitleRow(pid, t("Recently added"), "recent", recent, card, newEpisodes, highlight) { nav.push(Screen.LibraryAll(series = false, category = null, all = true, newest = true)) }
+                        TitleRow(pid, ts("Recently added", "library_row"), "recent", recent, card, newEpisodes, highlight) { nav.push(Screen.LibraryAll(series = false, category = null, all = true, newest = true)) }
                     }
                 }
                 if (myList.isNotEmpty()) item(key = "mylist") { Box(Modifier.homeRow("mylist")) { TitleRow(pid, t("My list"), "mylist", myList, card, newEpisodes, highlight, showAll = null) } }

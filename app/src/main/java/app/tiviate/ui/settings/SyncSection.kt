@@ -34,6 +34,7 @@ import app.tiviate.ui.components.RowText
 import app.tiviate.ui.components.ToggleRow
 import app.tiviate.ui.components.TvTextField
 import app.tiviate.ui.t
+import app.tiviate.ui.ts
 import app.tiviate.ui.tf
 import app.tiviate.ui.theme.Tokens
 import kotlinx.coroutines.delay
@@ -149,7 +150,7 @@ private fun WifiSync(onSync: (SyncStore) -> Unit) {
     var theirCode by remember { mutableStateOf("") }
     // Design A: this device's code, the search and the devices found sit in the panel under "Way to sync".
     if (hosting) {
-        InfoRow(tf("This device (%s), code:", host.name), caption = t("Open Settings → Sync on the other device too, on the same Wi-Fi.")) {
+        InfoRow(tf("This device (%s), code:", host.name), caption = ts("Open Settings → Sync on the other device too, on the same Wi-Fi.", "sync_code")) {
             Text(code, modifier = Modifier.testTag("sync_wifi_code"), style = TextStyle(color = Tokens.Cyan, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp))
         }
     } else {
@@ -259,7 +260,7 @@ private fun FolderSync() {
     }
     Caption(t("A folder another app keeps the same on your devices (Syncthing, Dropbox, OneDrive), or a USB drive you move."))
     NavRow(
-        t("Choose a folder"), { runCatching { picker.launch(null) }.onFailure { note = t("This device can't pick a folder.") } }, tag = "sync_folder_pick",
+        t("Choose a folder"), { runCatching { picker.launch(null) }.onFailure { note = ts("This device can't pick a folder.", "sync_folder") } }, tag = "sync_folder_pick",
         caption = note ?: settings.syncFolder?.let { android.net.Uri.parse(it).lastPathSegment.orEmpty() },
         // The folder in use (or why none could be picked) is information: it stays under the name in Minimalist too.
         inlineCaption = true,

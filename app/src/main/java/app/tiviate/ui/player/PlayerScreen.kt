@@ -172,8 +172,8 @@ fun PlayerScreen() {
     }
     var lastInputAt by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     // "Close the channel list and options after N s": an idle panel closes by itself.
-    // Sedate TV (round 6): the bar waits at least SedateBar.HIDE_MS after the last key, and a key just after it hid brings it
-    // back where it was instead of opening the guide or the channel list behind it.
+    // Sedate TV (round 8): the bar and the channel list both wait the chosen time (15 s at least there) after the last key;
+    // (round 6) a key just after the bar hid brings it back where it was instead of opening the guide or the list behind it.
     val sedateBar = app.tiviate.BuildConfig.SEDATE && !phoneFullscreen && !forcedOldOptionsPanel
     var barHiddenAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(overlay, settings.panelTimeoutSec, lastInputAt, playback.isPaused) {
@@ -334,7 +334,7 @@ fun PlayerScreen() {
             else items + OptionItem("option_previous", t("Last channel"), t("None yet")) { vm.showToast(t("No previous channel yet")) }
         return withLast.map { o ->
             when (o.tag) {
-                "option_playpause" -> if (!playback.isPaused && behind > 0) o.copy(value = tf("%s behind", clock(behind))) else o
+                "option_playpause" -> o.copy(value = SedateBar.pauseValue(playback.isPaused, catchup != null, behind, o.value))
                 "option_record" -> recordingNow?.let { o.copy(title = t("Recording"), value = tf("Until %s", time.format(java.util.Date(it.stopMs)))) } ?: o
                 else -> o
             }
@@ -361,9 +361,9 @@ fun PlayerScreen() {
         }
         out["option_sleep"] = BarPopup(
             "sleep_popup", title = cased(t("Stop playing after")),
-            rows = listOf(BarChoice("sleep_off", t("Off"), mark = if (sleepMinutes == null) t("Set") else null) { SedateBar.sleepStep = null; graph.player.setSleepTimer(null) }) +
+            rows = listOf(BarChoice("sleep_off", t("Off"), mark = if (sleepMinutes == null) SedateBar.TICK else null) { SedateBar.sleepStep = null; graph.player.setSleepTimer(null) }) +
                 SLEEP_STEPS.map { m ->
-                    BarChoice("sleep_$m", cased(tf("%d min", m)), mark = if (sleepMinutes != null && SedateBar.sleepStep == m) t("Set") else null) {
+                    BarChoice("sleep_$m", cased(tf("%d min", m)), mark = if (sleepMinutes != null && SedateBar.sleepStep == m) SedateBar.TICK else null) {
                         SedateBar.sleepStep = m
                         graph.player.setSleepTimer(m)
                         vm.showToast(tf("Tiviate will stop in %d min", m))

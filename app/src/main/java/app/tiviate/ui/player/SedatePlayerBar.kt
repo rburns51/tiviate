@@ -104,7 +104,7 @@ import kotlinx.coroutines.launch
 data class BarChoice(
     val tag: String,
     val title: String,
-    /** Quiet words at the row's end (a time, "Set"). */
+    /** Quiet words at the row's end (a time), or [SedateBar.TICK] beside the choice in use. */
     val mark: String? = null,
     /** Accent words before the title (a channel's number). */
     val lead: String? = null,
@@ -127,17 +127,17 @@ internal object SedateBar {
     /** "Advanced" folds away once the focus has been off its buttons for this long. */
     const val FOLD_MS = 5_000L
 
-    /** Sedate TV (round 6): the bar hides no sooner than this after the last key (the viewer's own time when longer). */
-    const val HIDE_MS = 15_000L
-
     /** Sedate TV (round 6): a key this soon after the bar hid by itself brings the bar back instead of acting behind it. */
     const val REOPEN_MS = 1_200L
 
     /** Sedate TV (round 6): the smallest a button's words get to fit, as a part of their size. */
     const val LABEL_SHRINK = 0.78f
 
-    /** How long the bar waits after the last key, from "Close the channel list and options after" ([settingSec]; 0 never). */
-    fun hideMs(settingSec: Int): Long = maxOf(settingSec * 1_000L, HIDE_MS)
+    /**
+     * How long the bar waits after the last key: "Close the channel list and options after" ([settingSec]; 0 never), the
+     * same time the channel list waits (round 8; it was at least 15 s for the bar alone).
+     */
+    fun hideMs(settingSec: Int): Long = app.tiviate.data.PanelTimeout.shown(settingSec, sedate = true) * 1_000L
 
     /** True when a key at [nowMs] came within [REOPEN_MS] of the bar hiding by itself at [hiddenAtMs] (0: it did not). */
     fun reopens(hiddenAtMs: Long, nowMs: Long): Boolean = hiddenAtMs > 0 && nowMs - hiddenAtMs in 0..REOPEN_MS
@@ -219,6 +219,18 @@ internal object SedateBar {
     fun behindMs(seek: SeekInfo?): Long =
         if (seek == null || !seek.live || !seek.rewound) 0 else (seek.durationMs - seek.positionMs).coerceAtLeast(0)
 
+    /**
+     * Sedate TV (round 8): the small line under Pause. How far behind live, only once the viewer paused or rewound this
+     * channel ([behindMs] is 0 otherwise, and again after Back to Live or another channel); nothing else, so the button
+     * reads just "Pause" (it showed the stream's own few seconds behind its end, "−0:19"). Paused, or in the archive, the
+     * card keeps its own words ([own]).
+     */
+    fun pauseValue(paused: Boolean, archive: Boolean, behindMs: Long, own: String?): String? = when {
+        paused || archive -> own
+        behindMs > 0 -> tf("%s behind", clock(behindMs))
+        else -> null
+    }
+
     /** "5 min", "1 hour", "1 hour 30 min", "2 hours": a length in the lists, in words (the caller sets the case). */
     fun length(minutes: Int): String {
         val hours = when (val h = minutes / 60) { 0 -> null; 1 -> t("1 hour"); else -> tf("%d hours", h) }
@@ -226,7 +238,13 @@ internal object SedateBar {
         return listOfNotNull(hours, rest).joinToString(" ")
     }
 
-    /** The Sleep Timer step the viewer chose last (the timer is the app's, so this is too): the list marks it "Set". */
+    /**
+     * Sedate TV (round 8): the mark beside the choice in use, as the app's other lists tick theirs. The Sleep Timer list
+     * said "Set" beside Off, which read as an action.
+     */
+    const val TICK = "✓"
+
+    /** The Sleep Timer step the viewer chose last (the timer is the app's, so this is too): the list ticks it. */
     var sleepStep: Int? = null
 
     /**
@@ -382,7 +400,7 @@ fun SedateOptionsBar(
                         val title = if (tag == SedateBar.ADVANCED) t("Advanced") else SedateBar.title(tag, o?.title ?: tag)
                         val value = when {
                             tag == SedateBar.ADVANCED -> tf("%d more", inside.size)
-                            tag == "option_playpause" && !playback.isPaused && catchup == null && behind > 0 -> tf("%s behind", clock(behind))
+                            tag == "option_playpause" -> SedateBar.pauseValue(playback.isPaused, catchup != null, behind, o?.value)
                             else -> o?.value
                         }
                         Box(if (ThemeState.animations) Modifier.animateItem() else Modifier) {
@@ -619,7 +637,7 @@ private fun BarList(list: BarPopup, above: Dp, onClose: () -> Unit, onActivity: 
                             Text(c.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
                             c.detail?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = 10.sp)) }
                         }
-                        c.mark?.let { Text(it, maxLines = 1, style = TextStyle(color = Tokens.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Medium)) }
+                        c.mark?.let { Text(it, maxLines = 1, style = if (it == SedateBar.TICK) TextStyle(color = Tokens.Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold) else TextStyle(color = Tokens.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Medium)) }
                     }
                 }
             }

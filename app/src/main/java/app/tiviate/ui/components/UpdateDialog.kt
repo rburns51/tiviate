@@ -79,7 +79,7 @@ fun UpdateDialog(release: Release, onClose: () -> Unit) {
                                 message = t("Allow Tiviate to install apps, then press Install again.") +
                                     "\n" + t("Fire TV: Settings → My Fire TV → Developer options → Install unknown apps → Tiviate.")
                             }
-                        }.onFailure { progress = null; message = t("Couldn't check for updates") }
+                        }.onFailure { progress = null; message = app.tiviate.ui.ts("Couldn't check for updates", "update_dialog") }
                     }
                 }, modifier = Modifier.focusRequester(install), primary = true, tag = "update_install")
                 ActionButton(t("Later"), {

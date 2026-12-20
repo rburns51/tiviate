@@ -2,6 +2,7 @@ package app.tiviate.data
 
 import app.tiviate.ui.I18n
 import app.tiviate.ui.t
+import app.tiviate.ui.ts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedInputStream
@@ -358,7 +359,7 @@ class PhoneLink(
                   <label><input type="radio" name="type" value="stalker"${on("stalker")}><span>${h(t("Stalker portal"))}</span></label>
                 </div>
                 <div id="xtream"${hide("xtream")}>${field(t("Server"), "server", "url", "http://provider.example:8080")}${field(t("Username"), "username")}${field(t("Password"), "password", "password")}</div>
-                <div id="m3u"${hide("m3u")}>${field(t("Playlist address"), "url", "url", "http://…/playlist.m3u")}${field(t("TV guide address/EPG (optional)"), "epg", "url", t("Detected from the playlist when empty"))}</div>
+                <div id="m3u"${hide("m3u")}>${field(t("Playlist address"), "url", "url", "http://…/playlist.m3u")}${field(ts("TV guide address/EPG (optional)", "phone_page"), "epg", "url", ts("Detected from the playlist when empty", "phone_page"))}</div>
                 <div id="file"${hide("file")}><label for="m3ufile">${h(t("M3U file"))}</label><input id="m3ufile" type="file" accept=".m3u,.m3u8,.txt">${field(t("TV guide address/EPG (optional)"), "epg_file", "url", "http://…/guide.xml.gz")}</div>
                 <div id="stalker"${hide("stalker")}>${field(t("Portal address"), "portal", "url", "http://portal.example/c/")}${field(t("MAC address"), "mac", "text", "00:1A:79:12:34:56")}${field(t("Serial number (optional)"), "sn")}${field(t("Device ID (optional)"), "device_id")}</div>
                 ${field(t("Name (optional)"), "name")}
@@ -404,7 +405,7 @@ $('f').addEventListener('submit', async e => {
   try {
     const r = await fetch('/send', { method: 'POST', body: data });
     status.textContent = r.ok ? ${js(t("Sent. Look at your TV."))} : r.status === 403 ? ${js(t("Wrong code. Check the code on the TV."))}
-      : r.status === 429 ? ${js(t("Too many wrong codes. Wait %d s, then type the new code shown on the TV."))}.replace('%d', (await r.json()).wait) : ${js(t("The TV couldn't take it. Try again."))};
+      : r.status === 429 ? ${js(t("Too many wrong codes. Wait %d s, then type the new code shown on the TV."))}.replace('%d', (await r.json()).wait) : ${js(ts("The TV couldn't take it. Try again.", "phone_send"))};
   } catch (x) { status.textContent = ${js(t("Couldn't reach the TV. Is the phone on the same Wi-Fi?"))}; }
 });
 </script></body></html>"""
