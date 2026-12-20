@@ -93,6 +93,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import app.tiviate.ui.t
+import app.tiviate.ui.ts
 import app.tiviate.ui.tf
 
 /** The last search, kept while the app runs: Back from a result returns to it. */
@@ -437,7 +438,7 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
             if (withBoard && b != null && (b.leagues.isNotEmpty() || b.mine.isNotEmpty())) {
                 Text(t("Leagues"), modifier = Modifier.padding(start = 8.dp, top = 6.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold))
                 LeagueRow(t("All"), b.leagues.sumOf { it.second.size }, leagueFilter == null, "sports_league_all", androidx.compose.material.icons.Icons.Rounded.SportsSoccer) { leagueFilter = null }
-                if (b.mine.isNotEmpty()) LeagueRow(t("My teams"), b.mine.size, leagueFilter == MY_TEAMS, "sports_league_mine", androidx.compose.material.icons.Icons.Rounded.Star) { leagueFilter = MY_TEAMS }
+                if (b.mine.isNotEmpty()) LeagueRow(ts("My teams", "league_list"), b.mine.size, leagueFilter == MY_TEAMS, "sports_league_mine", androidx.compose.material.icons.Icons.Rounded.Star) { leagueFilter = MY_TEAMS }
                 b.leagues.forEach { (league, games) -> LeagueRow(t(league.name), games.size, leagueFilter == league.id, "sports_league_${league.id}") { leagueFilter = league.id } }
             }
         }

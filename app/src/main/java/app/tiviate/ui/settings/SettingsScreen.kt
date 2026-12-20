@@ -540,12 +540,12 @@ private fun SectionTiles(modifier: Modifier, header: @Composable () -> Unit = {}
 /** A tile's second line: the section's current value where one says it all, else what it holds (texts already translated). */
 private fun sectionSummary(s: Section, settings: AppSettings): String? = when (s) {
     Section.GENERAL -> settings.language?.let { tag -> app.tiviate.ui.I18n.LANGUAGES.firstOrNull { it.first == tag }?.second } ?: t("TV's language")
-    Section.GUIDE -> t("TV guide sources")
+    Section.GUIDE -> ts("TV guide sources", "section_tile_guide")
     Section.SPORTS -> if (settings.showSports) t("On") else t("Off")
     Section.APPEARANCE -> settings.accent.label
     Section.PLAYER -> settings.bufferPreset.label
     Section.PROFILES -> if (settings.profiles) t("On") else t("Off")
-    Section.SYNC -> ts("Sync between devices", "section_list")
+    Section.SYNC -> ts("Sync between devices", "section_tile_sync")
     Section.OTHER -> t("Recent channels")
     Section.ABOUT -> BuildConfig.VERSION_NAME
     Section.CHANNELS -> t("TV guide sources")
@@ -715,7 +715,7 @@ private fun KidsGroupsDialog(profile: app.tiviate.data.db.ProfileEntity, onDone:
     }
     app.tiviate.ui.player.ChoiceDialog(
         tf("Groups for %s", profile.name),
-        listOf(app.tiviate.ui.player.Choice(tf("Done (%d chosen)", picked.size), false) {
+        listOf(app.tiviate.ui.player.Choice(tfs("Done (%d chosen)", "kids_groups", picked.size), false) {
             scope.launch { graph.profiles.setAllowed(profile.id, picked); onDone() }
         }) + groups.map { (key, label) ->
             app.tiviate.ui.player.Choice(label, key in picked) { picked = if (key in picked) picked - key else picked + key }
@@ -776,12 +776,12 @@ internal fun ApiKeysSection() {
                             app.tiviate.data.MetaRepository.KeyCheck.Works -> t("Key works") to Tokens.Cyan
                             app.tiviate.data.MetaRepository.KeyCheck.Rejected -> t("Key not accepted") to Tokens.Danger
                             app.tiviate.data.MetaRepository.KeyCheck.Missing -> t("No key") to Tokens.TextSecondary
-                            is app.tiviate.data.MetaRepository.KeyCheck.Failed -> tf("Couldn't check: %s", r.message) to Tokens.Danger
+                            is app.tiviate.data.MetaRepository.KeyCheck.Failed -> tfs("Couldn't check: %s", "api_key_service", r.message) to Tokens.Danger
                         }
                         StatePill(text, color, "apikeys_result_${service.name.lowercase()}")
                     }
                 }
-                TvTextField(t("Paste or type the key"), field.first, field.second, tag = "apikeys_${service.name.lowercase()}", hint = name, password = true)
+                TvTextField(ts("Paste or type the key", "api_key_service"), field.first, field.second, tag = "apikeys_${service.name.lowercase()}", hint = name, password = true)
             }
         }
         if (app.tiviate.BuildConfig.SEDATE) {
@@ -1259,7 +1259,7 @@ internal fun RemoteSection() {
         NavRow(t("Option cards (show, hide, order)"), { SettingsMemory.openedFrom = "option_cards"; nav.push(Screen.OptionCards) }, tag = "setting_option_cards", modifier = pageRow("option_cards"))
         }
         Part("r_buttons") {
-        NavRow(t("Remote buttons"), { SettingsMemory.openedFrom = "remote_buttons"; nav.push(Screen.RemoteButtonSettings) }, tag = "setting_remote_buttons", modifier = pageRow("remote_buttons"))
+        NavRow(ts("Remote buttons", "settings_row"), { SettingsMemory.openedFrom = "remote_buttons"; nav.push(Screen.RemoteButtonSettings) }, tag = "setting_remote_buttons", modifier = pageRow("remote_buttons"))
         }
     }
 }
@@ -1939,7 +1939,7 @@ internal fun SportsSection() {
                     }, tag = "setting_league_${l.id}")
                 }
             }
-            Heading(t("Teams you follow"))
+            Heading(ts("Teams you follow", "sports_heading"))
             if (shownTeams.isEmpty()) Caption(t("None yet: in Sports, hold OK on a game to follow a team."))
             shownTeams.forEach { team ->
                 val league = app.tiviate.core.sports.Leagues.byId(team.league)?.name?.let(::t) ?: team.league
@@ -2340,7 +2340,7 @@ internal fun OtherSection() {
         }
         // Sedate TV (round 6): Clear history asks first, with the focus on Cancel.
         var confirmClear by remember { mutableStateOf(false) }
-        NavRow(if (done) t("History cleared") else t("Clear history"), { if (!done) confirmClear = true }, tag = "clear_history", destructive = true)
+        NavRow(if (done) ts("History cleared", "settings_recent") else ts("Clear history", "settings_recent"), { if (!done) confirmClear = true }, tag = "clear_history", destructive = true)
         if (confirmClear) ConfirmQuestion(
             t("Clear the Channel History?"), t("The list of recently watched channels for this playlist is emptied."), t("Clear"), "clear_history_question",
             onConfirm = { confirmClear = false; settings.activePlaylistId?.let { pid -> scope.launch { graph.playlists.clearHistory(pid); done = true } } },
@@ -2609,7 +2609,7 @@ internal fun RestoreBackupDialog(uri: android.net.Uri, onClose: () -> Unit) {
     app.tiviate.ui.organise.DialogFrame(t("Restore this backup?"), "restore_backup_dialog", onDismiss = { onClose() }) {
         Caption(
             when {
-                failed -> t("Couldn't read this backup")
+                failed -> ts("Couldn't read this backup", "restore_dialog")
                 busy -> t("Restoring… loading your channels")
                 else -> t("It replaces the playlists, favourites and settings on this TV.")
             },

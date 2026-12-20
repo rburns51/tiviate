@@ -73,6 +73,7 @@ import app.tiviate.ui.player.PlayerViewModel
 import app.tiviate.ui.player.Toast
 import app.tiviate.ui.player.VideoSlot
 import app.tiviate.ui.t
+import app.tiviate.ui.tfs
 import app.tiviate.ui.tf
 import app.tiviate.ui.theme.Tokens
 import kotlinx.coroutines.delay
@@ -196,7 +197,7 @@ fun PhoneHome() {
             LaunchedEffect(found) { vm.loadNowNext(found.mapNotNull { it.epgRef }) }
             Box(Modifier.weight(1f).fillMaxWidth().background(Tokens.Background)) {
                 if (q.isNotEmpty() && found.isEmpty()) Text(
-                    tf("Nothing found for “%s”", q), modifier = Modifier.align(Alignment.TopCenter).padding(24.dp).testTag("phone_channel_search_none"),
+                    tfs("Nothing found for “%s”", "phone_channels", q), modifier = Modifier.align(Alignment.TopCenter).padding(24.dp).testTag("phone_channel_search_none"),
                     style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize),
                 )
                 LazyColumn(Modifier.fillMaxSize().testTag("phone_channel_search_results"), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
