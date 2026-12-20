@@ -15,6 +15,10 @@ data class XmltvProgramme(
     val episode: String?,
     /** `<new/>`: a first showing (the guide marks it "New"). */
     val isNew: Boolean = false,
+    /** `<live/>`: shown as it happens (a game, but also a live studio show or newscast). */
+    val isLive: Boolean = false,
+    /** `<episode-num system="event_uid">`: the game's id in the guide ("s:20~l:28~e:401873139"). */
+    val eventUid: String? = null,
 ) {
     companion object { const val CATEGORY_SEPARATOR = "\u001F" }
 }

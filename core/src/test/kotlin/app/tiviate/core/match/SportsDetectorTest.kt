@@ -55,4 +55,15 @@ class SportsDetectorTest {
         assertTrue(SportsDetector.isMatchup("Lakers @ Celtics", sportsChannel = false))
         assertFalse(SportsDetector.isMatchup("Inter - Milan", sportsChannel = false))
     }
+
+    /** Some guides call every recurring programme a series, games too: a matchup or the live mark still says game. */
+    @Test
+    fun aGameCalledASeriesIsStillSport() {
+        assertTrue(sport("NFL Football\nNew England Patriots at Kansas City Chiefs", "Sports", "Football", "Series", channel = "ABC 2"))
+        assertEquals(SportsDetector.Verdict.YES, SportsDetector.verdict("PGA Tour Golf", listOf("Sports", "Series"), live = true))
+        assertFalse(sport("NFL Films Presents", "Sports", "Series", channel = "ABC 2"))
+        assertFalse(sport("Ted Lasso", "Comedy", "Series", channel = "Beacon Sports"))
+        assertTrue(SportsDetector.mayBeSportCategory(listOf("Sports", "Series")))
+        assertFalse(SportsDetector.isSportCategory(listOf("Sports", "Series")))
+    }
 }

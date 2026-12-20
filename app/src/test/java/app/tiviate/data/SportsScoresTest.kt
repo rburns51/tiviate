@@ -173,6 +173,29 @@ class SportsScoresTest {
         assertEquals(listOf("US: CBS (WCBS) New York" to Seen.MAYBE), game.channels.map { it.channel.name to it.seen })
     }
 
+    /** The guide's own ESPN id for a game beats names: SHOWING IT first, and the same game at that slot under other names too. */
+    @Test
+    fun theGuidesEspnIdBeatsAGuessByNames() = runBlocking {
+        scoresOn("football/nfl")
+        val (pid, src) = playlist()
+        channels(pid, "Alpha" to "$src:a", "Beta" to "$src:b", "Gamma" to "$src:c", "Delta" to "$src:d")
+        db.epg().insertProgrammes(
+            listOf(
+                programme("$src:a", "NFL Football", now - 40 * MIN, subtitle = "Patriots at Chargers"),
+                programme("$src:b", "LIVE: NFL\nPats at LA", now - 40 * MIN).copy(eventUid = "s:20~l:28~e:401873139", isLive = true),
+                // Not named as ESPN does, but the same game as Beta's at the same time.
+                programme("$src:c", "Football Night\nPats at LA", now - 40 * MIN).copy(isLive = true),
+                // An ESPN+ id is not a scoreboard's.
+                programme("$src:d", "LIVE: NFL\nPats at LA", now - 40 * MIN).copy(eventUid = "s:espn_plus~l:espn_plus~e:4f0c1a2b-401873139x", isLive = true),
+            ),
+        )
+        answers["football/nfl|20261129"] = day(event("401873139", at = now - 30 * MIN, home = CHARGERS, away = PATRIOTS, state = "in"))
+        val board = scores.board(pid, SportsDay.TODAY)!!
+        val game = board.leagues.single().second.single()
+        assertEquals(listOf("Beta" to Seen.SURE, "Alpha" to Seen.SURE, "Gamma" to Seen.SURE), game.channels.map { it.channel.name to it.seen })
+        assertEquals(game.channels.map { it.programme!!.id }.toSet(), board.seenProgrammes)
+    }
+
     @Test
     fun aFailedRefreshKeepsTheLastScores() = runBlocking {
         scoresOn("soccer/eng.1")

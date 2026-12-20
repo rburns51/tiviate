@@ -259,6 +259,8 @@ class EpgSyncer(
                 episode = p.episode,
                 generation = generation,
                 isNew = p.isNew,
+                isLive = p.isLive,
+                eventUid = p.eventUid,
             )
             count++
             if (buffer.size >= BATCH) flush()

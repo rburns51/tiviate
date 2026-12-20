@@ -210,6 +210,10 @@ data class ProgrammeEntity(
     val generation: Int,
     /** The guide's `<new/>`: a first showing, marked "New". */
     @ColumnInfo(defaultValue = "0") val isNew: Boolean = false,
+    /** The guide's `<live/>`: shown as it happens (a game, but also a live studio show or newscast). */
+    @ColumnInfo(defaultValue = "0") val isLive: Boolean = false,
+    /** The guide's id for a game (`<episode-num system="event_uid">`): the same game on two channels has the same one. */
+    val eventUid: String? = null,
 )
 
 /** A channel as Smart Match's index reads it. */

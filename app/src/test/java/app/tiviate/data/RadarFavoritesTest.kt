@@ -96,15 +96,47 @@ class RadarFavoritesTest {
         assertEquals(0, r.count(ProgrammeKind.KIDS))
     }
 
-    /** The cap of shows per list comes after the favourites: one far down a busy list still shows. */
+    /** The cap of shows per list comes after the favourites: one far down a busy list still shows, in its place by start. */
     @Test
     fun theCapComesAfterTheFavourites() {
         val others = (1..100).map { ProgrammeHit(show(it.toLong(), "Other $it", at + it * 60_000L), channel("Other $it", it + 1)) }
         val fav = ProgrammeHit(show(500, "Fav Late", at + 110 * 60_000L), channel("Fav", 200))
         val r = RadarNow(emptyList(), others + fav, emptyMap(), setOf("Fav"))
         assertEquals(60, r.of(null).soon.size)
-        assertFalse(r.of(null).soon.any { it.programme.title == "Fav Late" })
+        assertEquals("Fav Late", r.of(null).soon.last().programme.title)
         assertEquals(listOf("Fav Late"), r.of(null, favoritesOnly = true).soon.map { it.programme.title })
+    }
+
+    /** Of a busy list, the best shows fill the places (a live game on many stations first), then read by start. */
+    @Test
+    fun theBestShowsFillThePlacesInTheirOrder() {
+        val others = (1..100).map { ProgrammeHit(show(it.toLong(), "Other $it", at + it * 60_000L), channel("Other $it", it + 1)) }
+        val game = ProgrammeHit(show(500, "Game", at + 100 * 60_000L), channel("Sport", 300))
+        val tiers = others.associate { it.programme.id to app.tiviate.core.match.RadarRank.SHOW } + (500L to app.tiviate.core.match.RadarRank.LIVE_GAME)
+        val r = RadarNow(emptyList(), others + game, tiers = tiers, carriers = mapOf(90L to 5))
+        val soon = r.of(null).soon
+        assertTrue(soon.any { it.programme.title == "Game" } && soon.any { it.programme.title == "Other 90" })
+        assertEquals(soon.sortedBy { it.programme.startMs }, soon)
+        assertEquals("Other 1", soon.first().programme.title)
+        assertEquals(5, r.carriers(soon.first { it.programme.id == 90L }))
+    }
+
+    /** The same show on many stations is one row, on the best placed one; placeholders are left out. */
+    @Test
+    fun oneRowPerShowAndNoPlaceholders() = runBlocking {
+        val (pid, src) = playlist()
+        db.channels().insertAll(listOf(channel("A", 1, pid, "$src:a"), channel("B", 2, pid, "$src:b"), channel("C", 3, pid, "$src:c")))
+        db.epg().insertProgrammes(
+            listOf(
+                ProgrammeEntity(sourceId = src, epgRef = "$src:b", startMs = at + 60_000L, stopMs = at + hour, title = "NFL Football\nRavens at Steelers", description = "(HD) Game.", generation = 0),
+                ProgrammeEntity(sourceId = src, epgRef = "$src:a", startMs = at + 60_000L, stopMs = at + hour, title = "NFL Football \u1D3A\u1D49\u02B7\nRavens at Steelers", description = "Game.", generation = 0),
+                ProgrammeEntity(sourceId = src, epgRef = "$src:c", startMs = at + 60_000L, stopMs = at + hour, title = "Signing Off", generation = 0),
+            ),
+        )
+        val found = RadarFinder(db, clock = { at }).find(pid)
+        assertEquals(listOf("A"), found.soon.map { it.channel.name })
+        assertEquals(2, found.carriers(found.soon.single()))
+        assertEquals(1, found.count(null))
     }
 
     @Test

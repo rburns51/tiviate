@@ -68,6 +68,8 @@ class XmltvParser(
         var episode: String? = null
         var episodeIsOnscreen = false
         var isNew = false
+        var isLive = false
+        var eventUid: String? = null
         val depth = p.depth
         while (true) {
             val e = p.next()
@@ -80,10 +82,15 @@ class XmltvParser(
                 "category" -> readText(p).takeIf { it.isNotEmpty() }?.let { categories += it }
                 "icon" -> if (icon == null) icon = p.getAttributeValue(null, "src")?.trim()?.ifEmpty { null }
                 "new" -> isNew = true
+                "live" -> isLive = true
                 "episode-num" -> {
-                    val onscreen = p.getAttributeValue(null, "system") == "onscreen"
+                    val system = p.getAttributeValue(null, "system")
+                    val onscreen = system == "onscreen"
                     val text = readText(p).ifEmpty { null }
-                    if (text != null && (episode == null || (onscreen && !episodeIsOnscreen))) {
+                    // A game's ids are not an episode: Radar would call the game a series.
+                    if (system == EVENT_UID) {
+                        if (eventUid == null) eventUid = text
+                    } else if (system !in GAME_IDS && text != null && (episode == null || (onscreen && !episodeIsOnscreen))) {
                         episode = text
                         episodeIsOnscreen = onscreen
                     }
@@ -107,6 +114,8 @@ class XmltvParser(
             iconUrl = icon,
             episode = episode,
             isNew = isNew,
+            isLive = isLive,
+            eventUid = eventUid,
         )
         if (stop == null || stop <= start) openEnded[channel] = prog else emit(prog, handler)
     }
@@ -137,6 +146,9 @@ class XmltvParser(
 
     private companion object {
         const val ONE_HOUR = 3_600_000L
+        const val EVENT_UID = "event_uid"
+        /** `<episode-num>` systems that name a game or its teams, never an episode. */
+        val GAME_IDS = setOf(EVENT_UID, "home_team_uid", "away_team_uid")
         const val RELAXED = "http://xmlpull.org/v1/doc/features.html#relaxed"
     }
 }

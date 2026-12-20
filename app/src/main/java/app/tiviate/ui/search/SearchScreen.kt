@@ -197,8 +197,13 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
             while (true) {
                 val pid = graph.settings.settings.first().activePlaylistId
                 if (radar) radarNow = pid?.let { graph.channels.radar(it) } ?: app.tiviate.data.RadarNow(emptyList(), emptyList())
-                else if (sports || sportsShown) games = pid?.let { graph.channels.sports(it) } ?: SportsNow(emptyList(), emptyList())
-                if (showBoard) board = graph.scores.board(pid, day)
+                val teams = app.tiviate.data.SportsScores.followed(graph.settings.latest).map { t -> t.name }
+                // The guide's games at once; with the board (scores on) again, joined with ESPN's games of the day.
+                if (!radar && (sports || sportsShown)) games = pid?.let { graph.channels.sports(it, teams, board?.takeIf { day == SportsDay.TODAY }) } ?: SportsNow(emptyList(), emptyList())
+                if (showBoard) {
+                    board = graph.scores.board(pid, day)
+                    if (!radar && (sports || sportsShown) && day == SportsDay.TODAY && pid != null) games = graph.channels.sports(pid, teams, board)
+                }
                 delay(30_000)
             }
         }
@@ -367,7 +372,8 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
         menu = g
     }
 
-    fun hits(list: List<SportsGame>) = list.map { ProgrammeHit(it.programme, it.channels.first()) }
+    // A game's card says who plays on one line, not the guide's two ("LIVE: NFL" over "Patriots at Chiefs").
+    fun hits(list: List<SportsGame>) = list.map { ProgrammeHit(it.programme.copy(title = it.title), it.channels.first()) }
 
     fun playArchive(hit: app.tiviate.data.ProgrammeHit) {
         val p = hit.programme
@@ -448,7 +454,7 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
                 ?: bb.mine.firstOrNull { it.game.state == GameState.PRE } ?: all.firstOrNull { it.game.state == GameState.PRE } ?: all.firstOrNull()
         }
         // No game from the scores (still loading, none that day): the guide's first sport on now, so the top is never empty.
-        val hit = focusedHit ?: if (big == null) games?.onNow?.firstOrNull()?.let { ProgrammeHit(it.programme, it.channels.first()) } else null
+        val hit = focusedHit ?: if (big == null) games?.onNow?.firstOrNull()?.let { ProgrammeHit(it.programme.copy(title = it.title), it.channels.first()) } else null
         if (big == null && hit == null && current == null) return
         Row(Modifier.fillMaxWidth().padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = Tokens.SafeMargin).height(166.dp), horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 10.dp else 16.dp)) {
             when {
@@ -605,8 +611,9 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
                     sports && !withBoard && found.onNow.isEmpty() && found.events.isEmpty() && (found.later.isEmpty() || liveOnly) ->
                         Text(t("No sports in your TV guide right now. Games show here when the guide lists them."), style = secondary)
                     else -> {
-                        val onNow = found.onNow.filter { it.programme.id !in seen }
-                        val later = if (liveOnly) emptyList() else found.later.filter { it.programme.id !in seen }
+                        // A card stands for the game on all its channels: gone when the board shows any of them.
+                        val onNow = found.onNow.filter { g -> g.programmeIds.none(seen::contains) }
+                        val later = if (liveOnly) emptyList() else found.later.filter { g -> g.programmeIds.none(seen::contains) }
                         ProgrammeSection(t("Sports on now"), hits(onNow), "sports_now", withDay = false, first = firstGame, onFocus = { focusedHit = it; focusedGame = null }) { hit ->
                             watch(onNow.first { it.programme.id == hit.programme.id })
                         }
