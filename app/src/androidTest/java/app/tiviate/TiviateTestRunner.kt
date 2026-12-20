@@ -17,6 +17,8 @@ class TiviateTestRunner : AndroidJUnitRunner() {
     override fun onCreate(arguments: Bundle) {
         if (arguments.getString("phone") != "true") forcedFormFactor = FormFactor.TV
         if (arguments.getString("style") == "minimalist") forcedUiStyle = UiStyle.MINIMALIST
+        // Sedate TV's new bar on a TV has its own tests (SedatePlayerBarTest); the others keep testing the older panel.
+        app.tiviate.ui.player.forcedOldOptionsPanel = true
         super.onCreate(arguments)
     }
 }

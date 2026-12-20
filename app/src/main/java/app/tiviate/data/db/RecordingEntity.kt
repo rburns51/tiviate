@@ -41,6 +41,8 @@ interface RecordingDao {
     @Query("SELECT * FROM recording WHERE status IN ('scheduled', 'recording') ORDER BY startMs") fun observeActive(): Flow<List<RecordingEntity>>
     @Query("UPDATE recording SET status = :status, error = :error WHERE id = :id") suspend fun setStatus(id: Long, status: String, error: String? = null)
     @Query("UPDATE recording SET path = :path, bytes = :bytes WHERE id = :id") suspend fun setFile(id: Long, path: String?, bytes: Long)
+    /** Sedate TV: a recording made to run longer (the fullscreen bar's "Add 30 min"). */
+    @Query("UPDATE recording SET stopMs = :stopMs WHERE id = :id") suspend fun setStop(id: Long, stopMs: Long)
     @Query("DELETE FROM recording WHERE id = :id") suspend fun delete(id: Long)
     @Query("SELECT * FROM recording WHERE playlistId = :playlistId AND stableKey = :stableKey") suspend fun forChannel(playlistId: Long, stableKey: String): List<RecordingEntity>
 }

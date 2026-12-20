@@ -91,6 +91,8 @@ class StreamRecorder(
     private val pause: suspend (Long) -> Unit = { delay(it) },
     // Sedate TV (dvr-connection): a plain stream's connection is shared with the rewind buffer of the channel watched.
     private val share: StreamShare = StreamShare.shared,
+    /** Sedate TV: the end as it stands now, later than the one it started with once the viewer has made the recording longer. */
+    private val later: (Long) -> Long = { it },
 ) {
     /**
      * Records [url] until [untilMs]. [open] creates the file once the format is known ("ts" or "mp4");
@@ -149,7 +151,7 @@ class StreamRecorder(
             total += n
         }
         try {
-            while (clock() < untilMs) {
+            while (clock() < later(untilMs)) {
                 coroutineContext.ensureActive()
                 val chunk = try {
                     // Waits a moment at most, so the end time is kept even while the provider sends nothing.
@@ -161,7 +163,7 @@ class StreamRecorder(
                     continue
                 }
                 if (chunk === ENDED) throw IOException("The stream kept stopping")
-                if (chunk.atMs >= untilMs) break
+                if (chunk.atMs >= later(untilMs)) break
                 if (chunk.newConnection) { gate.start(); list?.newConnection() }
                 gate.write(chunk.bytes, chunk.offset, chunk.length)
                 onProgress(total)
@@ -278,14 +280,14 @@ class StreamRecorder(
                 }
                 for (segment in media.segments) {
                     if (segment.sequence <= lastSequence) continue
-                    if (clock() >= untilMs) return total
+                    if (clock() >= later(untilMs)) return total
                     val at = total
                     total += runCatching { copy(segment.uri, userAgent, headers, o) }.getOrElse { 0L }
                     list?.segment(at, total - at, segment.durationMs * 1000) // Sedate TV (watch while recording)
                     lastSequence = segment.sequence
                     onProgress(total)
                 }
-                if (media.ended || clock() >= untilMs) return total
+                if (media.ended || clock() >= later(untilMs)) return total
                 pause((media.targetDurationMs / 2).coerceIn(1_000, 6_000))
                 text = try {
                     getText(playlistUrl, userAgent, headers).also { failures = 0 }
@@ -311,7 +313,7 @@ class StreamRecorder(
             try {
                 return attempt()
             } catch (e: IOException) {
-                if ((e is HttpStatusException && !e.passing) || ++failures > MAX_FAILURES || clock() >= untilMs) throw e
+                if ((e is HttpStatusException && !e.passing) || ++failures > MAX_FAILURES || clock() >= later(untilMs)) throw e
             }
             pause(RETRY_MS)
         }

@@ -491,8 +491,63 @@ val OPTION_CARD_TITLES = mapOf(
 )
 
 /** Which option cards show in the fullscreen options, and in what order. */
+/** Sedate TV's bar on a TV has three more buttons than the option cards, and a place for each: the bar, Advanced, or hidden. */
+private val BAR_TITLES = OPTION_CARD_TITLES + mapOf("option_recent" to "Recent", "option_advanced" to "Advanced", "option_sources" to "Sources", "option_playpause" to "Pause / Back to Live")
+
+/** The next place for a bar button on OK: the bar, then inside Advanced, then hidden. Advanced itself is shown or hidden. */
+internal fun nextBarPlace(tag: String, advanced: Set<String>, hidden: Set<String>): Pair<Set<String>, Set<String>> = when {
+    tag == "option_advanced" -> advanced to (if (tag in hidden) hidden - tag else hidden + tag)
+    tag in hidden -> (advanced - tag) to (hidden - tag)
+    tag in advanced -> (advanced - tag) to (hidden + tag)
+    else -> (advanced + tag) to hidden
+}
+
+/** Sedate TV on a TV: where each button of the fullscreen bar is (the bar, inside Advanced, hidden), and their order. */
+@Composable
+private fun BarButtonsScreen() {
+    val graph = LocalGraph.current
+    val scope = rememberCoroutineScope()
+    val settings by graph.settings.settings.collectAsState(initial = app.tiviate.data.AppSettings())
+    var reorder by remember { mutableStateOf(false) }
+    fun title(tag: String) = app.tiviate.ui.player.SedateBar.title(tag, t(BAR_TITLES[tag] ?: tag))
+    val list = remember { mutableStateListOf<Pair<String, String>>() }
+    LaunchedEffect(reorder) { if (reorder) { list.clear(); list.addAll(settings.barCards.map { it to title(it) }) } }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(reorder) { if (!reorder) focusSoon(first) }
+    ManagerFrame(
+        t("Option cards"),
+        if (reorder) t("OK picks a card; Up/Down move it; Left/Right send it to the start or end; OK again puts it down.") else t("OK moves a button: in the bar, inside Advanced, or hidden."),
+        "option_cards",
+        actions = { ActionButton(if (reorder) t("Show or hide cards") else t("Change the order"), { reorder = !reorder }, tag = "cards_mode", modifier = Modifier.minimalTouchTarget()) },
+    ) {
+        if (reorder) {
+            ReorderList(list, onDrop = { ordered -> scope.launch { graph.settings.update { it.copy(barCards = ordered.map { p -> p.first }) } } })
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = ListFocusRoom) {
+                itemsIndexed(settings.barCards, key = { _, t -> t }) { i, tag ->
+                    val hidden = tag in settings.barHidden
+                    val place = if (hidden) t("Hidden") else if (tag in settings.barAdvanced) t("In Advanced") else t("In the bar")
+                    FocusSurface(
+                        onClick = { scope.launch { graph.settings.update { val (a, h) = nextBarPlace(tag, it.barAdvanced, it.barHidden); it.copy(barAdvanced = a, barHidden = h) } } },
+                        modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).managerDivider(i > 0).fillMaxWidth().managerRow().testTag("card_row_$tag"),
+                        container = Color.Transparent,
+                        shape = managerShape,
+                        scale = 1.01f,
+                    ) {
+                        Row(rowCentre().fillMaxWidth().padding(horizontal = managerPadH, vertical = managerPadV), verticalAlignment = Alignment.CenterVertically) {
+                            Text(title(tag), modifier = Modifier.weight(1f), style = TextStyle(color = if (hidden) Tokens.TextSecondary else Tokens.Text, fontSize = Tokens.BodySize))
+                            Text(place, style = TextStyle(color = if (hidden) Tokens.TextSecondary else Tokens.Cyan, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun OptionCardsScreen() {
+    if (app.tiviate.BuildConfig.SEDATE && app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.PHONE && !app.tiviate.ui.player.forcedOldOptionsPanel) { BarButtonsScreen(); return }
     val graph = LocalGraph.current
     val scope = rememberCoroutineScope()
     val settings by graph.settings.settings.collectAsState(initial = app.tiviate.data.AppSettings())

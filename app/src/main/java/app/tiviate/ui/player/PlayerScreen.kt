@@ -306,6 +306,95 @@ fun PlayerScreen() {
         )
     }
 
+    // Sedate TV's bar on a TV: the same buttons, with Recent as one button and the words the bar shows.
+    fun barItems(subtitle: String): List<OptionItem> {
+        val behind = SedateBar.behindMs(engine.seekInfo())
+        val time = android.text.format.DateFormat.getTimeFormat(context)
+        return optionItems(subtitle).filterNot { it.tag.startsWith("option_recent_") }.map { o ->
+            when (o.tag) {
+                "option_playpause" -> if (!playback.isPaused && behind > 0) o.copy(value = tf("%s behind", clock(behind))) else o
+                "option_record" -> recordingNow?.let { o.copy(title = t("Recording"), value = tf("Until %s", time.format(java.util.Date(it.stopMs)))) } ?: o
+                else -> o
+            }
+        } + listOfNotNull(
+            if (earlier.isNotEmpty()) OptionItem(SedateBar.RECENT, t("Recent"), if (earlier.size == 1) t("1 channel") else tf("%d channels", earlier.size)) {} else null,
+        )
+    }
+
+    // The lists three of its buttons lift above themselves: the viewer stays in the bar.
+    fun barPopups(): Map<String, BarPopup> {
+        val time = android.text.format.DateFormat.getTimeFormat(context)
+        fun at(ms: Long) = time.format(java.util.Date(ms))
+        fun cased(s: String) = app.tiviate.ui.search.headingCase(s)
+        val out = mutableMapOf<String, BarPopup>()
+        if (earlier.isNotEmpty()) {
+            out[SedateBar.RECENT] = BarPopup(
+                "recent_popup",
+                earlier.mapIndexed { i, c ->
+                    BarChoice("recent_${i + 1}", c.name, lead = if (settings.showChannelNumbers) "${c.number}" else null, detail = c.epgRef?.let(vm.nowNext::get)?.now?.title) {
+                        vm.close(); vm.playEarlier(c)
+                    }
+                },
+            )
+        }
+        out["option_sleep"] = BarPopup(
+            "sleep_popup", title = cased(t("Stop playing after")),
+            rows = listOf(BarChoice("sleep_off", t("Off"), mark = if (sleepMinutes == null) t("Set") else null) { SedateBar.sleepStep = null; graph.player.setSleepTimer(null) }) +
+                SLEEP_STEPS.map { m ->
+                    BarChoice("sleep_$m", cased(tf("%d min", m)), mark = if (sleepMinutes != null && SedateBar.sleepStep == m) t("Set") else null) {
+                        SedateBar.sleepStep = m
+                        graph.player.setSleepTimer(m)
+                        vm.showToast(tf("Tiviate will stop in %d min", m))
+                    }
+                },
+        )
+        val c = current
+        if (c != null && settings.recordingAllowed) {
+            fun record(title: String, until: Long) {
+                graph.appScope.launch { app.tiviate.data.record.Recordings.schedule(context, served ?: c, title, System.currentTimeMillis(), until) }
+                vm.showToast(tf("Recording until %s", at(until)))
+            }
+            val running = recordingNow
+            val now = System.currentTimeMillis()
+            val programme = c.epgRef?.let(vm.nowNext::get)?.now
+            val ends = programme?.stopMs?.takeIf { it > now + 5 * 60_000 }?.plus(app.tiviate.data.record.Recordings.lateMs(settings))
+            out["option_record"] = when {
+                // Recording: OK on the button must not end it by accident. The lowest row, the one focused, changes nothing.
+                running != null -> BarPopup(
+                    "recording_popup", fromBottom = true,
+                    rows = listOf(
+                        BarChoice("recording_keep", cased(t("Keep recording"))) {},
+                        BarChoice("recording_stop", cased(t("Stop recording"))) {
+                            graph.appScope.launch { app.tiviate.data.record.Recordings.stop(context, running.id) }
+                            vm.showToast(t("Recording stopped"))
+                        },
+                    ) + SedateBar.LONGER.map { m ->
+                        val until = running.stopMs + m * 60_000L
+                        BarChoice("recording_add_$m", cased(tf("Add %s", SedateBar.length(m))), mark = at(until)) {
+                            graph.appScope.launch { app.tiviate.data.record.Recordings.extend(context, running.id, until) }
+                            vm.showToast(tf("Recording until %s", at(until)))
+                        }
+                    },
+                )
+                // The programme on air: to its end, or longer for a game that runs over.
+                ends != null -> BarPopup(
+                    "record_popup", fromBottom = true,
+                    rows = SedateBar.recordEnds(ends).map { (m, until) ->
+                        BarChoice("record_$m", cased(if (m == 0) t("Until it ends") else tf("%s longer", SedateBar.length(m))), mark = at(until)) { record(programme.title, until) }
+                    },
+                )
+                // Nothing on air in the guide (or it ends within minutes): the viewer picks how long, an hour first.
+                else -> BarPopup(
+                    "record_popup", fromBottom = true, start = app.tiviate.data.record.CustomRecording.LENGTHS.indexOf(app.tiviate.data.record.CustomRecording.DEFAULT_LENGTH).coerceAtLeast(0),
+                    rows = app.tiviate.data.record.CustomRecording.LENGTHS.map { m ->
+                        BarChoice("record_$m", cased(SedateBar.length(m)), mark = at(now + m * 60_000L)) { record(programme?.title ?: c.name, System.currentTimeMillis() + m * 60_000L) }
+                    },
+                )
+            }
+        }
+        return out
+    }
+
     val kidsProfile by graph.profiles.kidsOn.collectAsStateWithLifecycle(false)
     // Settings → Remote buttons: an action of the viewer's for a button.
     fun runAction(action: String) {
@@ -725,7 +814,32 @@ fun PlayerScreen() {
             Overlay.Options -> {
                 val ch = current
                 val subtitle = remember(playback.channelKey, overlay) { engine.textTracks().firstOrNull { it.selected }?.label ?: t("Off") }
-                OptionsPanel(
+                // Sedate TV on a TV: its own bar (one line for progress and rewind, Advanced, lists above the buttons).
+                if (app.tiviate.BuildConfig.SEDATE && !phoneFullscreen && !forcedOldOptionsPanel) {
+                    // "0:48 behind" under Pause counts on by itself while the bar is up.
+                    val tick by androidx.compose.runtime.produceState(0) { while (true) { delay(1_000); value++ } }
+                    LaunchedEffect(earlier) { vm.loadNowNext(earlier.mapNotNull { it.epgRef }) }
+                    SedateOptionsBar(
+                        channel = ch,
+                        info = ch?.epgRef?.let(vm.nowNext::get),
+                        playback = playback,
+                        showNumber = settings.showChannelNumbers,
+                        requestInfo = { ref -> vm.loadNowNext(listOf(ref)) },
+                        options = remember(tick) { 0 }.let { barItems(subtitle) },
+                        order = settings.barCards,
+                        hidden = settings.barHidden,
+                        advanced = settings.barAdvanced,
+                        popups = barPopups(),
+                        focusTag = OptionFocus.restore(vm.lastOptionTag),
+                        engine = engine,
+                        catchup = catchup,
+                        number = bannerPlace.takeIf { ch?.id == bannerChannel?.id },
+                        source = if (settings.showPlaylistAndGroup) listOfNotNull(playlist?.name, ch?.groupName).joinToString("  ·  ").ifEmpty { null } else null,
+                        wrap = settings.wrapLists,
+                        onUse = { vm.lastOptionTag = it },
+                        onActivity = { lastInputAt = SystemClock.uptimeMillis() },
+                    )
+                } else OptionsPanel(
                     channel = ch,
                     info = ch?.epgRef?.let(vm.nowNext::get),
                     playback = playback,
