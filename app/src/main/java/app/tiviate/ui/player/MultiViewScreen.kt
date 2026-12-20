@@ -693,8 +693,9 @@ private fun Tile(
                 .background(Tokens.Scrim, Tokens.SmallShape).padding(horizontal = if (Tokens.minimal) 6.dp else 8.dp, vertical = if (Tokens.minimal) 3.dp else 4.dp),
             style = TextStyle(color = if (selected) Tokens.Selector else Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium),
         )
-        // The sound is on another picture than the selected one: that picture says so.
-        if (audible && !selected && choice != null) {
+        // The picture with the sound says so. Sedate box-fixes (P4): also while it is the selected one (the sound
+        // follows the selection, so with "not the selected one" the mark almost never showed).
+        if (audible && choice != null) {
             val sound = t("Sound")
             androidx.tv.material3.Icon(
                 androidx.compose.material.icons.Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = sound, tint = Tokens.Text,

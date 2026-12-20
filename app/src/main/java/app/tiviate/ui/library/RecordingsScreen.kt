@@ -184,7 +184,8 @@ fun RecordingsScreen() {
                     return@itemsIndexed
                 }
                 Column(moving.fillMaxWidth().testTag("recording_$i").onFocusChanged { if (it.hasFocus) focusedId = r.id }, verticalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 3.dp else 6.dp)) {
-                    Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium))
+                    // Sedate box-fixes (P4): without the guide's raised "New" (recordings made before it was left out).
+                    Text(app.tiviate.data.record.GuideTitle.plain(r.title), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium))
                     val time = android.text.format.DateFormat.getMediumDateFormat(context).format(java.util.Date(r.startMs)) + " " +
                         android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(r.startMs))
                     val size = if (r.bytes > 0) "  ·  " + android.text.format.Formatter.formatShortFileSize(context, r.bytes) else ""
@@ -195,14 +196,17 @@ fun RecordingsScreen() {
                     // Minimalist: the status line keeps Tokens.Gap * 2 from the buttons (the column's own gap is 3 dp).
                     Row(if (Tokens.minimal) Modifier.padding(top = Tokens.Gap * 2 - 3.dp) else Modifier, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         val firstModifier = Modifier.focusRequester(focusOf(r.id))
+                        // Sedate box-fixes (P4): Play is filled (amber) on the row the focus is in only: on every row the
+                        // next row's filled Play looked like the focus.
+                        val lead = focusedId == r.id
                         // Holding OK (a long touch) on a recording starts select mode with it ticked.
                         val hold: (() -> Unit)? = if (RecordingsList.selectable(r)) ({ startSelect(r) }) else null
                         when (r.status) {
-                            RecordingStatus.DONE -> RecordingButton(t("Play"), { play(r) }, hold, firstModifier, primary = true, tag = "recording_play_$i")
+                            RecordingStatus.DONE -> RecordingButton(t("Play"), { play(r) }, hold, firstModifier, primary = lead, tag = "recording_play_$i")
                             RecordingStatus.RECORDING -> {
                                 // Sedate TV: Play while it records, once its first seconds are written (r.bytes changes every few seconds).
                                 val growing = if (r.url == null) remember(r.id, r.bytes) { app.tiviate.data.record.RecordingList.playable(Recordings.listRoot(context), r.id) } else null
-                                growing?.let { ActionButton(t("Play"), { playGrowing(r, it) }, firstModifier, primary = true, tag = "recording_play_$i") }
+                                growing?.let { ActionButton(t("Play"), { playGrowing(r, it) }, firstModifier, primary = lead, tag = "recording_play_$i") }
                                 ActionButton(if (r.url != null) t("Stop download") else t("Stop recording"), { graph.appScope.launch { Recordings.stop(context, r.id) } }, if (growing == null) firstModifier else Modifier, tag = "recording_stop_$i")
                             }
                             RecordingStatus.SCHEDULED -> RecordingButton(t("Cancel"), { graph.appScope.launch { Recordings.stop(context, r.id) } }, hold, firstModifier, tag = "recording_cancel_$i")

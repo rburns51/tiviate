@@ -32,4 +32,13 @@ class SeekBarTest {
         assertEquals("an archived programme", true, behindLive(SeekInfo(5_000, 3_600_000, false), archive = true))
         assertEquals("nothing to seek", false, behindLive(null, archive = false))
     }
+
+    /** Sedate box-fixes (P4): the Pause card said "Live" 20 to 60 s behind; it now says what the bar says. */
+    @Test
+    fun thePauseCardSaysHowFarBehindLiveItIs() {
+        assertEquals("−0:21", liveCardValue(SeekInfo(positionMs = 1_779_000, durationMs = 1_800_000, live = true, rewound = true)))
+        assertEquals("Live", liveCardValue(SeekInfo(1_795_000, 1_800_000, true)))
+        assertEquals("Live", liveCardValue(null))
+        assertEquals("a film has no live line", "Live", liveCardValue(SeekInfo(5_000, 60_000, false)))
+    }
 }

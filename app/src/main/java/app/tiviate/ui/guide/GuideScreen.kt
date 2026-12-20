@@ -499,6 +499,9 @@ private fun GuideScreenBody() {
             settled.value = SettledFocus(channel, listed?.let { FocusBlock(it.startMs, it.stopMs, it) } ?: state.focused.takeIf { !listView }, listView)
         }
     }
+    // Sedate box-fixes (P4): an empty group (no favourites yet) has no channel to tell about; the details kept the
+    // playing channel's ("ABC 2 ATLANTA GA (WSB)" over an empty Favorites, Google TV Streamer, 12/19).
+    LaunchedEffect(loadedEmpty, listView) { if (loadedEmpty && !listView) settled.value = SettledFocus(null, null, false) }
     // The list starts on what is on now and keeps the selected programme in view.
     LaunchedEffect(listProgrammes) {
         if (listView && listIndex < 0 && listProgrammes.isNotEmpty()) {
@@ -833,6 +836,8 @@ private fun GuideScreenBody() {
             // Sedate TV (guide polish): the details follow the focus once it settles (a moment after a press, and after a
             // hold lets go), in a scope of their own, so moving through the guide never redraws the top of the screen.
             SettledDetails(settled, Modifier.weight(1f)) { f, m ->
+                // Sedate box-fixes (P4): an empty group: no details at all.
+                if (f != null && f.channel == null && f.block == null && !f.list) { Box(m); return@SettledDetails }
                 val waiting = f == null || !f.list && f.channel?.epgRef?.let { !vm.programmes.containsKey(it) } == true
                 FocusDetails(f?.block, f?.channel, now, m, description = !settings.guideSmallPreview, loading = waiting)
             }

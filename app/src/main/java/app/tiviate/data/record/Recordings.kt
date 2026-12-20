@@ -58,7 +58,7 @@ object Recordings {
         val graph = (context.applicationContext as TiviateApp).graph
         val id = graph.db.recordings().insert(
             RecordingEntity(
-                playlistId = channel.playlistId, stableKey = channel.stableKey, channelName = channel.name, title = title,
+                playlistId = channel.playlistId, stableKey = channel.stableKey, channelName = channel.name, title = GuideTitle.plain(title), // Sedate box-fixes (P4)
                 startMs = startMs, stopMs = stopMs, status = RecordingStatus.SCHEDULED,
             ),
         )
@@ -156,8 +156,11 @@ object Recordings {
     internal suspend fun endCutShort(dao: app.tiviate.data.db.RecordingDao, r: RecordingEntity, file: File?, empty: String, why: String? = null) {
         val bytes = file?.takeIf { it.isFile }?.length() ?: 0L
         dao.setFile(r.id, file?.takeIf { it.isFile }?.path ?: r.path, bytes)
-        if (bytes > 0 && r.url == null) dao.setStatus(r.id, RecordingStatus.DONE)
-        else dao.setStatus(r.id, empty, if (empty == RecordingStatus.FAILED) why ?: t("Recording failed") else null)
+        if (bytes > 0 && r.url == null) {
+            dao.setStatus(r.id, RecordingStatus.DONE)
+            // Sedate box-fixes (P4): its real length ends where its file was last written.
+            file?.lastModified()?.takeIf { it > r.startMs }?.let { dao.endedEarly(r.id, it) }
+        } else dao.setStatus(r.id, empty, if (empty == RecordingStatus.FAILED) why ?: t("Recording failed") else null)
     }
 
     /**
@@ -198,7 +201,7 @@ object Recordings {
     internal fun fileName(r: RecordingEntity): String {
         val date = SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.ROOT).format(Date(r.startMs))
         val end = " - $date (${r.id})"
-        val head = "${cutToBytes(r.channelName, CHANNEL_BYTES).trim()} - ${r.title}".replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
+        val head = "${cutToBytes(GuideTitle.plain(r.channelName), CHANNEL_BYTES).trim()} - ${GuideTitle.plain(r.title)}".replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
         return cutToBytes(head, NAME_BYTES - end.toByteArray(Charsets.UTF_8).size).trim() + end
     }
 
@@ -291,6 +294,7 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
         var file: File? = earlier
         var bytes = before
+        var endedHere = false // Sedate box-fixes (P4): the recording ended in this run (see endedEarly below)
         var lastSaved = 0L
         // Sedate TV: what earlier passes saved (RecordingResume: the stream went away and came back), and whether the row says it waits.
         var base = before
@@ -349,7 +353,9 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
             seal()
             dao.setFile(id, file?.path, bytes)
             dao.setStatus(id, if (bytes > 0) RecordingStatus.DONE else RecordingStatus.FAILED, if (bytes > 0) null else t("Nothing was received from the channel"))
+            endedHere = true
         } catch (e: StoppedByViewer) {
+            endedHere = true
             // Stopped: it ends here (a queued download's queue goes on); a recording keeps what it has.
             Recordings.stopping -= id
             seal()
@@ -357,6 +363,7 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
             dao.setStatus(id, if (bytes > 0 && download == null) RecordingStatus.DONE else RecordingStatus.CANCELLED)
         } catch (e: CancellationException) {
             // Stopped by the viewer: what was recorded stays (a download stopped halfway isn't done).
+            endedHere = id in Recordings.stopping
             withContext(NonCancellable) {
                 seal()
                 dao.setFile(id, file?.path, bytes)
@@ -371,6 +378,10 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
             // Sedate TV: a player on the growing list plays to its end; the connection is no longer this recording's.
             runCatching { list?.finish() }
             RecordingConnections.release(id)
+            // Sedate box-fixes (P4): stopped early ("Stop recording", the stream gone): the list showed the planned length
+            // (54:25 for a 2 minute recording).
+            // Only when it ended here for good (done, or stopped by the viewer): a run the system cut short goes on later.
+            if (endedHere && download == null && bytes > 0) withContext(NonCancellable) { runCatching { dao.endedEarly(id, System.currentTimeMillis()) } }
         }
         return Result.success()
     }

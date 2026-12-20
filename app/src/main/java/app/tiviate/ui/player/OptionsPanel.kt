@@ -202,7 +202,8 @@ fun OptionsPanel(
                                 // Minimalist: the current value as plain accent text.
                                 o.value?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = TextStyle(color = Tokens.Cyan, fontSize = 11.sp)) }
                             } else {
-                            Text(o.title, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
+                            // Sedate box-fixes (P4): a card with no value line has room for its name on two lines.
+                            Text(o.title, maxLines = if (o.value == null) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
                             // Minimalist: the current value as plain accent text.
                             o.value?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = TextStyle(color = if (minimal) Tokens.Cyan else Tokens.TextSecondary, fontSize = 11.sp)) }
                             }
