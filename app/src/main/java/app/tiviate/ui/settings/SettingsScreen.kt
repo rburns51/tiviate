@@ -2047,6 +2047,7 @@ internal fun PlayerSection() {
             // Sedate TV shows this one under Live TV & Catch-up (below), with a help line, and API Keys here.
             if (LocalParts.current == null) ToggleRow(t("Try catch-up even when the playlist says nothing about it"), settings.catchupGuess, { update { it.copy(catchupGuess = !it.catchupGuess) } }, tag = "setting_catchup_guess")
             if (LocalParts.current != null) SedateApiKeysRow()
+            app.tiviate.ui.diag.PlaybackDiagSettingsRows() // Sedate playback-diag: Test This Channel, Recent Playback Problems
         }
         }
         OnlyInPart("pb_catchup_guess") {

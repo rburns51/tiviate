@@ -73,7 +73,8 @@ object Logs {
 
     /** Opens the share sheet with the log (and the last crash, once); false when the log couldn't be written or nothing can receive it. */
     suspend fun share(context: Context): Boolean {
-        val text = reportText(context)
+        // Sedate playback-diag: the playback records go with the log the viewer shares (only here; never sent by themselves).
+        val text = reportText(context) + withContext(Dispatchers.IO) { "\n\n" + app.tiviate.diag.PlaybackDiag.exportSection() }
         val file = withContext(Dispatchers.IO) {
             runCatching { File(context.cacheDir, "logs").apply { mkdirs() }.resolve("tiviate-log.txt").apply { writeText(text) } }.getOrNull()
         } ?: return false
