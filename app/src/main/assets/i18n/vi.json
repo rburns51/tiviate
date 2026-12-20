@@ -1173,7 +1173,7 @@
 "In Google Drive and on this device": "Trên Google Drive và trên thiết bị này",
 "Upload to Google Drive failed: %s": "Tải lên Google Drive không thành công: %s",
 "Uploading to Google Drive: %d%%": "Đang tải lên Google Drive: %d%%",
-"%d%% is already there.": "%d%% đã có ở đó.",
+"%d%% is already there.": "%d%% đã được tải lên.",
 "Waiting to upload to Google Drive. %s": "Đang chờ tải lên Google Drive. %s",
 "Waiting to upload to Google Drive.": "Đang chờ tải lên Google Drive.",
 "Upload to Google Drive": "Tải lên Google Drive",

@@ -1144,7 +1144,7 @@
 "Signed in as %s. No playlist has arrived on this TV yet.": "%s হিসেবে সাইন ইন করা আছে। এই টিভিতে এখনও কোনো প্লেলিস্ট আসেনি।",
 "Add a playlist": "প্লেলিস্ট যোগ করুন",
 "Playlists were added or changed on this device and on the other one since the last sync. Nothing was changed. Choose which setup to keep.": "শেষ সিঙ্কের পর এই ডিভাইসে এবং অন্য ডিভাইসে প্লেলিস্ট যোগ বা পরিবর্তন করা হয়েছে। কিছুই বদলানো হয়নি। কোন সেটআপ রাখবেন বেছে নিন।",
-"Profiles are on, so each profile's favourites, recent channels and watch progress are not synced this way. They stay as they are on each device.": "প্রোফাইল চালু আছে, তাই প্রতিটি প্রোফাইলের পছন্দের, সাম্প্রতিক চ্যানেল ও দেখার অগ্রগতি এভাবে সিঙ্ক হয় না। এগুলো প্রতিটি ডিভাইসে যেমন আছে তেমনই থাকে।",
+"Profiles are on, so each profile's favourites, recent channels and watch progress are not synced this way. They stay as they are on each device.": "প্রোফাইল চালু আছে, তাই প্রতিটি প্রোফাইলের পছন্দের তালিকা, সাম্প্রতিক চ্যানেল ও দেখার অগ্রগতি এভাবে সিঙ্ক হয় না। এগুলো প্রতিটি ডিভাইসে যেমন আছে তেমনই থাকে।",
 "This device could not save what it synced. Free some storage and sync again.": "এই ডিভাইস সিঙ্ক করা তথ্য সংরক্ষণ করতে পারেনি। কিছু স্টোরেজ খালি করে আবার সিঙ্ক করুন।",
 "Sign in to Google Drive in Settings → Recording.": "সেটিংস → রেকর্ডিং-এ Google Drive-এ সাইন ইন করুন।",
 "Google Drive no longer accepts the sign-in. Sign in again in Settings → Recording.": "Google Drive আর সাইন-ইন গ্রহণ করছে না। সেটিংস → রেকর্ডিং-এ আবার সাইন ইন করুন।",
@@ -1225,7 +1225,7 @@
 "the oldest are deleted when less than %s is free": "ফাঁকা জায়গা %s-এর কম হলে সবচেয়ে পুরনোগুলো মোছা হয়",
 "1 recording is due to be deleted at the next check.": "পরের পরীক্ষায় ১টি রেকর্ডিং মোছা হবে।",
 "%d recordings are due to be deleted at the next check.": "পরের পরীক্ষায় %dটি রেকর্ডিং মোছা হবে।",
-"On: %s. Recordings marked Keep, and any being played or recorded, are never deleted.": "চালু: %s। রাখুন চিহ্নিত রেকর্ডিং এবং যেগুলো চলছে বা রেকর্ড হচ্ছে সেগুলো কখনও মোছা হয় না।",
+"On: %s. Recordings marked Keep, and any being played or recorded, are never deleted.": "চালু: %s। \"রাখুন\" চিহ্নিত রেকর্ডিং এবং যেগুলো চলছে বা রেকর্ড হচ্ছে সেগুলো কখনও মোছা হয় না।",
 "Delete 1 recording now?": "এখনই ১টি রেকর্ডিং মুছবেন?",
 "Delete %d recordings now?": "এখনই %dটি রেকর্ডিং মুছবেন?",
 "This setting deletes 1 finished recording right away, and later ones when they reach the limit.": "এই সেটিং ১টি সম্পূর্ণ রেকর্ডিং সঙ্গে সঙ্গে মোছে, আর পরেরগুলো সীমায় পৌঁছালে মোছে।",
@@ -1254,6 +1254,6 @@
 "Keep for": "এত সময় রাখুন",
 "Time across the TV guide": "টিভি গাইডে সময়ের পরিসর",
 "%s hours": "%s ঘণ্টা",
-"Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "আমাদের কাছে কোনো অ্যাকাউন্ট ছাড়াই আপনার ডিভাইসগুলোতে প্লেলিস্ট, পছন্দের, গ্রুপ, দেখার অগ্রগতি ও সেটিংস একই রাখে। পছন্দের মতো তালিকাগুলো মিলিয়ে দেওয়া হয়, আর দুই ডিভাইসেই বদলানো সেটিংয়ে যে মান আগে সিঙ্ক হয়েছে সেটিই থাকে। দুই ডিভাইসেই প্লেলিস্ট বদলালে অ্যাপ জিজ্ঞাসা করে কোনটি রাখবেন।",
+"Keeps your playlists, favourites, groups, watch progress and settings the same on your devices, without an account with us. Lists such as favourites are merged, and a setting changed on both devices keeps the value that was synced first. If playlists were changed on both devices, the app asks which to keep.": "আমাদের কাছে কোনো অ্যাকাউন্ট ছাড়াই আপনার ডিভাইসগুলোতে প্লেলিস্ট, পছন্দের তালিকা, গ্রুপ, দেখার অগ্রগতি ও সেটিংস একই রাখে। পছন্দের তালিকার মতো তালিকাগুলো মিলিয়ে দেওয়া হয়, আর দুই ডিভাইসেই বদলানো সেটিংয়ে যে মান আগে সিঙ্ক হয়েছে সেটিই থাকে। দুই ডিভাইসেই প্লেলিস্ট বদলালে অ্যাপ জিজ্ঞাসা করে কোনটি রাখবেন।",
 "Both devices have their own playlists that have not been synced together. Choose which setup both devices keep.": "দুটি ডিভাইসেরই নিজস্ব প্লেলিস্ট আছে যা একসঙ্গে সিঙ্ক করা হয়নি। দুটি ডিভাইস কোন সেটআপ রাখবে বেছে নিন।"
 }
