@@ -187,6 +187,8 @@ class LiveUploader(
             try { discard(drive, s) } catch (e: DriveException) { return LiveOutcome.Later(e.problem) }
             save(DriveUpload(DriveUpload.WAITING, token = UUID.randomUUID().toString()))
         }
+        // Confirmed by an older version (size only, no MD5 kept): checked properly before its box copy may go.
+        if (s.state == DriveUpload.UPLOADED && s.md5 == null && s.fileId != null) save(s.copy(state = DriveUpload.VERIFYING))
         mustAsk = s.session != null
         while (true) {
             if (host.stopped()) throw LiveStopped()

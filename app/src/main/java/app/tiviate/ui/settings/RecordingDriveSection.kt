@@ -10,8 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +36,6 @@ import app.tiviate.data.record.DriveRecordings
 import app.tiviate.ui.LocalGraph
 import app.tiviate.ui.LocalNavigator
 import app.tiviate.ui.Screen
-import app.tiviate.ui.components.ToggleRow
 import app.tiviate.ui.player.focusSoon
 import app.tiviate.ui.t
 import app.tiviate.ui.tf
@@ -56,6 +53,7 @@ import kotlinx.coroutines.launch
 internal fun RecordingDriveSection() {
     val graph = LocalGraph.current
     val nav = LocalNavigator.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val settings by graph.settings.settings.collectAsStateWithLifecycle(graph.settings.latest)
     val signedIn = DriveRecordings.signedIn(settings)
     val client = DriveRecordings.clientForSignIn(settings)
@@ -75,6 +73,31 @@ internal fun RecordingDriveSection() {
             code = runCatching { DriveRecordings.auth(graph.http, c).start() }
                 .onFailure { error = t("Google refused the sign-in. Try again later.") }.getOrNull()
             signingWith = c.takeIf { code != null }
+        }
+    }
+
+    // Sedate TV (dvr-storage): one choice, Google Drive or This box only. Google Drive while signed out leads to sign-in.
+    val chosen = DriveRecordings.chosen(settings)
+    ValueRow(
+        t("Where recordings are kept"),
+        if (chosen) t("Google Drive") else t("This box only"),
+        "setting_rec_storage",
+        caption = when {
+            !chosen -> t("Recordings stay on this box.")
+            signedIn -> t("Recordings upload to your Google Drive while they record. Once Google Drive has all of a recording, the copy on this box is removed.")
+            else -> t("Sign in to Google Drive below. Until then, recordings stay on this box.")
+        },
+    ) {
+        when {
+            chosen -> graph.appScope.launch { graph.settings.update { it.copy(recDrive = false) } }
+            signedIn -> graph.appScope.launch {
+                graph.settings.update { it.copy(recDrive = true) }
+                runCatching { DriveRecordings.chooseDrive(context) }
+            }
+            else -> {
+                graph.appScope.launch { graph.settings.update { it.copy(recDrive = true) } }
+                if (code == null) client?.let { startSignIn(it) }
+            }
         }
     }
 
@@ -125,6 +148,8 @@ internal fun RecordingDriveSection() {
                     message = runCatching { DriveRecordings.folder(graph.http, s).check() }
                         .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                         .fold({ tf("Signed in. Recordings go to the folder \"%s\" in your Google Drive.", DriveFolder.FOLDER_NAME) }, { DriveRecordings.text(it) })
+                    // Sedate TV (dvr-storage): signing in chooses Google Drive; recordings on this box and stopped uploads go up.
+                    runCatching { DriveRecordings.chooseDrive(context) }
                     code = null
                     signingWith = null
                     refocus = true
@@ -139,23 +164,12 @@ internal fun RecordingDriveSection() {
     }
 
     if (signedIn) {
-        ToggleRow(
-            t("Upload recordings to Google Drive"), settings.recDrive,
-            { graph.appScope.launch { graph.settings.update { it.copy(recDrive = !it.recDrive) } } },
-            tag = "setting_rec_drive_upload", icon = Icons.Rounded.CloudUpload,
-            caption = t("Each recording is uploaded when it ends, and plays from Google Drive on every box signed in to it. An upload stopped by a restart or a lost network carries on by itself."),
-        )
-        ToggleRow(
-            t("Keep a copy on this device"), settings.recDriveKeepLocal,
-            { graph.appScope.launch { graph.settings.update { it.copy(recDriveKeepLocal = !it.recDriveKeepLocal) } } },
-            tag = "setting_rec_drive_keep", icon = Icons.Rounded.SdStorage,
-            caption = t("Off: once Google Drive has the whole recording, it is removed from this device to save space."),
-        )
         NavRow(t("Recordings in Google Drive"), { nav.push(Screen.DriveRecordings) }, tag = "setting_rec_drive_open", icon = Icons.Rounded.VideoLibrary)
         NavRow(
             t("Sign out of Google Drive"),
             {
-                graph.appScope.launch { graph.settings.update { it.copy(recDriveRefresh = null, recDriveClient = null, recDrive = false) } }
+                // Sedate TV (dvr-storage): the choice stays Google Drive; recordings stay on this box until the next sign-in.
+                graph.appScope.launch { graph.settings.update { it.copy(recDriveRefresh = null, recDriveClient = null) } }
                 message = t("Signed out. Recordings already in Google Drive stay there; sign in again to play them.")
                 refocus = true
             },

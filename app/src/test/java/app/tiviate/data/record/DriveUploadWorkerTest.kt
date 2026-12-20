@@ -159,18 +159,34 @@ class DriveUploadWorkerTest {
     }
 
     @Test
-    fun withKeepACopyTheBoxKeepsItsFile() {
-        runBlocking { app.graph.settings.update { it.copy(recDriveKeepLocal = true) } }
+    fun aCopyBeingWatchedStaysUntilPlaybackEndsThenGoes() {
+        // Sedate TV (dvr-storage): replaces "Keep a copy on this device", which Robert removed (Google Drive or This box only).
         val (id, file) = recording(1000)
+        AutoDeleteRunner.playing += id
+        try {
+            assertEquals(ListenableWorker.Result.success(), run(id))
+            assertTrue("not removed under the viewer", file.exists())
+            assertEquals(file.path, row(id)?.path)
+            assertEquals(DriveUpload.UPLOADED, state(id)?.state)
+            assertEquals(LiveUploader.md5Of(file), state(id)?.md5)
+        } finally {
+            AutoDeleteRunner.playing -= id
+        }
+        // Playback ended: the work runs again, checks Drive's copy once more, and the box copy goes.
         assertEquals(ListenableWorker.Result.success(), run(id))
-        assertTrue(file.exists())
-        assertEquals(file.path, row(id)?.path)
-        assertEquals(DriveUpload.UPLOADED, state(id)?.state)
-        assertNotNull(state(id)?.url)
-        // Automatic deletion ([Recordings.delete]) frees the box and never touches Drive.
-        runBlocking { Recordings.delete(app, id) }
         assertFalse(file.exists())
+        assertEquals(DriveUpload.MOVED, state(id)?.state)
         assertEquals(1, drive.recordings().size)
+    }
+
+    @Test
+    fun automaticDeletionRemovesTheDriveCopyToo() = runBlocking {
+        val (id, _) = recording(1000)
+        assertEquals(ListenableWorker.Result.success(), run(id))
+        assertEquals(1, drive.recordings().size)
+        assertNull(DriveRecordings.deleteRecording(app, id)) // what AutoDeleteRunner now calls for each removal
+        assertTrue(drive.recordings().isEmpty())
+        assertNull(row(id))
     }
 
     @Test
@@ -227,10 +243,22 @@ class DriveUploadWorkerTest {
     }
 
     @Test
-    fun signingOutOrTurningUploadsOffStopsWithoutAFailure() {
+    fun signedOutTheRecordingStaysOnTheBoxAndSaysWhy() {
         val (id, file) = recording(1000)
         DriveRecordings.enqueue(app, id)
         runBlocking { app.graph.settings.update { it.copy(recDriveRefresh = null) } }
+        run(id)
+        assertEquals(DriveUpload.FAILED, state(id)?.state)
+        assertEquals("SIGNED_OUT", state(id)?.problem)
+        assertTrue(file.exists())
+        assertTrue(drive.recordings().isEmpty())
+    }
+
+    @Test
+    fun choosingThisBoxOnlyStopsWithoutAFailureAndLeavesNothingInDrive() {
+        val (id, file) = recording(1000)
+        DriveRecordings.enqueue(app, id)
+        runBlocking { app.graph.settings.update { it.copy(recDrive = false) } }
         assertEquals(ListenableWorker.Result.success(), run(id))
         assertNull(state(id))
         assertTrue(file.exists())
@@ -264,8 +292,9 @@ class DriveUploadWorkerTest {
     fun signingOutAsAnUploadStartsStopsItAndCancelsTheHalfMadeFile() {
         val (id, file) = recording()
         drive.onRequest = { if (it.method == "POST" && it.path!!.startsWith("/upload")) runBlocking { app.graph.settings.update { s -> s.copy(recDriveRefresh = null) } } }
-        assertEquals(ListenableWorker.Result.success(), run(id))
-        assertNull(state(id))
+        run(id)
+        assertEquals("SIGNED_OUT", state(id)?.problem)
+        assertNull(state(id)?.session)
         assertTrue(drive.recordings().isEmpty())
         assertTrue("the half-made upload was cancelled", drive.log.any { it.startsWith("DELETE /upload") })
         assertTrue(file.exists())
@@ -294,5 +323,96 @@ class DriveUploadWorkerTest {
         val book = bookFile.readText()
         assertTrue("the session is kept to carry on", book.contains("upload_id"))
         assertFalse("but never a token", book.contains("refresh-test-only") || book.contains("access-"))
+    }
+
+    // --- Sedate TV (dvr-storage): through the worker and the app's own hooks ---
+
+    @Test
+    fun aRecordingUploadsWhileItIsStillRecording() {
+        val dir = Recordings.folder(app, null)
+        val file = File(dir, "Live - ${System.nanoTime()}.ts").apply { writeBytes(ByteArray(0)) }
+        val id = runBlocking { dao.insert(RecordingEntity(playlistId = 1, stableKey = "k", channelName = "Live", title = "Now", startMs = 1, stopMs = Long.MAX_VALUE, status = RecordingStatus.RECORDING, path = file.path)) }
+        val sentWhileRecording = java.util.concurrent.atomic.AtomicInteger()
+        val ended = java.util.concurrent.atomic.AtomicBoolean()
+        drive.onRequest = { if (it.method == "PUT" && it.getHeader("Content-Range")?.endsWith("/*") == true && !ended.get()) sentWhileRecording.incrementAndGet() }
+        val recorder = Thread {
+            repeat(12) { i -> file.appendBytes(ByteArray(128 * 1024) { b -> ((i * 7 + b) % 251).toByte() }); Thread.sleep(40) }
+            Thread.sleep(400)
+            ended.set(true)
+            runBlocking { dao.setFile(id, file.path, file.length()); dao.setStatus(id, RecordingStatus.DONE) }
+        }
+        recorder.start()
+        val bytes = runBlocking {
+            val r = run(id)
+            assertEquals(ListenableWorker.Result.success(), r)
+            recorder.join()
+            1
+        }
+        assertEquals(1, bytes)
+        assertTrue("pieces went up while it recorded (${sentWhileRecording.get()})", sentWhileRecording.get() >= 2)
+        val made = drive.recordings().single()
+        assertEquals(12 * 128 * 1024, made.bytes.size)
+        assertFalse(file.exists())
+        assertEquals(DriveUpload.MOVED, state(id)?.state)
+    }
+
+    @Test
+    fun deletingARecordingMidUploadEndsItsSessionInDrive() {
+        val (id, file) = recording()
+        drive.onRequest = { if (it.method == "PUT" && drive.pieceStarts.size >= 1) drive.busy.set(1000) }
+        run(id)
+        val session = state(id)?.session
+        assertTrue(session != null && session.contains("upload_id"))
+        drive.onRequest = null
+        drive.busy.set(0)
+        runBlocking { Recordings.delete(app, id) }
+        val until = System.currentTimeMillis() + 5_000
+        while (drive.log.none { it.startsWith("DELETE /upload") } && System.currentTimeMillis() < until) Thread.sleep(20)
+        assertTrue("its half-made upload was ended", drive.log.any { it.startsWith("DELETE /upload") })
+        assertFalse(file.exists())
+        assertTrue(drive.recordings().isEmpty())
+    }
+
+    @Test
+    fun deletingFromDriveRetriesARecordingThatStoppedBecauseDriveWasFull() {
+        val (kept, _) = recording(1000)
+        assertEquals(ListenableWorker.Result.success(), run(kept))
+        drive.full = true
+        val (full, file) = recording(1000)
+        assertEquals(ListenableWorker.Result.failure(), run(full))
+        assertEquals("FULL", state(full)?.problem)
+        drive.full = false
+        assertNull(runBlocking { DriveRecordings.deleteRecording(app, kept) })
+        val work = WorkManager.getInstance(app).getWorkInfosForUniqueWork(DriveRecordings.workName(full)).get()
+        assertTrue("queued again", work.any { it.state == WorkInfo.State.ENQUEUED })
+        assertEquals(DriveUpload.WAITING, state(full)?.state)
+        assertEquals(ListenableWorker.Result.success(), run(full))
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun theWholeStateComesBackFromItsFileAfterAPowerCut() {
+        val u = DriveUpload(
+            DriveUpload.UPLOADING, reason = null, url = null, fileKey = null, session = "https://www.googleapis.com/upload/x?upload_id=1", sent = 8_388_608, total = 0,
+            account = "abc", token = "tok", folder = "f1", fileId = null, finalTotal = 99_000_000, knownLengthOnly = true, problem = null, md5 = null,
+            mismatches = 1, failures = 3, lastTryMs = 1234,
+        )
+        DriveRecordings.book(app).update(77) { u }
+        DriveRecordings.forgetBookForTests()
+        assertEquals(u, DriveRecordings.book(app).get(77))
+        assertFalse(File(bookFile.path + ".new").exists())
+    }
+
+    @Test
+    fun startingARecordingWhileSignedOutMarksItOnThisBoxOnly() = runBlocking {
+        app.graph.settings.update { it.copy(recDriveRefresh = null) }
+        val id = dao.insert(RecordingEntity(playlistId = 1, stableKey = "k", channelName = "Live", title = "Now", startMs = 1, stopMs = 2, status = RecordingStatus.RECORDING))
+        DriveRecordings.onStarted(app, id)
+        assertEquals(DriveUpload.FAILED, state(id)?.state)
+        assertEquals("SIGNED_OUT", state(id)?.problem)
+        // Signed in again: it is queued.
+        app.graph.settings.update { it.copy(recDriveRefresh = "refresh-test-only") }
+        DriveRecordings.retry(app, RecordingStorage.Trigger.SIGNED_IN)
+        assertEquals(DriveUpload.WAITING, state(id)?.state)
     }
 }

@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import app.tiviate.BuildConfig
 import app.tiviate.TiviateApp
+import app.tiviate.data.EventLog
 import app.tiviate.data.AppSettings
 import app.tiviate.data.backup.DriveAuth
 import app.tiviate.data.db.RecordingStatus
@@ -22,7 +23,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 
@@ -63,7 +66,25 @@ object DriveRecordings {
 
     fun signedIn(s: AppSettings): Boolean = !s.recDriveRefresh.isNullOrBlank()
 
+    // --- Sedate TV (dvr-storage): "Where recordings are kept" ---
+
+    /** The setting says Google Drive ([AppSettings.recDrive]; signing in turns it on, "This box only" turns it off). */
+    fun chosen(s: AppSettings): Boolean = s.recDrive
+
+    /**
+     * Which sign-in an upload belongs to: a short hash of the sign-in and its client (never the token itself). A new
+     * sign-in is a new value even for the same Google account, so an upload session is never carried across sign-ins.
+     */
+    fun accountOf(s: AppSettings): String? {
+        val refresh = s.recDriveRefresh?.takeIf { it.isNotBlank() } ?: return null
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest("${s.recDriveClient}|$refresh".toByteArray())
+        return digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
     /** The viewer's Drive with the saved sign-in (calls fail with SIGNED_OUT or KEY when there is none). */
+    /** Sedate TV (dvr-storage): the piece size and lag for uploads while recording (smaller in tests). */
+    fun pieces(): Pair<Long, Long> = testing?.let { it.first.toLong() to 64L * 1024 } ?: (LiveUploader.CHUNK to LiveUploader.LAG)
+
     fun folder(http: OkHttpClient, s: AppSettings): DriveFolder {
         val client = clientOfSignIn(s)
         val tokens = DriveTokens(client?.let { auth(http, it) }, s.recDriveRefresh?.takeIf { it.isNotBlank() })
@@ -116,41 +137,137 @@ object DriveRecordings {
     val progress: StateFlow<Map<Long, Int>> = _progress
     internal fun progress(id: Long, percent: Int?) = _progress.update { if (percent == null) it - id else if (it[id] == percent) it else it + (id to percent) }
 
-    /** One upload at a time: a box has one uplink, and a recording may be several gigabytes. */
-    internal val oneAtATime = Mutex()
 
     fun workName(id: Long) = "drive-upload:$id"
 
-    /** A recording just ended ([RecordingWorker]): it goes to Drive when uploads are on. Downloads (films) stay on the box. */
+    /**
+     * Sedate TV (dvr-storage): a recording just started ([RecordingWorker]). With Google Drive chosen it uploads while it
+     * records; signed out, it is marked "On this box only" and goes up after the next sign-in. Downloads stay on the box.
+     */
+    suspend fun onStarted(context: Context, id: Long) {
+        val g = graph(context)
+        val s = g.settings.settings.first()
+        if (!chosen(s)) return
+        val r = g.db.recordings().get(id) ?: return
+        if (r.url != null) return
+        if (!signedIn(s)) { boxOnlySignedOut(context, id); return }
+        if (book(context).get(id) == null) enqueue(context, id, replace = false)
+    }
+
+    /** A recording just ended ([RecordingWorker]): its upload (already under way, or not yet) carries on to the end. */
     suspend fun onFinished(context: Context, id: Long) {
         val g = graph(context)
         val s = g.settings.settings.first()
-        if (!s.recDrive || !signedIn(s)) return
+        if (!chosen(s)) return
         val r = g.db.recordings().get(id) ?: return
-        if (r.status == RecordingStatus.DONE && r.url == null && r.path != null && !remote(r.path) && book(context).get(id) == null) enqueue(context, id)
+        if (r.status != RecordingStatus.DONE || r.url != null || r.path == null || remote(r.path)) return
+        if (!signedIn(s)) { boxOnlySignedOut(context, id); return }
+        val u = book(context).get(id)
+        if (u == null) enqueue(context, id, replace = false)
+        else if (u.state != DriveUpload.FAILED && u.state != DriveUpload.MOVED) {
+            WorkManager.getInstance(context).enqueueUniqueWork(workName(id), ExistingWorkPolicy.KEEP, request(id))
+        }
+    }
+
+    private fun boxOnlySignedOut(context: Context, id: Long) = book(context).update(id) {
+        (it ?: DriveUpload(DriveUpload.FAILED)).copy(state = DriveUpload.FAILED, problem = DriveProblem.SIGNED_OUT.name, reason = text(DriveException(DriveProblem.SIGNED_OUT, "")))
+    }
+
+    /**
+     * The viewer chose Google Drive (or signed in): every finished recording still only on this box goes up too, one
+     * piece at a time, and the ones that stopped for the sign-in are tried again.
+     */
+    suspend fun chooseDrive(context: Context) {
+        val g = graph(context)
+        val book = book(context)
+        g.db.recordings().observeAll().first()
+            .filter { it.status == RecordingStatus.DONE && it.url == null && it.path != null && !remote(it.path) && it.bytes > 0 }
+            .filter { book.get(it.id).let { u -> u == null || u.state == DriveUpload.FAILED && u.problem != DriveProblem.MISMATCH.name } }
+            .forEach { enqueue(context, it.id, replace = false) }
+        retry(context, RecordingStorage.Trigger.SIGNED_IN)
+    }
+
+    /** Uploads due again on [trigger] ([RecordingStorage.due]) are queued (a running one is left running). */
+    suspend fun retry(context: Context, trigger: RecordingStorage.Trigger) {
+        val g = graph(context)
+        val s = g.settings.settings.first()
+        val book = book(context)
+        for (id in RecordingStorage.due(book.all.value, trigger, System.currentTimeMillis())) {
+            val u = book.get(id) ?: continue
+            if (u.state != DriveUpload.DISCARD && (!chosen(s) || !signedIn(s))) continue
+            if (u.state == DriveUpload.FAILED) book.update(id) { it?.copy(state = DriveUpload.WAITING, reason = null) }
+            WorkManager.getInstance(context).enqueueUniqueWork(workName(id), ExistingWorkPolicy.KEEP, request(id))
+        }
+    }
+
+    /** Playback of [id] ended: a box copy kept only because it was being watched goes now. */
+    fun playbackEnded(context: Context, id: Long) {
+        if (book(context).get(id)?.md5 != null) releaseBoxCopy(context, id)
+    }
+
+    /** The box copy of [id], confirmed in Drive, goes: the upload work checks Drive's copy once more first. */
+    fun releaseBoxCopy(context: Context, id: Long) {
+        if (book(context).get(id)?.state != DriveUpload.UPLOADED) return
+        runCatching { WorkManager.getInstance(context).enqueueUniqueWork(workName(id), ExistingWorkPolicy.KEEP, request(id)) }
+    }
+
+    /**
+     * At app start (after a kill or a reboot): uploads under way carry on, leftovers are cleaned; once a day the ones
+     * that stopped are tried again; a new sign-in tries the ones that stopped for it. Waits a little, out of playback's way.
+     */
+    fun start(app: TiviateApp) {
+        val g = app.graph
+        g.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(20_000)
+            runCatching {
+                retry(app, RecordingStorage.Trigger.APP_START)
+                WorkManager.getInstance(app).enqueueUniquePeriodicWork(
+                    DriveRetryWorker.NAME, androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                    androidx.work.PeriodicWorkRequestBuilder<DriveRetryWorker>(1, TimeUnit.DAYS)
+                        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
+                )
+            }.onFailure { EventLog.note("Recording", "storage start: ${it.javaClass.simpleName}") }
+            var seen: String? = accountOf(g.settings.settings.first())
+            g.settings.settings.map { accountOf(it) }.distinctUntilChanged().collect { account ->
+                if (account != null && account != seen) runCatching { retry(app, RecordingStorage.Trigger.SIGNED_IN) }
+                seen = account
+            }
+        }
     }
 
     /**
      * Uploads recording [id] as soon as there is a network: after the app closes or the box restarts too, as WorkManager
      * keeps the work. A dropped network waits for the network to come back, then carries on where Google says it is.
      */
-    fun enqueue(context: Context, id: Long) {
-        book(context).update(id) { (it ?: DriveUpload(DriveUpload.WAITING)).copy(state = DriveUpload.WAITING, reason = null) }
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            workName(id), ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<DriveUploadWorker>()
-                .setInputData(workDataOf(DriveUploadWorker.KEY_ID to id))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
-                .addTag(DriveUploadWorker.TAG).build(),
-        )
+    fun enqueue(context: Context, id: Long, replace: Boolean = true) {
+        book(context).update(id) { (it ?: DriveUpload(DriveUpload.WAITING)).copy(state = if (it?.state == DriveUpload.FAILED || it == null) DriveUpload.WAITING else it.state, reason = null) }
+        WorkManager.getInstance(context).enqueueUniqueWork(workName(id), if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, request(id))
     }
 
-    /** The recording is being deleted ([Recordings.delete]): its upload stops and what is known about it goes. A file in Drive stays. */
+    private fun request(id: Long) = OneTimeWorkRequestBuilder<DriveUploadWorker>()
+        .setInputData(workDataOf(DriveUploadWorker.KEY_ID to id))
+        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+        .addTag(DriveUploadWorker.TAG).build()
+
+    /**
+     * The recording is being deleted ([Recordings.delete]): its upload stops and what is known about it goes. A copy
+     * confirmed in Drive stays (the viewer's Delete bins it first, [deleteRecording]); a half-made one is ended and binned
+     * (Sedate TV, dvr-storage), now if Google can be reached, else at the next app start or daily check.
+     */
     fun forget(context: Context, id: Long) {
         WorkManager.getInstance(context).cancelUniqueWork(workName(id))
-        book(context).remove(id)
+        val book = book(context)
+        val left = book.get(id)
+        book.remove(id)
         progress(id, null)
+        if (left == null || left.state == DriveUpload.MOVED || left.state == DriveUpload.UPLOADED) return
+        if (left.session == null && left.fileId == null && left.token == null) return
+        val g = graph(context)
+        g.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val ok = runCatching { LiveUploader.discard(folder(g.http, g.settings.settings.first()), left) }.isSuccess
+            if (!ok) book.update(id) { left.copy(state = DriveUpload.DISCARD) }
+        }
     }
 
     /**
@@ -169,6 +286,8 @@ object DriveRecordings {
             try { folder(g.http, s).delete(inDrive) } catch (e: DriveException) { if (e.problem != DriveProblem.NOT_FOUND) return e }
         }
         Recordings.delete(context, id)
+        // Sedate TV (dvr-storage): room in Drive again: uploads that stopped because it was full try again.
+        if (inDrive != null) runCatching { retry(context, RecordingStorage.Trigger.DRIVE_FREED) }
         return null
     }
 
@@ -179,6 +298,7 @@ object DriveRecordings {
         val book = book(context)
         val rows = g.db.recordings().observeAll().first().filter { r -> r.path == url || book.get(r.id)?.url == url }
         rows.forEach { r -> if (remote(r.path)) Recordings.delete(context, r.id) else book.remove(r.id) }
+        runCatching { retry(context, RecordingStorage.Trigger.DRIVE_FREED) }
         return null
     }
 

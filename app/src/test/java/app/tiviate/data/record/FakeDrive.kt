@@ -26,7 +26,7 @@ class FakeDrive(private val refresh: String = "refresh-test-only") {
         @Volatile var bytes: ByteArray = ByteArray(0), @Volatile var trashed: Boolean = false, val byApp: Boolean = true, val created: Long = System.nanoTime(),
     )
 
-    private class Session(val meta: JSONObject, val total: Long) {
+    private class Session(val meta: JSONObject, val total: Long?) {
         val received = Buffer()
         @Volatile var done: FakeFile? = null
     }
@@ -65,6 +65,13 @@ class FakeDrive(private val refresh: String = "refresh-test-only") {
     val busy = AtomicInteger()
     /** Files per page of a listing. */
     @Volatile var pageSize = 100
+    /** Sedate TV (dvr-storage): the next this many requests answer 429 with Retry-After: [retryAfter] seconds. */
+    val throttle = AtomicInteger()
+    @Volatile var retryAfter = 7
+    /** The next this many requests get a hotel-style sign-in page instead (a 302 to it). */
+    val captive = AtomicInteger()
+    /** The next this many piece uploads take the piece and then never answer. */
+    val stall = AtomicInteger()
     /** Called with each request before it is answered (on the server's thread). */
     @Volatile var onRequest: ((RecordedRequest) -> Unit)? = null
     /** The device sign-in also answers with the address that has the code in it (verification_url_complete). */
@@ -123,6 +130,8 @@ class FakeDrive(private val refresh: String = "refresh-test-only") {
         }
         if (path == "/token") return token(form(request.body.readUtf8()))
         if (busy.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) return error(503, "backendError")
+        if (throttle.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) return error(429, "rateLimitExceeded").setHeader("Retry-After", retryAfter.toString())
+        if (captive.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) return MockResponse().setResponseCode(302).setHeader("Location", "http://portal.invalid/login").setBody("<html>Sign in</html>")
         if (!path.startsWith("/upload/drive/v3/files") || request.method == "POST") {
             bearers += request.getHeader("Authorization")
             val token = request.getHeader("Authorization")?.removePrefix("Bearer ")
@@ -157,16 +166,14 @@ class FakeDrive(private val refresh: String = "refresh-test-only") {
 
     private fun meta(f: FakeFile) = JSONObject().put("id", f.id).put("name", f.name).put("mimeType", f.mime).put("trashed", f.trashed)
         .put("modifiedTime", "2026-11-${10 + (f.created % 10)}T08:00:00.000Z").put("appProperties", JSONObject(f.appProperties))
-        .apply { if (f.mime != FOLDER) put("size", f.bytes.size.toString()) }
+        .apply { if (f.mime != FOLDER) { put("size", f.bytes.size.toString()); put("md5Checksum", ScriptedDrive.md5(f.bytes)) } }
 
     private fun list(q: String, page: String?): MockResponse {
         val all = files.values.filter { it.byApp && !it.trashed }.filter { f ->
-            when {
-                q.contains("' in parents") -> q.substringAfter("'").substringBefore("'") in f.parents
-                q.contains("name='") -> f.name == q.substringAfter("name='").substringBefore("'") && f.mime == FOLDER &&
-                    (!q.contains("appProperties has") || f.appProperties["tiviate"] == "recordings")
-                else -> true
-            }
+            (!q.contains("' in parents") || q.substringAfter("'").substringBefore("'") in f.parents) &&
+                (!q.contains("name='") || f.name == q.substringAfter("name='").substringBefore("'")) &&
+                (!q.contains("mimeType='") || f.mime == q.substringAfter("mimeType='").substringBefore("'")) &&
+                Regex("""appProperties has \{ key='([^']*)' and value='([^']*)' \}""").findAll(q).all { m -> f.appProperties[m.groupValues[1]] == m.groupValues[2] }
         }.sortedBy { it.created }
         val from = page?.toIntOrNull() ?: 0
         val slice = all.drop(from).take(pageSize)
@@ -186,7 +193,14 @@ class FakeDrive(private val refresh: String = "refresh-test-only") {
         val f = visible(id) ?: return error(404, "notFound")
         return when (request.method) {
             "GET" -> if (request.requestUrl!!.queryParameter("alt") == "media") media(f, request) else json(200, meta(f))
-            "PATCH" -> { if (JSONObject(request.body.readUtf8()).optBoolean("trashed")) f.trashed = true; json(200, JSONObject().put("id", f.id)) }
+            "PATCH" -> {
+                if (JSONObject(request.body.readUtf8()).optBoolean("trashed")) {
+                    f.trashed = true
+                    // A folder in the bin takes its files with it.
+                    if (f.mime == FOLDER) files.values.filter { f.id in it.parents }.forEach { it.trashed = true }
+                }
+                json(200, JSONObject().put("id", f.id))
+            }
             "DELETE" -> { files.remove(id); MockResponse().setResponseCode(204) }
             else -> MockResponse().setResponseCode(405)
         }
@@ -206,7 +220,8 @@ class FakeDrive(private val refresh: String = "refresh-test-only") {
     private fun startUpload(request: RecordedRequest): MockResponse {
         if (full) return error(403, "storageQuotaExceeded")
         val meta = JSONObject(request.body.readUtf8())
-        val total = request.getHeader("X-Upload-Content-Length")?.toLongOrNull() ?: return error(400, "badRequest")
+        // No length: a size not known yet (an upload while recording).
+        val total = request.getHeader("X-Upload-Content-Length")?.toLongOrNull()
         val id = "s${ids.incrementAndGet()}"
         sessions[id] = Session(meta, total)
         return MockResponse().setResponseCode(200).setHeader("Location", server.url("/upload/drive/v3/files?uploadType=resumable&upload_id=$id"))
@@ -221,10 +236,18 @@ class FakeDrive(private val refresh: String = "refresh-test-only") {
         s.done?.let { return json(200, JSONObject().put("id", it.id).put("size", it.bytes.size.toString())) }
         val range = request.getHeader("Content-Range").orEmpty()
         val body = request.body.readByteArray()
-        if (range.startsWith("bytes */")) { statusAsks.incrementAndGet(); return incomplete(s) }
+        if (range.startsWith("bytes */")) {
+            statusAsks.incrementAndGet()
+            // A total named only now, with every byte already there, completes the file.
+            range.removePrefix("bytes */").toLongOrNull()?.let { t -> if (s.received.size == t) return complete(s) }
+            return incomplete(s)
+        }
         if (full) return error(403, "storageQuotaExceeded")
-        val m = Regex("""bytes (\d+)-(\d+)/(\d+)""").find(range) ?: return error(400, "badContentRange")
+        val m = Regex("""bytes (\d+)-(\d+)/(\d+|\*)""").find(range) ?: return error(400, "badContentRange")
         val from = m.groupValues[1].toLong()
+        val named = m.groupValues[3].toLongOrNull()
+        // Google's rule: every piece but the last is a whole number of 256 KiB.
+        if ((named == null || from + body.size < named) && body.size % STEP != 0) return error(400, "badContentRange")
         pieceStarts += from
         // Sent from somewhere other than where Google is: it says where it is.
         if (from != s.received.size) return incomplete(s)
@@ -234,13 +257,19 @@ class FakeDrive(private val refresh: String = "refresh-test-only") {
             s.received.write(body, 0, kept)
             return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
         }
+        if (stall.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) { s.received.write(body); return MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE) }
         s.received.write(body)
-        if (s.received.size < s.total) return incomplete(s)
+        val total = named ?: s.total
+        if (total == null || s.received.size < total) return incomplete(s)
+        return complete(s)
+    }
+
+    private fun complete(s: Session): MockResponse {
         val f = FakeFile("file${ids.incrementAndGet()}", s.meta.getString("name"), JSONArray(s.meta.optJSONArray("parents")?.toString() ?: "[]").let { a -> (0 until a.length()).map { a.getString(it) } },
             s.meta.optString("mimeType"), props(s.meta), s.received.readByteArray())
         files[f.id] = f
         s.done = f
-        return json(200, JSONObject().put("id", f.id).put("size", f.bytes.size.toString()))
+        return json(200, JSONObject().put("id", f.id).put("size", f.bytes.size.toString()).put("md5Checksum", ScriptedDrive.md5(f.bytes)))
     }
 
     companion object {

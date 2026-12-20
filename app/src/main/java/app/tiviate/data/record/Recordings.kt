@@ -277,6 +277,8 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val settings = graph.settings.settings.first()
         runCatching { setForeground(foregroundInfo(r)) } // without it the system may stop long recordings
         dao.setStatus(id, RecordingStatus.RECORDING)
+        // Sedate TV (dvr-storage): room on the box first, then (Google Drive chosen) the upload while it records.
+        if (download == null) runCatching { BoxSpace.check(applicationContext); DriveRecordings.onStarted(applicationContext, id) }
         val dir = Recordings.folder(applicationContext, settings.recordingFolder)
         // Sedate TV (watch while recording): a growing list beside the file, so Recordings can play it while it records.
         val lists = Recordings.listRoot(applicationContext)

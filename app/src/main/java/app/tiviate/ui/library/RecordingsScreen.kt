@@ -71,6 +71,7 @@ fun RecordingsScreen() {
     val settings by graph.settings.screenSettings.collectAsStateWithLifecycle(graph.settings.latest)
     val sort = RecordingsList.Sort.parse(settings.recordingsSort)
     val shown = remember(recordings, sort) { RecordingsList.sorted(recordings, sort) }
+    val wontFit = rememberWontFit(recordings) // Sedate TV (dvr-storage): booked recordings that may not fit on the box
     val library by RecordingsLibraryStore.version.collectAsStateWithLifecycle()
     val kept = remember(library) { RecordingsLibraryStore.kept(context) }
     val notices = remember(library) { RecordingsLibraryStore.notices(context) }
@@ -189,7 +190,8 @@ fun RecordingsScreen() {
                     val size = if (r.bytes > 0) "  ·  " + android.text.format.Formatter.formatShortFileSize(context, r.bytes) else ""
                     Text("${r.channelName}  ·  $time${if (r.url == null) "  ·  " + clock(r.stopMs - r.startMs) else ""}$size", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
                     Text(recordingWaiting(r, statusLabel(r)) + if (r.id in kept) "  ·  " + t("Kept") else "", style = TextStyle(color = if (r.status == RecordingStatus.FAILED) Tokens.Danger else Tokens.Cyan, fontSize = Tokens.CaptionSize))
-                    DriveUploadLine(r, i)
+                    DriveUploadLine(r, i, focused = focusedId == r.id) // Sedate TV (dvr-storage): one status line
+                    if (r.status == RecordingStatus.SCHEDULED) WontFitLine(r, i, wontFit)
                     // Minimalist: the status line keeps Tokens.Gap * 2 from the buttons (the column's own gap is 3 dp).
                     Row(if (Tokens.minimal) Modifier.padding(top = Tokens.Gap * 2 - 3.dp) else Modifier, horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) Tokens.Gap else 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         val firstModifier = Modifier.focusRequester(focusOf(r.id))

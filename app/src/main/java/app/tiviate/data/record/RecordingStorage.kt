@@ -27,7 +27,7 @@ object RecordingStorage {
         if (r.status != RecordingStatus.DONE && r.status != RecordingStatus.RECORDING) return Status(Kind.NONE)
         return when (u?.state) {
             DriveUpload.MOVED, DriveUpload.UPLOADED -> Status(Kind.IN_DRIVE)
-            DriveUpload.FAILED -> Status(Kind.BOX_ONLY, problem = u.problem?.let { p -> DriveProblem.entries.firstOrNull { it.name == p } } ?: DriveProblem.SERVER)
+            DriveUpload.FAILED -> if (!chosenDrive) Status(Kind.THIS_BOX) else Status(Kind.BOX_ONLY, problem = u.problem?.let { p -> DriveProblem.entries.firstOrNull { it.name == p } } ?: DriveProblem.SERVER)
             DriveUpload.WAITING, DriveUpload.UPLOADING, DriveUpload.VERIFYING -> when {
                 !chosenDrive -> Status(Kind.THIS_BOX)
                 !signedIn -> Status(Kind.BOX_ONLY, problem = DriveProblem.SIGNED_OUT)
@@ -61,8 +61,10 @@ object RecordingStorage {
     /** The recordings whose upload runs again on [trigger]. A mismatch is not retried by itself (only by Try again). */
     fun due(entries: Map<Long, DriveUpload>, trigger: Trigger, nowMs: Long): Set<Long> = entries.filter { (_, u) ->
         when (u.state) {
-            DriveUpload.WAITING, DriveUpload.UPLOADING, DriveUpload.VERIFYING, DriveUpload.DISCARD, DriveUpload.UPLOADED ->
+            DriveUpload.WAITING, DriveUpload.UPLOADING, DriveUpload.VERIFYING, DriveUpload.DISCARD ->
                 trigger == Trigger.APP_START || trigger == Trigger.DAILY
+            // A box copy kept while it was watched goes later; an older version's "keep a copy" stays until space runs low.
+            DriveUpload.UPLOADED -> u.md5 != null && (trigger == Trigger.APP_START || trigger == Trigger.DAILY)
             DriveUpload.FAILED -> {
                 val daily = trigger == Trigger.DAILY && dayPassed(u.lastTryMs, nowMs)
                 when (u.problem) {
@@ -96,7 +98,8 @@ object RecordingStorage {
         for (r in recordings.sortedBy { it.startMs }) {
             if (free >= needBytes) break
             val u = book[r.id] ?: continue
-            if (u.state != DriveUpload.UPLOADED || u.md5 == null || u.url == null) continue
+            // Confirmed in Drive (an older version's copies too: each is checked again, size and MD5, before it goes).
+            if (u.state != DriveUpload.UPLOADED || u.url == null) continue
             if (r.path == null || DriveRecordings.remote(r.path) || r.id in playing || r.status != RecordingStatus.DONE) continue
             out += r.id
             free += r.bytes.coerceAtLeast(0)
