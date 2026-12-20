@@ -260,6 +260,14 @@ interface ChannelDao {
     @Query("SELECT c.name FROM channel c WHERE c.playlistId = :playlistId AND ${ChannelQuery.VISIBLE}")
     suspend fun visibleNames(playlistId: Long): List<String>
 
+    /** Sedate TV's Smart Match: a playlist's visible channels, as much of each as its index needs. */
+    @Query("SELECT c.name AS name, c.groupName AS groupName, c.epgRef AS epgRef FROM channel c WHERE c.playlistId = :playlistId AND ${ChannelQuery.VISIBLE} ORDER BY c.sortIndex")
+    suspend fun visibleBrief(playlistId: Long): List<ChannelBrief>
+
+    /** The visible channels with one of these names, in list order. */
+    @Query("SELECT c.* FROM channel c WHERE c.playlistId = :playlistId AND c.name IN (:names) AND ${ChannelQuery.VISIBLE} ORDER BY c.sortIndex")
+    suspend fun byNames(playlistId: Long, names: List<String>): List<ChannelEntity>
+
     /** [search] with the shortest names first, so a network's own channels ("FOX 5") aren't cut off by its many others in a big list. */
     @Query(
         """SELECT c.* FROM channel c JOIN channel_fts ON c.id = channel_fts.rowid
@@ -496,6 +504,14 @@ interface EpgDao {
            WHERE p.title LIKE '%' || :text || '%' AND p.stopMs > :fromMs AND p.startMs < :toMs ORDER BY ABS(p.startMs - :nowMs) LIMIT :limit""",
     )
     suspend fun searchProgrammes(text: String, fromMs: Long, toMs: Long, nowMs: Long, limit: Int): List<ProgrammeEntity>
+
+    /** Sedate TV's Smart Match: what starts between [fromMs] and [toMs] (and with [onNow], what is on at [fromMs]), as much of each as its index needs. */
+    @Query(
+        """SELECT p.epgRef AS epgRef, p.startMs AS startMs, p.stopMs AS stopMs, p.title AS title, substr(p.description, 1, 240) AS description, p.category AS category
+           FROM programme p JOIN epg_source s ON s.id = p.sourceId AND p.generation = s.activeGeneration
+           WHERE p.startMs < :toMs AND ((:onNow AND p.stopMs > :fromMs AND p.startMs < :fromMs) OR p.startMs >= :fromMs) ORDER BY p.startMs""",
+    )
+    suspend fun brief(fromMs: Long, toMs: Long, onNow: Boolean): List<ProgrammeBrief>
 
     /** Sports, step 1: the categories of what starts in [fromMs, toMs) on the playlist's visible channels and runs past [nowMs]. */
     @Query(

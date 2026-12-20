@@ -104,6 +104,8 @@ internal val CATALOG_TABLE: Map<String, CatalogMeta> = mapOf(
     "tmdb_key" to CatalogMeta("API keys", "TMDB", hint = "Descriptions, pictures, cast, Top 10 and recommendations."),
     "omdb_key" to CatalogMeta("API keys", "OMDb", hint = "IMDb and Rotten Tomatoes ratings (with TMDB)."),
     "opensubtitles_key" to CatalogMeta("API keys", "OpenSubtitles", hint = "Subtitles from the internet in the film player."),
+    "openrouter_key" to CatalogMeta("API keys", "OpenRouter", hint = "Smart Match in Search."),
+    "smart_model" to CatalogMeta("API keys", "Smart Match model", hint = "The OpenRouter model Smart Match asks."),
     "left_to_archive" to CatalogMeta(
         "Remote control",
         "Left goes back to aired programmes",

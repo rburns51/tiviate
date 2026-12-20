@@ -109,6 +109,8 @@ enum class DisplayMode(override val english: String) : Labelled {
 
 /** How many recent searches Search keeps. */
 const val MAX_RECENT_SEARCHES = 8
+/** Sedate TV: the OpenRouter model Smart Match asks unless Settings names another. */
+const val SMART_MODEL = "openai/gpt-6-luna"
 
 /** "Stay unlocked": the PIN is asked every time (Settings, a locked channel). */
 const val UNLOCK_EVERY_TIME = -1
@@ -176,6 +178,10 @@ data class AppSettings(
     val tmdbKey: String? = null,
     val omdbKey: String? = null,
     val openSubtitlesKey: String? = null,
+    /** Sedate TV: the viewer's own OpenRouter key; with one, Search shows Smart Match. */
+    val openRouterKey: String? = null,
+    /** The OpenRouter model Smart Match asks; null is [SMART_MODEL]. */
+    val smartModel: String? = null,
     /** TV guide, channels with an archive: Left on what's on now goes back to what aired; a long Left opens the groups. */
     val leftToArchive: Boolean = false,
     /** Off: no TV guide screen; Tiviate opens fullscreen and Back leaves the app. */
@@ -589,6 +595,8 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         tmdbKey = p[TMDB_KEY],
         omdbKey = p[OMDB_KEY],
         openSubtitlesKey = p[OPENSUBTITLES_KEY],
+        openRouterKey = p[OPENROUTER_KEY],
+        smartModel = p[SMART_MODEL_KEY],
         leftToArchive = p[LEFT_TO_ARCHIVE] ?: false,
         guideScreen = p[GUIDE_SCREEN] ?: true,
         preferredAudioLanguage = p[AUDIO_LANG],
@@ -820,6 +828,8 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p.setOrRemoveKey(TMDB_KEY, next.tmdbKey)
             p.setOrRemoveKey(OMDB_KEY, next.omdbKey)
             p.setOrRemoveKey(OPENSUBTITLES_KEY, next.openSubtitlesKey)
+            p.setOrRemoveKey(OPENROUTER_KEY, next.openRouterKey)
+            p.setOrRemoveKey(SMART_MODEL_KEY, next.smartModel)
             p[LEFT_TO_ARCHIVE] = next.leftToArchive
             p[GUIDE_SCREEN] = next.guideScreen
             p.setOrRemoveKey(AUDIO_LANG, next.preferredAudioLanguage)
@@ -1019,6 +1029,8 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val TMDB_KEY = string("tmdb_key")
         private val OMDB_KEY = string("omdb_key")
         private val OPENSUBTITLES_KEY = string("opensubtitles_key")
+        private val OPENROUTER_KEY = string("openrouter_key")
+        private val SMART_MODEL_KEY = string("smart_model")
         private val LEFT_TO_ARCHIVE = bool("left_to_archive")
         private val GUIDE_SCREEN = bool("guide_screen")
         private val AUDIO_LANG = string("preferred_audio_language")
@@ -1088,7 +1100,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             "default_user_agent", "show_channel_numbers", "show_clock", "banner_timeout_ms", "start_fullscreen",
             "favorites_sort", "number_favorites", "number_each_group", "confirm_exit", "guide_back_to_video",
             "wrap_lists", "skip_hidden_groups", "one_number_for_repeats", "auto_next_episode", "tmdb_key", "omdb_key",
-            "opensubtitles_key", "left_to_archive", "guide_screen", "preferred_audio_language", "subtitles_for_all",
+            "opensubtitles_key", "openrouter_key", "smart_model", "left_to_archive", "guide_screen", "preferred_audio_language", "subtitles_for_all",
             "preferred_text_language", "update_on_start", "update_interval_hours", "recent_count", "recent_delay_sec",
             "list_show_programme", "list_show_description", "programmes_beside_list", "guide_highlight",
             "panel_timeout_sec", "channel_display_modes", "channel_sort", "playlist_update", "open_playlist_on",
