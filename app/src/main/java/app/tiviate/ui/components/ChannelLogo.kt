@@ -5,6 +5,7 @@ import kotlinx.coroutines.awaitAll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.compose.LocalPlatformContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.LaunchedEffect
@@ -164,7 +165,11 @@ fun monogramInitials(name: String): String {
  * monogram. Images are decoded at display size to keep memory low on TV boxes.
  */
 @Composable
-fun ChannelLogo(channel: ChannelEntity, baseSize: Dp, modifier: Modifier = Modifier) {
+fun ChannelLogo(
+    channel: ChannelEntity, baseSize: Dp, modifier: Modifier = Modifier,
+    // Sedate TV guide: a logo fetched from the network or disk fades in over this long (one already in memory shows at once).
+    fadeMs: Int = 0,
+) {
     val size = if (app.tiviate.ui.theme.ThemeState.bigLogos) baseSize * 1.2f else baseSize // still fits the 58-64 dp rows
     val guideFirst = app.tiviate.ui.theme.ThemeState.guideLogosFirst
     val local = LocalLogos.byName
@@ -178,9 +183,11 @@ fun ChannelLogo(channel: ChannelEntity, baseSize: Dp, modifier: Modifier = Modif
     val px = with(LocalDensity.current) { size.roundToPx() }
     val context = LocalPlatformContext.current
     // Decoded at twice the tile size: the TV scales the whole picture up to 4K, so small logos stay crisp.
-    val request = remember(url, px) { url?.let { ImageRequest.Builder(context).data(it).size(px * 2).build() } }
+    val request = remember(url, px, fadeMs) { url?.let { ImageRequest.Builder(context).data(it).size(px * 2).apply { if (fadeMs > 0) crossfade(fadeMs) }.build() } }
     // The grey tile is only a placeholder: a logo that arrived stands on its own (report #184, Sofiane).
-    Box(modifier.size(size).clip(Tokens.LogoShape).background(if (loaded) Color.Transparent else Tokens.Raised), contentAlignment = Alignment.Center) {
+    // Fading in, the tile fades out with it rather than vanishing first.
+    val tile by androidx.compose.animation.core.animateFloatAsState(if (loaded) 0f else 1f, androidx.compose.animation.core.tween(fadeMs), label = "logo tile")
+    Box(modifier.size(size).clip(Tokens.LogoShape).background(if (fadeMs > 0) Tokens.Raised.copy(alpha = Tokens.Raised.alpha * tile) else if (loaded) Color.Transparent else Tokens.Raised), contentAlignment = Alignment.Center) {
         if (showMonogram && !loaded) Monogram(channel.name, size)
         if (request != null) {
             AsyncImage(

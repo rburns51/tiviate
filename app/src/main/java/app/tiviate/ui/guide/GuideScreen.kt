@@ -67,7 +67,6 @@ import app.tiviate.ui.LocalNavigator
 import app.tiviate.ui.LocalScreenActive
 import app.tiviate.ui.Screen
 import app.tiviate.ui.components.KeyAction
-import app.tiviate.ui.components.HoldStepper
 import app.tiviate.ui.organise.ChannelSheet
 import app.tiviate.ui.organise.SheetTarget
 import app.tiviate.ui.components.LongPressDetector
@@ -84,6 +83,9 @@ import app.tiviate.ui.player.focusSoon
 import app.tiviate.ui.theme.Tokens
 import app.tiviate.ui.components.RemoteImage
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.animateScrollBy
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
 import app.tiviate.ui.t
 import app.tiviate.ui.tf
 
@@ -95,6 +97,7 @@ fun GuideScreen() {
 
 @Composable
 private fun GuideScreenBody() {
+    GuideProbe.screen()
     val graph = LocalGraph.current
     val nav = LocalNavigator.current
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
@@ -186,16 +189,48 @@ private fun GuideScreenBody() {
     fun channelAt(row: Int) = if (row in 0 until items.itemCount) items.peek(row) else null
     fun rowProgrammes(row: Int) = channelAt(row)?.epgRef?.let { vm.programmes[it] }.orEmpty()
 
-    fun keepRowVisible() {
-        val first = listState.firstVisibleItemIndex
-        // Fully visible rows only: the last one on screen is usually cut off.
-        val fullyVisible = listState.layoutInfo.visibleItemsInfo.count { it.offset + it.size <= listState.layoutInfo.viewportEndOffset }.coerceAtLeast(1)
+    // Sedate TV (guide polish): where the list is heading while a scroll runs ([0], -1 when none; [1] counts the scrolls),
+    // so presses in quick succession aim from there, never from a half-scrolled place, and the list ends on whole rows.
+    val scrollAim = remember { intArrayOf(-1, 0) }
+
+    /** Whole rows the grid shows (the last one on screen is usually cut off), or 0 before it is laid out. */
+    fun pageRows(): Int {
+        val info = listState.layoutInfo
+        val rowPx = info.visibleItemsInfo.firstOrNull()?.size ?: return 0
+        if (rowPx <= 0) return 0
+        return ((info.viewportEndOffset - info.viewportStartOffset + rowPx / 4) / rowPx).coerceAtLeast(1)
+    }
+
+    /**
+     * Keeps the focus row in view, at least [margin] rows from the edges. Sedate TV (guide polish): with [glideMs] the list
+     * glides there (short and eased after a press, [linear] at a steady pace while flying); Settings → Animations off, at once.
+     */
+    fun keepRowVisible(glideMs: Int = 0, margin: Int = 0, linear: Boolean = false) {
+        val fully = pageRows()
+        if (fully == 0) return
+        val first = if (scrollAim[0] >= 0) scrollAim[0] else listState.firstVisibleItemIndex
+        val m = margin.coerceIn(0, (fully - 1) / 2)
         val target = when {
-            state.row < first -> state.row
-            state.row >= first + fullyVisible -> state.row - fullyVisible + 1
+            state.row < first + m -> state.row - m
+            state.row >= first + fully - m -> state.row - fully + 1 + m
             else -> return
+        }.coerceAtLeast(0)
+        val id = ++scrollAim[1]
+        scrollAim[0] = target
+        scope.launch {
+            try {
+                val from = listState.firstVisibleItemIndex
+                val rowPx = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
+                if (glideMs > 0 && app.tiviate.ui.theme.ThemeState.animations && rowPx > 0 && kotlin.math.abs(target - from) <= fully) {
+                    val px = (target - from) * rowPx - listState.firstVisibleItemScrollOffset
+                    val easing = if (linear) androidx.compose.animation.core.LinearEasing else androidx.compose.animation.core.FastOutSlowInEasing
+                    listState.animateScrollBy(px.toFloat(), androidx.compose.animation.core.tween<Float>(glideMs, easing = easing))
+                }
+                listState.scrollToItem(target) // whole rows at the end (or at once)
+            } finally {
+                if (scrollAim[1] == id) scrollAim[0] = -1
+            }
         }
-        scope.launch { listState.scrollToItem(target.coerceAtLeast(0)) }
     }
 
     // An empty group (no favourites yet, Recent cleared, a group gone after a refresh) still gets the
@@ -220,20 +255,40 @@ private fun GuideScreenBody() {
         if (side == SideNav.GRID) focusSoon(gridFocus) // while browsing groups the focus stays there
     }
 
+    /** The guide links of the rows from the top of the list (the day jump's rows around the focus). */
+    fun visibleRefs(): List<String> {
+        val firstRow = listState.firstVisibleItemIndex
+        return (firstRow until minOf(firstRow + 12, items.itemCount)).mapNotNull { channelAt(it)?.epgRef }
+    }
+
+    // Sedate TV (guide polish): a held Up or Down flies through the channels (GuideFlight.kt; the hold itself is further down).
+    var flying by remember { mutableStateOf(false) }
+    var flyingFast by remember { mutableStateOf(false) }
+    val travel = remember { intArrayOf(1) } // the way the focus last moved: +1 down, -1 up
+
     // Load programmes for the rows on screen and the window being shown. Keyed on the rows' guide
     // links too: after login the guide opens before its data arrives, and channels get linked later.
-    val firstRow = listState.firstVisibleItemIndex
-    val visibleRefs = (firstRow until minOf(firstRow + 12, items.itemCount)).mapNotNull { channelAt(it)?.epgRef }
-    LaunchedEffect(tick, visibleRefs) {
-        vm.ensureProgrammes(visibleRefs, state.viewStartMs, state.viewStartMs + state.windowMs)
+    // Sedate TV (guide polish): worked out outside composition (reading the scroll here redrew the whole screen on every
+    // move): the rows on screen, a page ahead in the direction of travel and two behind, in one query (GuideLoading.kt).
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+            tick // the time in view moves with GuideState
+            val first = listState.firstVisibleItemIndex
+            val shown = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+            val rows = loadRows(first, shown, items.itemCount, travel[0], ahead = 2 * shown, behind = 2, flyingFast = flyingFast)
+            // The rows on screen are urgent; the ones ahead load a page at a time (GuideLoadQueue.want).
+            val urgent = rows.take(shown).mapNotNull { channelAt(it)?.epgRef }.size
+            LoadAsk(rows.mapNotNull { channelAt(it)?.epgRef }, urgent, shown, state.viewStartMs, state.windowMs)
+        }.collect { a -> vm.ensureProgrammes(a.refs, a.fromMs, a.fromMs + a.windowMs, urgent = a.urgent, minBatch = a.minBatch) }
     }
 
     // When the focused row's programmes arrive after the focus was set, snap onto the real programme.
-    val focusedRowProgrammes = channelAt(state.row)?.epgRef?.let { vm.programmes[it] }
-    LaunchedEffect(focusedRowProgrammes) {
-        if (focusedRowProgrammes != null && state.focused?.programme == null && initialised) {
-            state.focusRow(state.row, focusedRowProgrammes)
-            tick++
+    LaunchedEffect(category) {
+        snapshotFlow { tick; channelAt(state.row)?.epgRef?.let { vm.programmes[it] } }.collect { focusedRowProgrammes ->
+            if (focusedRowProgrammes != null && state.focused?.programme == null && initialised) {
+                state.focusRow(state.row, focusedRowProgrammes)
+                tick++
+            }
         }
     }
 
@@ -255,18 +310,67 @@ private fun GuideScreenBody() {
         if (initialised && state.keepUpWith(System.currentTimeMillis(), rowProgrammes(state.row))) tick++
     }
 
-    // Holding Up/Down steps on its own, faster the longer it is held (same pace as the timeshift
-    // panel). The remote's uneven repeats were what made a long scroll stutter. At the top the
-    // hold just stops (a single Up there goes to the tabs, but a hold shouldn't jump into them).
-    val guideHold = remember { HoldStepper { delta ->
+    // Holding Up/Down steps on its own, faster the longer it is held. The remote's uneven repeats were what made a long
+    // scroll stutter. At the top the hold just stops (a single Up there goes to the tabs, but a hold shouldn't jump into them).
+    // Sedate TV (guide polish): the press moves one row; held, it flies frame by frame along FlightCurve (from 10 rows a
+    // second to a page every 80 ms after about a second), keeps the highlight one row from the edge, and stops the moment
+    // the key goes up.
+    val flight = remember { GuideFlight() }
+    val flightJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    val lastRepeat = remember { longArrayOf(0L, 0L) } // [0]: the hold's last key repeat, [1]: when it went down
+
+    /** Moves the focus [delta] rows, stopping at the ends; false when it could not move. */
+    fun moveRows(delta: Int): Boolean {
         val rows = items.itemCount
         // An empty group (or the list still loading): nothing to step through (95 crash reports, 0.8.0).
-        if (rows == 0 || (delta < 0 && state.row == 0)) return@HoldStepper
+        if (rows == 0) return false
+        val to = (state.row + delta).coerceIn(0, rows - 1)
+        if (to == state.row) return false
+        travel[0] = if (delta < 0) -1 else 1
         state.keepUpWith(System.currentTimeMillis(), rowProgrammes(state.row))
-        state.moveRow(delta, rows, rowProgrammes((state.row + delta).coerceIn(0, rows - 1)))
-        keepRowVisible()
+        state.moveRow(to - state.row, rows, rowProgrammes(to))
+        GuideProbe.focusRow = state.row
         tick++
-    } }
+        return true
+    }
+
+    /** The key went up: the flight stops exactly where it is. */
+    fun land() {
+        flightJob[0]?.cancel()
+        flightJob[0] = null
+        flight.stop()
+        if (flying) {
+            flying = false
+            flyingFast = false
+        }
+    }
+
+    fun fly(direction: Int) {
+        land()
+        if (moveRows(direction)) keepRowVisible(glideMs = GuideMotion.ROW_MS)
+        val started = android.os.SystemClock.uptimeMillis()
+        flight.start(started)
+        lastRepeat[0] = started
+        lastRepeat[1] = started
+        flightJob[0] = scope.launch {
+            while (true) {
+                androidx.compose.runtime.withFrameMillis { }
+                val now = android.os.SystemClock.uptimeMillis()
+                // No key repeats for a while: the key went up where the guide could not see it (a dialog took the keys).
+                val quietMs = if (lastRepeat[0] == lastRepeat[1]) 1_200L else 600L
+                if (now - lastRepeat[0] > quietMs) { land(); break }
+                val page = pageRows().coerceAtLeast(1)
+                val n = flight.advance(now, page)
+                if (n == 0) continue
+                val speed = flight.speed(now, page)
+                flying = true
+                flyingFast = speed > FAST_ROWS_PER_S
+                if (!moveRows(direction * n)) continue // at an end: it waits there for the key to go up
+                // Slow enough to see each row: a steady glide from one to the next; faster, the list keeps up at once.
+                keepRowVisible(glideMs = if (speed < 20f) (1_000f / speed).toInt().coerceIn(40, 120) else 0, margin = 1, linear = true)
+            }
+        }
+    }
 
     fun openSheet() {
         val pid = playlist?.id ?: return
@@ -306,6 +410,19 @@ private fun GuideScreenBody() {
     }
 
     val listProgrammes = rememberChannelProgrammes(if (listView) listChannel else null, settings.epgPastDays, now, settings.catchupGuess)
+    // Sedate TV (guide polish): what the details above the grid show, taken when the focus settles (a moment after a
+    // press, and after a hold lets go); only the details read it, so moving through the guide never redraws the top.
+    val settled = remember { mutableStateOf<SettledFocus?>(null) }
+    val shownList by androidx.compose.runtime.rememberUpdatedState(listProgrammes)
+    LaunchedEffect(Unit) {
+        snapshotFlow { Triple(tick, flying, shownList to listIndex) }.collectLatest { (_, moving, _) ->
+            if (moving) return@collectLatest
+            kotlinx.coroutines.delay(DETAILS_SETTLE_MS)
+            val channel = if (listView) listChannel else channelAt(state.row)
+            val listed = shownList.getOrNull(listIndex)?.takeIf { listView }
+            settled.value = SettledFocus(channel, listed?.let { FocusBlock(it.startMs, it.stopMs, it) } ?: state.focused.takeIf { !listView }, listView)
+        }
+    }
     // The list starts on what is on now and keeps the selected programme in view.
     LaunchedEffect(listProgrammes) {
         if (listView && listIndex < 0 && listProgrammes.isNotEmpty()) {
@@ -377,7 +494,7 @@ private fun GuideScreenBody() {
     val dayPattern = remember { runCatching { android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEEdMMMM") }.getOrDefault("EEEE d MMMM") }
 
     fun jumpDay(forward: Boolean) {
-        val refs = (listOfNotNull(channelAt(state.row)?.epgRef) + visibleRefs).distinct()
+        val refs = (listOfNotNull(channelAt(state.row)?.epgRef) + visibleRefs()).distinct()
         scope.launch {
             val range = vm.guideRange(refs)
             val tz = java.util.TimeZone.getDefault()
@@ -459,24 +576,29 @@ private fun GuideScreenBody() {
         }
         // Repeats of a held Up/Down are ignored: the hold below steps on its own (faster and
         // smoother than the remote's uneven repeats, which restarted the scroll each time).
-        if (native.action == AndroidKeyEvent.ACTION_UP &&
-            (native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP || native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_DOWN)) {
-            guideHold.stop()
+        val upOrDown = native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP || native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_DOWN
+        if (native.action == AndroidKeyEvent.ACTION_UP && upOrDown) {
+            land()
             return true
         }
         if (native.action != AndroidKeyEvent.ACTION_DOWN) return false
+        // Sedate TV (guide polish): a repeat only says the key is still held (nothing else to redraw).
+        if (upOrDown && native.repeatCount > 0) {
+            lastRepeat[0] = android.os.SystemClock.uptimeMillis()
+            return true
+        }
         val rows = items.itemCount
         state.keepUpWith(System.currentTimeMillis(), rowProgrammes(state.row)) // Up/Down land on what is on now
         when (native.keyCode) {
             // Up on the top row: the tabs above the guide.
             // Up on the top row: the tabs above the guide (GitHub #5); a hold that reaches the top just stops there.
-            AndroidKeyEvent.KEYCODE_DPAD_UP -> if (native.repeatCount == 0) { if (state.row == 0) tabsFocused = true else guideHold.start(-1, scope) }
+            AndroidKeyEvent.KEYCODE_DPAD_UP -> if (native.repeatCount == 0) { if (state.row == 0) tabsFocused = true else fly(-1) }
             AndroidKeyEvent.KEYCODE_DPAD_DOWN -> if (native.repeatCount == 0) {
                 // "Loop lists": Down on the last row goes back to the first (Up on the first stays the tabs' key, GitHub #5).
                 if (settings.wrapLists && rows > 1 && state.row == rows - 1) {
                     state.focusRow(0, rowProgrammes(0))
                     scope.launch { listState.scrollToItem(0) }
-                } else guideHold.start(+1, scope)
+                } else fly(+1)
             }
             AndroidKeyEvent.KEYCODE_CHANNEL_UP, AndroidKeyEvent.KEYCODE_PAGE_UP ->
                 visibleRows().let { n -> state.moveRow(-n, rows, rowProgrammes((state.row - n).coerceAtLeast(0))) }
@@ -489,7 +611,8 @@ private fun GuideScreenBody() {
             AndroidKeyEvent.KEYCODE_GUIDE -> { openList(); tick++; return true }
             else -> return false
         }
-        keepRowVisible()
+        keepRowVisible(glideMs = GuideMotion.ROW_MS)
+        GuideProbe.focusRow = state.row
         tick++
         return true
     }
@@ -629,10 +752,11 @@ private fun GuideScreenBody() {
                     )
                 }
             }
-            val focusedChannel = withTick(tick) { if (listView) listChannel else channelAt(state.row) }
-            withTick(tick) {
-                val listed = listProgrammes.getOrNull(listIndex)?.takeIf { listView }
-                FocusDetails(listed?.let { FocusBlock(it.startMs, it.stopMs, it) } ?: state.focused.takeIf { !listView }, focusedChannel, now, Modifier.weight(1f), description = !settings.guideSmallPreview)
+            // Sedate TV (guide polish): the details follow the focus once it settles (a moment after a press, and after a
+            // hold lets go), in a scope of their own, so moving through the guide never redraws the top of the screen.
+            SettledDetails(settled, Modifier.weight(1f)) { f, m ->
+                val waiting = f != null && !f.list && f.channel?.epgRef?.let { !vm.programmes.containsKey(it) } == true
+                FocusDetails(f?.block, f?.channel, now, m, description = !settings.guideSmallPreview, loading = waiting)
             }
             Clock(TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.Medium))
         }
@@ -692,6 +816,8 @@ private fun GuideScreenBody() {
                     NowLine(viewStart, state.windowMs, now, stripWidth) // under the rows: shows between tiles, behind no words
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                     val rowHeight = wholeRowHeight(maxHeight, usual = guideRowHeight(guideScale(settings)), smallest = (if (Tokens.minimal) MINIMAL_SMALLEST_ROW else 48.dp) * guideScale(settings).coerceAtLeast(1f))
+                    // Sedate TV (guide polish): a new text size changes the rows' height; the focus stays in view.
+                    LaunchedEffect(rowHeight) { kotlinx.coroutines.delay(50); keepRowVisible() }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -733,12 +859,26 @@ private fun GuideScreenBody() {
                                 genreColours = settings.genreColours,
                                 guideLoaded = guideLoaded,
                                 quiet = isFocusedRow && gridQuiet,
+                                logos = !flyingFast,
+                                seed = i.toLong(),
                             )
                             }
                         }
                     }
                     }
                     GuideDayBadge(dayNote, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+                    GuideFlyingLabel(flying, Modifier.align(Alignment.Center).padding(start = GUIDE_CHANNEL_WIDTH)) {
+                        tick.let { // read here: following the focus redraws only the label
+                            channelAt(state.row)?.let { c ->
+                                val fromOne = app.tiviate.data.numbersFromOne(category, settings.numberEachGroup, settings.numberFavorites)
+                                FlyingInfo(
+                                    number = if (fromOne) "${state.row + 1}" else c.number.toString(),
+                                    name = c.name,
+                                    group = c.groupName?.takeIf { it.isNotBlank() && category !is Category.Group },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -817,6 +957,24 @@ internal fun UpcomingChoices(
     )
 }
 
+/** Sedate TV (guide polish): what the guide asks the loader for. */
+private data class LoadAsk(val refs: List<String>, val urgent: Int, val minBatch: Int, val fromMs: Long, val windowMs: Long)
+
+/** Sedate TV (guide polish): how long the focus rests before the details above the grid follow it. */
+private const val DETAILS_SETTLE_MS = 80L
+
+/** Sedate TV (guide polish): faster than this (rows a second) a hold loads no programmes and shows logo tiles. */
+private const val FAST_ROWS_PER_S = 25f
+
+/** Sedate TV (guide polish): the focus the details show, taken when it settled. */
+private class SettledFocus(val channel: app.tiviate.data.db.ChannelEntity?, val block: FocusBlock?, val list: Boolean)
+
+/** Sedate TV (guide polish): [content] redraws when the focus settles ([focus] is read here, in a scope of its own). */
+@Composable
+private fun SettledDetails(focus: androidx.compose.runtime.State<SettledFocus?>, modifier: Modifier, content: @Composable (SettledFocus?, Modifier) -> Unit) {
+    content(focus.value, modifier)
+}
+
 /** Reads a value while depending on [tick], so the composable refreshes after GuideState changes. */
 @Composable
 private inline fun <T> withTick(@Suppress("UNUSED_PARAMETER") tick: Int, block: () -> T): T = block()
@@ -830,8 +988,10 @@ internal fun dayLabel(ms: Long, now: Long): String = when {
 
 @Composable
 /** [description]: off beside the smaller preview, where not even one line of it fits. */
-private fun FocusDetails(block: FocusBlock?, channel: app.tiviate.data.db.ChannelEntity?, now: Long, modifier: Modifier, description: Boolean = true) {
+private fun FocusDetails(block: FocusBlock?, channel: app.tiviate.data.db.ChannelEntity?, now: Long, modifier: Modifier, description: Boolean = true, loading: Boolean = false) {
     val p = block?.programme
+    // Sedate TV (guide polish): the channel's programmes are still on their way: a quiet placeholder, not "No programme information".
+    val waiting = loading && p == null
     val live = block != null && block.startMs <= now && now < block.stopMs
     // The card only where the details keep room beside it: with the side menu and groups open the guide is narrow,
     // and a card at full size squeezed the title and times into one letter a line.
@@ -845,8 +1005,10 @@ private fun FocusDetails(block: FocusBlock?, channel: app.tiviate.data.db.Channe
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             channel?.name?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)) }
-            Text(p?.title ?: t("No programme information"), maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
-            if (block != null) {
+            if (waiting) {
+                androidx.compose.foundation.layout.Box(Modifier.padding(top = 4.dp).width(240.dp).height(20.dp).background(Tokens.Raised.copy(alpha = 0.6f), Tokens.SmallShape))
+            } else Text(p?.title ?: t("No programme information"), maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
+            if (block != null && !waiting) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${formatTime(block.startMs)} – ${formatTime(block.stopMs)}" + (p?.episode?.let { "  ·  $it" } ?: ""),

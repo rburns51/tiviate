@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -186,13 +187,18 @@ fun GuideRow(
     compact: Boolean = false,
     /** Minimalist, while the tabs above have the remote: the selected row and show drawn as merely selected, not focused. */
     quiet: Boolean = false,
+    /** Sedate TV (guide polish): false while flying fast through the channels; the logo's tile stands in for it. */
+    logos: Boolean = true,
+    /** Sedate TV (guide polish): picks a loading row's placeholder shape while its channel is still being read. */
+    seed: Long = 0L,
 ) {
+    GuideProbe.row(channel?.epgRef, guideLoaded, focused != null)
     Row(
         Modifier.fillMaxWidth().height(rowHeight).padding(vertical = if (Tokens.minimal) 1.dp else 2.dp)
             // The selected row: one big yellow frame around the channel and its programmes (drawn over them).
             .then(if (focused != null) Modifier.border(if (quiet) 1.dp else 3.dp, if (quiet) Tokens.Selector.copy(alpha = 0.35f) else Tokens.Selector, Tokens.SmallShape).testTag("guide_selected_row") else Modifier),
     ) {
-        ChannelCell(channel, isPlaying, showNumber, rowFocused = focused != null, width = channelWidth, number = number, quiet = quiet)
+        ChannelCell(channel, isPlaying, showNumber, rowFocused = focused != null, width = channelWidth, number = number, quiet = quiet, logo = logos)
         Box(Modifier.width(stripWidth).fillMaxHeight().clipToBounds().slide(slide)) {
             val viewEnd = viewStartMs + windowMs
             val edge = if (slide == null) 0L else SLIDE_STEP_MS // sliding brings up to a step either side into view
@@ -200,13 +206,32 @@ fun GuideRow(
             val archive = channel != null && (type != null || !channel.catchupSource.isNullOrBlank())
             fun replay(startMs: Long, stopMs: Long) =
                 archive && app.tiviate.core.catchup.Catchup.available(type, channel!!.catchupSource, channel.catchupDays, startMs, stopMs, nowMs)
-            if (channel != null && !guideLoaded) return@Box
             // Nothing in view and no archive: one quiet "No guide" row instead of a "No information" block every half hour.
             // A channel with an archive keeps its half-hour slots (catch-up by time, each with its replay mark), and so does
             // the selected row once the viewer moves off now: the slot they are on must show.
             val inView = programmes.any { it.stopMs > viewStartMs - edge && it.startMs < viewEnd + edge }
             val onNow = focused == null || (focused.startMs <= nowMs && nowMs < focused.stopMs)
-            if (channel != null && !inView && !archive && onNow) {
+            // Sedate TV (guide polish): a row still loading (its channel or its programmes) shows calm placeholder blocks in its
+            // own shape, never "No information"; when the programmes arrive they settle in over the placeholders (GuidePlaceholder.kt).
+            // (A row given programmes without its channel, as tests do, draws them.)
+            val look = stripLook(channelKnown = channel != null || programmes.isNotEmpty(), loaded = channel == null || guideLoaded, inView = inView, archive = archive, onNow = onNow)
+            val loading = look == StripLook.LOADING
+            val appear = remember(channel?.id) { androidx.compose.animation.core.Animatable(if (loading) 0f else 1f) }
+            val settling by remember { androidx.compose.runtime.derivedStateOf { appear.value < 1f } }
+            val animate = app.tiviate.ui.theme.ThemeState.animations
+            if (loading || settling) {
+                androidx.compose.runtime.LaunchedEffect(loading, animate) {
+                    when {
+                        loading -> appear.snapTo(0f)
+                        animate -> appear.animateTo(1f, tween(GuideMotion.APPEAR_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                        else -> appear.snapTo(1f)
+                    }
+                }
+                StripPlaceholder(seed = channel?.id ?: seed, alpha = { 1f - appear.value })
+            }
+            if (loading) return@Box
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = appear.value; translationX = (1f - appear.value) * GuideMotion.APPEAR_SLIDE_DP * density }) {
+            if (look == StripLook.NO_GUIDE) {
                 NoGuideRow(focused != null, hint = channelWidth >= 120.dp, quiet = quiet) // phones (logos only) are tapped, not OK'd
                 return@Box
             }
@@ -251,6 +276,7 @@ fun GuideRow(
                     t("No information"), focused.startMs, focused.stopMs, viewStartMs, windowMs, stripWidth, nowMs, focused = true, empty = true,
                     replay = replay(focused.startMs, focused.stopMs), quiet = quiet,
                 )
+            }
             }
         }
     }
@@ -364,7 +390,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.dashedOutline(color
 }
 
 @Composable
-private fun ChannelCell(channel: ChannelEntity?, isPlaying: Boolean, showNumber: Boolean, rowFocused: Boolean, width: Dp = GUIDE_CHANNEL_WIDTH, number: Int? = null, quiet: Boolean = false) {
+private fun ChannelCell(channel: ChannelEntity?, isPlaying: Boolean, showNumber: Boolean, rowFocused: Boolean, width: Dp = GUIDE_CHANNEL_WIDTH, number: Int? = null, quiet: Boolean = false, logo: Boolean = true) {
     val logoOnly = width < 120.dp // phones: a narrow column with just the logo
     Row(
         Modifier
@@ -380,7 +406,8 @@ private fun ChannelCell(channel: ChannelEntity?, isPlaying: Boolean, showNumber:
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (logoOnly) Arrangement.Center else Arrangement.spacedBy(if (Tokens.minimal) 8.dp else 10.dp),
     ) {
-        if (channel == null) return@Row
+        // Sedate TV (guide polish): a channel still being read shows a placeholder, not an empty cell.
+        if (channel == null) { if (!logoOnly) ChannelCellPlaceholder(if (Tokens.minimal) 32.dp else 40.dp); return@Row }
         if (logoOnly) {
             Box(contentAlignment = Alignment.BottomEnd) {
                 ChannelLogo(channel, 40.dp)
@@ -390,7 +417,9 @@ private fun ChannelCell(channel: ChannelEntity?, isPlaying: Boolean, showNumber:
         }
         if (showNumber) Text("${number ?: channel.number}", modifier = Modifier.width(34.dp), style = TextStyle(color = if (isPlaying) Tokens.Live else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
         // Minimalist: a smaller logo for the lower rows.
-        ChannelLogo(channel, if (Tokens.minimal) 32.dp else 40.dp)
+        // Sedate TV (guide polish): fetched logos fade in; flying fast, the logo's own tile stands in for it.
+        if (logo) ChannelLogo(channel, if (Tokens.minimal) 32.dp else 40.dp, fadeMs = if (app.tiviate.ui.theme.ThemeState.animations) GuideMotion.LOGO_MS else 0)
+        else LogoTile(if (Tokens.minimal) 32.dp else 40.dp)
         Text(
             // "Two-line channel names" in the guide too, where long names were cut (Reddit, Habsforthewin).
             channel.name, modifier = Modifier.weight(1f), maxLines = if (app.tiviate.ui.theme.ThemeState.twoLineNames) 2 else 1, overflow = TextOverflow.Ellipsis,
@@ -451,6 +480,7 @@ private fun ProgrammeBlock(
     /** Minimalist, while the tabs have the remote: the focused show drawn as merely selected ([GuideRow]). */
     quiet: Boolean = false,
 ) {
+    GuideProbe.tile()
     val place = blockPlace(startMs, stopMs, viewStartMs, windowMs)
     val hidden = stripWidth * place.hidden
     val past = stopMs <= nowMs
@@ -585,3 +615,10 @@ private val FOCUSED get() = Tokens.Selector.copy(alpha = 0.14f)
 internal const val SLIDE_STEP_MS = 2 * 60_000L
 
 private fun Modifier.slide(by: (() -> Float)?): Modifier = if (by == null) this else graphicsLayer { translationX = by() }
+
+/** Sedate TV (guide polish): the grey tile a logo sits on, the same size as [ChannelLogo] draws it. */
+@Composable
+private fun LogoTile(baseSize: Dp) {
+    val size = if (app.tiviate.ui.theme.ThemeState.bigLogos) baseSize * 1.2f else baseSize
+    Box(Modifier.size(size).clip(Tokens.LogoShape).background(Tokens.Raised))
+}

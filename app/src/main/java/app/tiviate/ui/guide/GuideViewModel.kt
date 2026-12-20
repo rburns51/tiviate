@@ -1,6 +1,7 @@
 package app.tiviate.ui.guide
 
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -67,10 +68,16 @@ class GuideViewModel(private val graph: AppGraph) : ViewModel() {
         .flatMapLatest { (p, c) -> if (p == null) emptyFlow() else repo.page(p.id, c) }
         .cachedIn(viewModelScope)
 
-    /** Programmes per guide reference, loaded for the rows on screen and the window around the view. */
-    val programmes = mutableStateMapOf<String, List<ProgrammeEntity>>()
-    private val loadedFrom = HashMap<String, Long>()
-    private val loadedTo = HashMap<String, Long>()
+    /**
+     * Programmes per guide reference, loaded for the rows on screen and the window around the view. Sedate TV (guide
+     * polish): each row's programmes are a state of their own, so a row redraws when its own arrive, not when any row's
+     * do (one map for all of them redrew every row on screen for each load).
+     */
+    val programmes = RowProgrammes()
+
+    /** Sedate TV (guide polish): one batched query at a time; rows that flew past before their turn are never queried. */
+    private val loads = GuideLoadQueue()
+    private val kick = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     /** Called each time the guide opens: picks up the active playlist, group and playing channel. */
     fun open() {
@@ -101,30 +108,41 @@ class GuideViewModel(private val graph: AppGraph) : ViewModel() {
         // A guide refresh swapped in new programmes: reload what is on screen, in place.
         viewModelScope.launch {
             repo.guideVersion().drop(1).collect {
-                for ((window, refs) in loadedFrom.keys.groupBy { loadedFrom.getValue(it) to loadedTo.getValue(it) }) {
+                for ((window, refs) in loads.loadedByRange()) {
                     val loaded = repo.programmes(refs, window.first, window.second)
-                    for (ref in refs) programmes[ref] = loaded[ref].orEmpty()
+                    for (ref in refs) programmes.put(ref, loaded[ref].orEmpty())
+                }
+            }
+        }
+        // The loader: the latest rows wanted, one query at a time (GuideLoadQueue).
+        viewModelScope.launch {
+            for (signal in kick) {
+                while (true) {
+                    val batch = loads.next() ?: break
+                    GuideProbe.query(batch.refs.size)
+                    val loaded = try {
+                        repo.programmes(batch.refs, batch.fromMs, batch.toMs)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        loads.failed(batch)
+                        break
+                    }
+                    val dropped = loads.done(batch)
+                    for (ref in batch.refs) programmes.put(ref, loaded[ref].orEmpty())
+                    for (ref in dropped) programmes.put(ref, null)
                 }
             }
         }
     }
 
-    /** Loads programmes for [refs] so that [fromMs, toMs] is covered, with a margin for scrolling. */
-    fun ensureProgrammes(refs: Collection<String>, fromMs: Long, toMs: Long) {
-        if (loadedFrom.size > 300) {
-            // Long scrolls kept every channel's programmes in memory; keep the rows on screen.
-            val keep = refs.toSet()
-            loadedFrom.keys.retainAll(keep); loadedTo.keys.retainAll(keep); programmes.keys.retainAll(keep)
-        }
-        val need = refs.filter { ref -> (loadedFrom[ref] ?: Long.MAX_VALUE) > fromMs || (loadedTo[ref] ?: Long.MIN_VALUE) < toMs }
-        if (need.isEmpty()) return
-        val from = fromMs - 2 * HOUR
-        val to = toMs + 4 * HOUR
-        need.forEach { loadedFrom[it] = from; loadedTo[it] = to }
-        viewModelScope.launch {
-            val loaded = repo.programmes(need, from, to)
-            for (ref in need) programmes[ref] = loaded[ref].orEmpty()
-        }
+    /**
+     * Loads programmes for [refs] (most wanted first) so that [fromMs, toMs] is covered, with a margin for scrolling.
+     * Replaces the rows wanted before: the guide asks again whenever the rows on screen or the time in view change.
+     */
+    fun ensureProgrammes(refs: Collection<String>, fromMs: Long, toMs: Long, urgent: Int = refs.size, minBatch: Int = 1) {
+        loads.want(refs.toList(), fromMs, toMs, urgent, minBatch)
+        kick.trySend(Unit)
     }
 
     /** [save] = false while the viewer is only moving through the groups; [rememberGroup] saves it later. */
@@ -194,5 +212,26 @@ class GuideViewModel(private val graph: AppGraph) : ViewModel() {
     companion object {
         private const val HOUR = 3_600_000L
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory { initializer { GuideViewModel(graph) } }
+    }
+}
+
+/**
+ * Sedate TV (guide polish): each guide row's programmes in a state of its own, null until they are read. Rows only ever
+ * read their own entry. The states stay for the life of the guide (a row may still be watching one); the programmes in
+ * them are dropped when the loader lets a row go, so memory stays bounded.
+ */
+class RowProgrammes {
+    private val states = HashMap<String, MutableState<List<ProgrammeEntity>?>>()
+
+    private fun state(ref: String) = states.getOrPut(ref) { mutableStateOf(null) }
+
+    operator fun get(ref: String): List<ProgrammeEntity>? = state(ref).value
+
+    /** True once [ref]'s programmes have been read (an empty list included). */
+    fun containsKey(ref: String): Boolean = state(ref).value != null
+
+    internal fun put(ref: String, list: List<ProgrammeEntity>?) {
+        val s = state(ref)
+        if (s.value != list) s.value = list
     }
 }

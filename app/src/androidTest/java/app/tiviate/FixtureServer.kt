@@ -217,6 +217,9 @@ class FixtureServer {
                     path == "/drm/manifest" -> asset("fixture/drm/manifest.mpd")
                     path.startsWith("/drm/") -> asset("fixture" + path)
                     path == "/big.m3u" -> MockResponse().setBody(bigPlaylist())
+                    // Sedate TV guide benchmark (GuideScrollBench): thousands of channels and a big guide.
+                    path == "/huge.m3u" -> MockResponse().setBody(GuideBenchFixtures.playlist(::url))
+                    path == "/huge-epg.xml" -> MockResponse().setBody(GuideBenchFixtures.guide())
                     path == "/epg.xml" -> if (failGuide) MockResponse().setResponseCode(404) else MockResponse().setBody(guide())
                     path.startsWith("/hls/") -> if (failStreams) MockResponse().setResponseCode(404) else asset("fixture" + path)
                     // A Stalker stream server that only serves MAG boxes (Reddit, r/Tiviate: "channels load but won't play").
