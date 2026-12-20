@@ -274,9 +274,16 @@ class Media3Engine(
                 // state says nothing about the new one (the buffer has its own start timeout): the watchdog waits (report: KCTV
                 // to NFL Network sat 60 s, its buffer start restarted every 20 s by this watchdog).
                 val preparing = awaitingBuffer(r) || resolving != null
-                if (!preparing && reconnector.onSample(now, p.isPlaying, buffering && !(file && arriving), p.currentPosition)) {
+                // Sedate live-speed (item 6): a live channel that played and now waits to load reconnects only when no bytes
+                // came for the allowance (LiveStall); a list stream first carries on from what it has. A picture frozen while
+                // "playing" is still the watchdog's.
+                val liveItem = !file && archiveSpan == null && !isFilm()
+                val stallRule = LiveStall.ENABLED && liveItem && r.played
+                if (!preparing && stallRule) liveStallSample(now, p, buffering)
+                if (!preparing && reconnector.onSample(now, p.isPlaying, buffering && !stallRule && !(file && arriving), p.currentPosition)) {
                     app.tiviate.data.EventLog.note("Player", if (buffering) "Stuck loading for ${watchdog.bufferingLimitMs / 1000} s (retry ${reconnector.attempt})" else "Picture stuck for 10 s (retry ${reconnector.attempt})")
                 }
+                catchUpSample(now, p, r, liveItem) // Sedate live-speed (item 4)
                 // Tunnelled video shows frames the app can't check for a frozen picture; a software decoder in use has nothing to fall back to.
                 val video = p.videoFormat
                 if (video != null && !decoder.software && !settings.preferSoftwareDecoder && !settings.useTunneling) {
@@ -287,16 +294,16 @@ class Media3Engine(
                         decoder.froze(now)
                         // Sedate TV (playback-fix): this item only; hardware again for the next one and later on this one.
                         app.tiviate.data.EventLog.note("Player", "The picture stopped while the sound played (${video.sampleMimeType} ${video.width}×${video.height}): software video decoder for this ${if (file) "file" else "channel"}")
-                        rebuildAndResume()
+                        switchDecoderAndResume() // Sedate live-speed: the same player, new decoders
                     }
                 } else if (decoder.retryHardware(now)) {
                     app.tiviate.data.EventLog.note("Player", "Trying the hardware video decoder again")
-                    rebuildAndResume()
+                    switchDecoderAndResume()
                 }
                 // Sedate TV (playback-fix): a recording on this line next to the viewer's channel proves it carries two connections.
                 if (p.isPlaying && !file && requestPlaylist != null && app.tiviate.data.record.RecordingConnections.onPlaylist(requestPlaylist!!)) rewindChannels.proveTwo(requestPlaylist)
                 // Tunnelled frames never reach frameRateMeter: count them instead, for "Match refresh rate".
-                if (video != null && settings.useTunneling && settings.matchRefreshRate && video.frameRate <= 0 && _state.value.frameRate == null) {
+                if (video != null && settings.useTunneling && settings.refreshRateMatch != app.tiviate.data.RefreshRateMatch.OFF && video.frameRate <= 0 && _state.value.frameRate == null) {
                     val shown = p.videoDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount.toLong() }
                     if (shown != null) tunnelledRate.onSample(SystemClock.elapsedRealtime(), p.isPlaying, shown)?.let { fps -> _state.update { it.copy(frameRate = fps) } }
                 }
@@ -312,13 +319,16 @@ class Media3Engine(
             _state.update { it.copy(isBuffering = playbackState == Player.STATE_BUFFERING || handingOver) }
             // Live TV never "ends": the provider closed the connection (or the HLS list ended), so reconnect
             // instead of leaving a frozen picture with no spinner.
-            if (playbackState == Player.STATE_ENDED && request != null && pausedAtMs == null && onEnded?.invoke() != true) {
+            // Sedate live-speed: an empty player (the rewind buffer's channel change only clears the item) has nothing that ended.
+            if (playbackState == Player.STATE_ENDED && request != null && pausedAtMs == null && player.mediaItemCount > 0 && onEnded?.invoke() != true) {
                 reconnector.onIssue(PlaybackIssue.NO_CONNECTION, "Stream ended")
             }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
+                // Sedate live-speed: a channel with no picture is timed to its first sound.
+                if (!player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) noteFirstShown(picture = false)
                 reconnector.onPlaying()
                 onPlaying?.invoke()
                 request?.let {
@@ -328,7 +338,7 @@ class Media3Engine(
                             if (settings.liveRewind) "rewind" else null, if (settings.useTunneling) "tunneling" else null,
                             if (settings.stereoUpmix) "stereo upmix enabled" else null,
                             if (settings.audioPassthrough) null else "passthrough off", if (settings.preferSoftwareAudio) "software audio" else null,
-                            if (settings.matchRefreshRate) "refresh rate match" else null,
+                            if (settings.refreshRateMatch != app.tiviate.data.RefreshRateMatch.OFF) "refresh rate match" else null,
                         ).joinToString(", ")
                         app.tiviate.data.EventLog.note("Player", "Playing ${app.tiviate.data.Logs.archiveForm(it.url)}" + if (how.isEmpty()) "" else " ($how)")
                         val film = player.isCurrentMediaItemSeekable && !player.isCurrentMediaItemLive && player.duration != C.TIME_UNSET
@@ -345,6 +355,12 @@ class Media3Engine(
                     notice = if (isPlaying) null else it.notice,
                 )
             }
+        }
+
+        // Sedate live-speed: the channel's first picture (timing, and its last picture may go).
+        override fun onRenderedFirstFrame() {
+            main.removeCallbacks(staleFrameCheck)
+            noteFirstShown(picture = true)
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -376,6 +392,117 @@ class Media3Engine(
         override fun onPlayerError(error: PlaybackException) = handleError(error)
     }
 
+    // --- Sedate TV (live-speed): faster channel change, decoder kept, live catch-up, stalls that resume. ---
+
+    /** The player's own requests: the old connection is closed when a new item or a reconnect is handed over ([CallGate]). */
+    private val callGate = CallGate()
+
+    /** Item 3: the software video decoder first (this item froze on hardware, or the setting); read on the playback thread. */
+    @Volatile private var softwareFirst = false
+    private val decoderChoice = MediaCodecSelector { mimeType, secure, tunneling ->
+        if (softwareFirst) SOFTWARE_FIRST.getDecoderInfos(mimeType, secure, tunneling) else MediaCodecUtil.getDecoderInfos(mimeType, secure, tunneling)
+    }
+
+    /** Item 6 and item 4. */
+    private val liveStall = LiveStall()
+    private val catchUp = LiveCatchUp()
+
+    /** Timing of the latest start (play()): when, the key press before it, video decoders set up since, what was shown yet. */
+    private var startedAt = 0L
+    private var keyAt: Long? = null
+    private var decodersSinceStart = 0
+    private var firstShown = true
+    private var pictureShown = true
+    /** The fast start this item started with (null: the setting's own). */
+    private var fastStartMs: Int? = null
+
+    private val decoderCount = object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+        override fun onVideoDecoderInitialized(
+            eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long,
+        ) { decodersSinceStart++ }
+    }
+
+    /** Writes how long the start took, once per play(): to its first picture, or its first sound on a channel without one. */
+    private fun noteFirstShown(picture: Boolean) {
+        if (picture) pictureShown = true
+        if (firstShown) return
+        firstShown = true
+        val r = request ?: return
+        val now = SystemClock.elapsedRealtime()
+        val live = !r.channelKey.startsWith(VOD_KEY) && archiveSpan == null
+        app.tiviate.data.EventLog.note("Player", ChannelTiming.describe(now - startedAt, keyAt?.let { now - it }, picture, decodersSinceStart == 0, fastStartMs, live))
+    }
+
+    /**
+     * Item 3: the last channel's picture stays under the spinner while the next one loads (unless "Black screen while
+     * switching" is on), but never longer than [STALE_FRAME_MS]: then the screen goes black until the new picture comes.
+     */
+    private val staleFrameCheck = Runnable {
+        if (!pictureShown) boundView?.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_shutter)?.visibility = android.view.View.VISIBLE
+    }
+
+    /** Item 5: the surface the video is drawn on, for asking the screen for a frame rate (null with a TextureView). */
+    fun videoSurface(): android.view.Surface? =
+        (boundView?.videoSurfaceView as? android.view.SurfaceView)?.holder?.surface?.takeIf { it.isValid }
+
+    /** Item 6: one sample a second while a live channel that played is waiting to load (see [LiveStall]). */
+    private fun liveStallSample(now: Long, p: ExoPlayer, buffering: Boolean) {
+        val r = request ?: return
+        val fromBuffer = bufferedLocal != null && bufferedLink == r.url
+        // The rewind buffer holds the provider's connection: its bytes count, not the player's reads of local files.
+        val noBytesMs = if (fromBuffer) System.currentTimeMillis() - (liveBuffer?.lastBytesMs ?: 0L) else now - lastBytesAt.get()
+        val listStream = fromBuffer || p.currentMediaItem?.localConfiguration?.mimeType == MimeTypes.APPLICATION_M3U8
+        val ahead = p.totalBufferedDuration
+        when (liveStall.onSample(now, buffering, noBytesMs, watchdog.bufferingLimitMs, ahead, settings.bufferPreset.restartMs.toLong(), listStream && !rewound && pausedAtMs == null)) {
+            LiveStall.Action.NONE -> Unit
+            LiveStall.Action.RESUME_IN_PLACE -> {
+                app.tiviate.data.EventLog.note("Player", "Live: waiting to load with ${ahead / 1000} s in hand: carrying on from the same place, no new connection")
+                p.seekTo(p.currentPosition)
+            }
+            LiveStall.Action.RECONNECT_NO_BYTES -> if (reconnector.onStall()) {
+                app.tiviate.data.EventLog.note("Player", "Stuck loading: no data for ${noBytesMs / 1000} s (retry ${reconnector.attempt})")
+            }
+            LiveStall.Action.RECONNECT_TOO_LONG -> if (reconnector.onStall()) {
+                app.tiviate.data.EventLog.note("Player", "Stuck loading for ${LiveStall.HARD_LIMIT_MS / 1000} s although data arrives (retry ${reconnector.attempt})")
+            }
+        }
+    }
+
+    /** Item 4: one sample a second for [LiveCatchUp]; it says the speed. */
+    private fun catchUpSample(now: Long, p: ExoPlayer, r: Request, liveItem: Boolean) {
+        if (!LiveCatchUp.ENABLED) return
+        val measured = liveOffset(p)
+        val eligible = liveItem && r.played && pausedAtMs == null && !rewound && !settings.useTunneling && !passthroughSound(p) &&
+            (p.playbackParameters.speed == 1f || catchUp.active)
+        val kind = measured?.second ?: LiveCatchUp.OffsetKind.LIVE_EDGE
+        val step = catchUp.onSample(
+            LiveCatchUp.Sample(now, eligible, p.isPlaying, p.playbackState == Player.STATE_BUFFERING, measured?.first, kind,
+                floorMs = if (kind == LiveCatchUp.OffsetKind.BUFFER) settings.bufferPreset.restartMs.toLong() else 0L),
+        )
+        // The sound keeps its pitch: Media3 stretches it (PlaybackParameters' pitch stays 1).
+        step.speed?.let { if (p.playbackParameters.speed != it) p.setPlaybackSpeed(it) }
+        step.event?.let { app.tiviate.data.EventLog.note("Player", LiveCatchUp.describe(it)) }
+    }
+
+    private fun stopCatchUp() {
+        val step = catchUp.reset()
+        step.speed?.let { player.setPlaybackSpeed(it) }
+        if (step.speed != null) app.tiviate.data.EventLog.note("Player", "Live catch-up ended (the viewer paused or moved), back to 1x")
+    }
+
+    /** How far behind live it plays: by the stream's clock, the end of its list, or (plain MPEG-TS) the media in hand. */
+    private fun liveOffset(p: ExoPlayer): Pair<Long, LiveCatchUp.OffsetKind>? {
+        if (!p.isCurrentMediaItemLive) return null
+        val edge = p.currentLiveOffset
+        if (edge != C.TIME_UNSET) return edge to LiveCatchUp.OffsetKind.LIVE_EDGE
+        val duration = p.duration
+        if (p.isCurrentMediaItemSeekable && duration != C.TIME_UNSET && duration > 0) return (duration - p.currentPosition).coerceAtLeast(0) to LiveCatchUp.OffsetKind.LIST_END
+        return p.totalBufferedDuration to LiveCatchUp.OffsetKind.BUFFER
+    }
+
+    /** Dolby or DTS sound going out as it is (passthrough): a speed change would break it, so no catch-up. */
+    private fun passthroughSound(p: ExoPlayer): Boolean = settings.audioPassthrough && p.audioFormat?.sampleMimeType in ENCODED_AUDIO
+
     // --- Sedate TV (playback-fix) ---
 
     /**
@@ -403,7 +530,7 @@ class Media3Engine(
 
     /** The player's own HTTP client: the app's pool, plus the catch-up end tag and the Drive sign-in for marked requests. */
     private fun playerClient(r: Request): OkHttpClient =
-        http.newBuilder().addInterceptor(SealCatchupInterceptor()).addInterceptor(ManifestTokenInterceptor())
+        http.newBuilder().addInterceptor(callGate).addInterceptor(SealCatchupInterceptor()).addInterceptor(ManifestTokenInterceptor())
             // Sedate TV: a recording in the viewer's Google Drive gets a fresh token per request (nothing for any other address).
             .addInterceptor(app.tiviate.data.record.DriveRecordings.playbackAuth(context)).build()
 
@@ -463,6 +590,7 @@ class Media3Engine(
             DefaultLoadControl.Builder().setBufferDurationsMs(s.bufferPreset.minMs, s.bufferPreset.maxMs, s.bufferPreset.startMs, s.bufferPreset.restartMs)
                 .setPrioritizeTimeOverSizeThresholds(true).build(),
             BufferProfile.bytesFor((Runtime.getRuntime().maxMemory() / (1024 * 1024)).toInt()),
+            liveStartMs = s.bufferPreset.startMs, // Sedate live-speed (item 1): fast start below this, per line
         ).also { it.profile = loadControl.profile }
         val renderers = object : DefaultRenderersFactory(context) {
             // Audio sync: the picture follows the audio clock, so shifting the reported clock shifts sound against picture.
@@ -482,11 +610,25 @@ class Media3Engine(
                     }
                 }
             }
+
+            // Sedate live-speed (item 3): the video decoder is set up to carry over to the next channel (DecoderReuse).
+            override fun buildVideoRenderers(
+                context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,
+                eventHandler: Handler, eventListener: androidx.media3.exoplayer.video.VideoRendererEventListener, allowedVideoJoiningTimeMs: Long,
+                out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
+            ) {
+                val from = out.size
+                super.buildVideoRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, out)
+                ReusableVideoRenderer.replaceIn(out, from, context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs)
+            }
         }
             .setEnableDecoderFallback(true)
             // FFmpeg audio only when the device has no decoder for the track (AC3/DTS on many TV chips).
             .setExtensionRendererMode(if (s.preferSoftwareAudio || softwareAudio) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        if (s.preferSoftwareDecoder || decoder.software) renderers.setMediaCodecSelector(SOFTWARE_FIRST)
+        // Sedate live-speed (item 3): the decoder order is read each time a decoder is set up, so a switch to or from the
+        // software decoder only lets the decoders go (releaseDecoders) instead of building a new player.
+        softwareFirst = s.preferSoftwareDecoder || decoder.software
+        renderers.setMediaCodecSelector(decoderChoice)
 
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(buildUponParameters().setTunnelingEnabled(s.useTunneling)) // tunnelling needs a SurfaceView
@@ -513,6 +655,7 @@ class Media3Engine(
                 }
                 playWhenReady = true
                 addListener(listener)
+                addAnalyticsListener(decoderCount) // Sedate live-speed: was a video decoder set up for this channel?
             }
     }
 
@@ -521,8 +664,10 @@ class Media3Engine(
      * with QMS (Google TV Streamer) switched the refresh rate on every channel and the picture froze while the sound
      * went on (Reddit: two Streamer viewers, and "A14 QMS: audio plays, video does not").
      */
-    private fun frameRateStrategy(s: AppSettings) =
-        if (s.matchRefreshRate) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+    // Sedate live-speed (item 5): Media3 never asks by itself any more. RefreshRateMatcher asks, after the channel has
+    // played two seconds at full screen, and only as "Match TV refresh rate to video" allows.
+    @Suppress("UNUSED_PARAMETER")
+    private fun frameRateStrategy(s: AppSettings) = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
 
     /** Rebuilds the player when buffer/decoder/tunneling settings change, resuming the current channel. */
     fun reconfigure(newSettings: AppSettings) {
@@ -566,12 +711,24 @@ class Media3Engine(
         main.removeCallbacks(retryRunnable)
         main.removeCallbacks(bufferStallCheck)
         resolving?.cancel(); resolving = null
+        // Sedate live-speed: timing from here (or the key press) to the first picture; the last channel's picture stays at most
+        // STALE_FRAME_MS under the spinner.
+        val now = SystemClock.elapsedRealtime()
+        startedAt = now
+        keyAt = ChannelTiming.takeKey(now)
+        decodersSinceStart = 0
+        firstShown = false
+        pictureShown = false
+        main.removeCallbacks(staleFrameCheck)
+        if (_state.value.channelKey != null && _state.value.channelKey != channelKey) main.postDelayed(staleFrameCheck, STALE_FRAME_MS)
+        catchUp.reset()
+        liveStall.reset()
         request = Request(
             workingUrl[channelKey]?.takeIf { StreamFallback.otherFormat(it) == url } ?: url, headers, userAgent, channelKey,
             originalUrl = url, startAtMs = startAtMs, drm = drm, manifestMime = manifestMime, alternatives = alternatives, subtitle = subtitle,
         )
         // Sedate TV (playback-fix): the software video decoder was for the item before; this one starts on hardware.
-        if (decoder.newItem(channelKey)) rebuildPlayer()
+        if (decoder.newItem(channelKey)) releaseDecoders() // Sedate live-speed: the same player, its decoders set up again
         requestPlaylist = rewindPlaylistId // Sedate rewind-channels
         reconnector.reset()
         reconnector.quick = quick
@@ -643,6 +800,11 @@ class Media3Engine(
         val vod = r.channelKey.startsWith(VOD_KEY)
         val profile = BufferProfile.of(vod, r.originalUrl)
         loadControl.profile = profile
+        // Sedate live-speed (item 1): a live channel's first start (not a reconnect after it played) starts on less media.
+        loadControl.fastStart.begin(if (!vod && archiveSpan == null && !r.played) FastStartPolicy.lineOf(r.url) else null)
+        fastStartMs = loadControl.fastStart.startMs(settings.bufferPreset.startMs)
+        catchUp.reset().speed?.let { player.setPlaybackSpeed(it) } // Sedate live-speed (item 4)
+        liveStall.reset()
         watchdog.bufferingLimitMs = StallAllowance.limitMs(vod)
         itemStartPositionMs = place ?: 0L
         lastBytesAt.set(SystemClock.elapsedRealtime())
@@ -703,7 +865,10 @@ class Media3Engine(
             showIssue(PlaybackIssue.UNSUPPORTED_FORMAT, "$kind://")
             return
         }
+        // Sedate live-speed: the old item's requests are closed as the new item is handed over (one-connection lines, CallGate).
+        val oldCalls = callGate.snapshot()
         if (place != null) player.setMediaSource(source, place) else player.setMediaSource(source, /* resetPosition = */ true)
+        CallGate.close(oldCalls)
         player.prepare()
         if (pausedAtMs == null) player.play() else player.pause()
     }
@@ -752,8 +917,11 @@ class Media3Engine(
         // old list (perhaps a kept channel's, still filling) is no longer read.
         if (player.currentMediaItem != null) {
             handingOver = true // the spinner stays while the buffer fills
-            player.stop()
+            // Sedate live-speed (item 3): the item goes without stop(), which let the video decoder go; its connection is
+            // closed at once. The last picture goes after STALE_FRAME_MS if the new one has not come (play()).
+            val oldCalls = callGate.snapshot()
             player.clearMediaItems()
+            CallGate.close(oldCalls)
             _state.update { it.copy(isBuffering = true) }
         }
         main.removeCallbacks(bufferStallCheck)
@@ -790,6 +958,24 @@ class Media3Engine(
         val place = placeToKeep()
         rebuildPlayer()
         startCurrent(keepPlace = true, keptPlaceMs = place)
+    }
+
+    /**
+     * Sedate live-speed (item 3): the decoder choice changed (software for this item, or hardware again): the same player
+     * lets its decoders go, and the item starts again where it was on the decoders chosen now.
+     */
+    private fun switchDecoderAndResume() {
+        val place = placeToKeep()
+        releaseDecoders()
+        startCurrent(keepPlace = true, keptPlaceMs = place)
+    }
+
+    /** stop() resets the renderers, so the next start sets its decoders up afresh through [decoderChoice]. */
+    private fun releaseDecoders() {
+        softwareFirst = settings.preferSoftwareDecoder || decoder.software
+        val oldCalls = callGate.snapshot()
+        player.stop()
+        CallGate.close(oldCalls)
     }
 
     /** Sedate TV (playback-fix): a new player with the decoders chosen now (the caller starts what plays). */
@@ -894,6 +1080,7 @@ class Media3Engine(
         val paused = pausedAtMs
         if (paused == null) {
             player.pause()
+            stopCatchUp() // Sedate live-speed: never faster while paused, nor after it (live then plays behind on purpose)
             pausedAtMs = SystemClock.elapsedRealtime()
             rewound = true // live TV picks up from here, behind the live picture
             _state.update { it.copy(isPaused = true) }
@@ -921,6 +1108,7 @@ class Media3Engine(
     /** Leaves a pause and rejoins the live edge with a fresh connection. */
     fun goLive() {
         if (request == null) return
+        stopCatchUp() // Sedate live-speed
         pausedAtMs = null
         rewound = false
         _state.update { it.copy(isPaused = false) }
@@ -1003,6 +1191,7 @@ class Media3Engine(
         // Forward into the live end of a rewind window: back to the live edge (going back always goes back, even in a short window).
         val toEdge = info.live && target >= info.durationMs - LIVE_EDGE_MS && target > info.positionMs
         if (info.live) rewound = !toEdge
+        stopCatchUp() // Sedate live-speed: a move the viewer made
         if (toEdge) player.seekToDefaultPosition() else player.seekTo(target)
     }
 
@@ -1018,10 +1207,15 @@ class Media3Engine(
         // Callers may arrive from a background coroutine (e.g. after a playlist sync): the player only runs on its own thread.
         if (Looper.myLooper() != player.applicationLooper) { main.post { stop() }; return }
         main.removeCallbacks(retryRunnable)
+        main.removeCallbacks(staleFrameCheck) // Sedate live-speed
+        stopCatchUp()
+        liveStall.reset()
         request = null
         pausedAtMs = null
         handingOver = false
+        val oldCalls = callGate.snapshot() // Sedate live-speed: multi-view's tiles must not open next to this connection
         player.stop()
+        CallGate.close(oldCalls)
         player.clearMediaItems()
         _state.value = PlaybackState()
         liveBuffer?.clear()
@@ -1253,6 +1447,13 @@ class Media3Engine(
         private const val BYTES_RECENT_MS = 5_000L
         /** No picture this long after the viewer's channel started, with a kept channel connected: they are frozen (8b). */
         private const val BUFFER_STALL_MS = 3_500L
+        /** Sedate live-speed: the last channel's picture stays this long at most under the next one's spinner. */
+        const val STALE_FRAME_MS = 2_500L
+        /** Sound formats that go out as they are with passthrough on (no catch-up then). */
+        private val ENCODED_AUDIO = setOf(
+            MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC, MimeTypes.AUDIO_AC4, MimeTypes.AUDIO_DTS,
+            MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS, MimeTypes.AUDIO_TRUEHD,
+        )
 
         private val SOFTWARE_FIRST = MediaCodecSelector { mimeType, secure, tunneling ->
             MediaCodecUtil.getDecoderInfos(mimeType, secure, tunneling).sortedBy { it.hardwareAccelerated }

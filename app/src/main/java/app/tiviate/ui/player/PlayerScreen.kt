@@ -152,7 +152,6 @@ fun PlayerScreen() {
         }
     }
 
-    MatchRefreshRate(enabled = settings.matchRefreshRate, frameRate = playback.frameRate)
     LaunchedEffect(Unit) { graph.longBack.collect { vm.close() } }
     val inPip by graph.player.inPip.collectAsStateWithLifecycle()
     LaunchedEffect(inPip) { if (inPip) vm.close() }
@@ -164,6 +163,8 @@ fun PlayerScreen() {
     DisposableEffect(Unit) { onDispose { vm.cancelPending() } }
 
     val inFullscreen = overlay == Overlay.None || overlay == Overlay.Banner
+    // Sedate live-speed (item 5): the screen follows the channel's frame rate only at full size (not the list's small picture).
+    RefreshRateMatcher(settings.refreshRateMatch, playback.channelKey, playback.frameRate, fullScreen = !(settings.listPreview && overlay is Overlay.Panel)) { graph.player.engine.videoSurface() }
     var videoRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     DisposableEffect(inFullscreen) {
         graph.player.fullscreenVisible = inFullscreen
@@ -961,39 +962,6 @@ internal fun SideLevelIndicator(zone: Int, level: Float, modifier: Modifier) {
             Box(Modifier.fillMaxWidth().fillMaxHeight(level.coerceIn(0f, 1f)).background(Tokens.Cyan, Tokens.RoundShape))
         }
         androidx.tv.material3.Text("${(level * 100).roundToInt()}%", style = androidx.compose.ui.text.TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize))
-    }
-}
-
-/** Optional: switch the TV's refresh rate to match the video (e.g. 50 Hz for 25 fps) to remove judder. */
-@Composable
-private fun MatchRefreshRate(enabled: Boolean, frameRate: Float?) {
-    val activity = LocalContext.current as? Activity ?: return
-    LaunchedEffect(enabled, frameRate) {
-        if (!enabled || frameRate == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return@LaunchedEffect
-        @Suppress("DEPRECATION")
-        val display = activity.windowManager.defaultDisplay
-        val modes = display.supportedModes.map { DisplayModeInfo(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
-        val cur = display.mode.let { DisplayModeInfo(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
-        val target = DisplayModeMatcher.pick(modes, cur, frameRate)
-        // Discussion #121 (puxxi2003: "never switches between 50 and 60 Hz"): what was found, for the report.
-        fun hz(f: Float) = String.format(java.util.Locale.ROOT, "%.2f", f)
-        val rates = modes.filter { it.width == cur.width && it.height == cur.height }.map { hz(it.refreshRate) }.distinct().joinToString(", ")
-        app.tiviate.data.EventLog.note("Player", "Refresh rate: video ${hz(frameRate)} fps, screen ${hz(cur.refreshRate)} Hz at ${cur.width}×${cur.height} (modes: $rates Hz) → ${target?.let { hz(it.refreshRate) + " Hz" } ?: "no match"}")
-        target ?: return@LaunchedEffect
-        if (target.id != cur.id) {
-            val attrs = activity.window.attributes
-            attrs.preferredDisplayModeId = target.id
-            activity.window.attributes = attrs
-        }
-    }
-    DisposableEffect(activity) {
-        onDispose {
-            val attrs = activity.window.attributes
-            if (attrs.preferredDisplayModeId != 0) {
-                attrs.preferredDisplayModeId = 0
-                activity.window.attributes = attrs
-            }
-        }
     }
 }
 

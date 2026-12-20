@@ -220,6 +220,17 @@ class Reconnector(
     }
 
     /**
+     * Sedate TV (live-speed, item 6): a live stall [LiveStall] says needs a new connection (no bytes for the allowance, or
+     * waiting far too long). The same retry budget and schedule as a stall the watchdog found; false while one is pending.
+     */
+    fun onStall(): Boolean {
+        if (waiting) return false
+        watchdog.reset()
+        onIssue(PlaybackIssue.NO_CONNECTION, STALL_DETAIL)
+        return true
+    }
+
+    /**
      * [played]: the link played a moment ago. "Not found" then is a hiccup at the provider, not a dead channel: it gets the
      * full schedule (TOX3 report #70, playback "freezing" while the server answered 404 for a few seconds).
      */

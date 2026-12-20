@@ -466,6 +466,8 @@ data class AppSettings(
     val recDriveClient: String? = null,
     /** Keep the device's own file after the upload is confirmed (off: the box keeps only what is still uploading). */
     val recDriveKeepLocal: Boolean = false,
+    /** Sedate TV (live-speed): "Match TV refresh rate to video", Off, Only when seamless or Always (per box; off by default). */
+    val refreshRateMatch: RefreshRateMatch = RefreshRateMatch.OFF,
 ) {
     fun displayModeFor(channelKey: String?): DisplayMode = channelKey?.let { channelDisplayModes[it] } ?: displayMode
 }
@@ -765,6 +767,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         recDriveRefresh = p[SYNC_REC_DRIVE_REFRESH],
         recDriveClient = p[SYNC_REC_DRIVE_CLIENT],
         recDriveKeepLocal = p[SYNC_REC_DRIVE_KEEP_LOCAL] ?: false,
+        refreshRateMatch = RefreshRateMatch.fromStored(p[REFRESH_RATE_MATCH], p[MATCH_REFRESH]), // Sedate live-speed
     )
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
@@ -993,6 +996,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p.setOrRemoveKey(SYNC_REC_DRIVE_REFRESH, next.recDriveRefresh)
             p.setOrRemoveKey(SYNC_REC_DRIVE_CLIENT, next.recDriveClient)
             p[SYNC_REC_DRIVE_KEEP_LOCAL] = next.recDriveKeepLocal
+            p[REFRESH_RATE_MATCH] = next.refreshRateMatch.name // Sedate live-speed
         }
 
         private val ACTIVE_PLAYLIST =long("active_playlist")
@@ -1142,7 +1146,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             // This install's upgrade and update state, and whether it sends its own crash reports.
             "defaults_version", "skipped_update", "check_updates", "test_builds", "auto_crash_reports",
             // Picture and decoding: they depend on the box's chip, its HDMI link and the screen it drives.
-            "buffer_preset", "prefer_software_decoder", "tunneling", "highest_quality", "match_refresh_rate", "display_mode",
+            "buffer_preset", "prefer_software_decoder", "tunneling", "highest_quality", "match_refresh_rate", "refresh_rate_match", "display_mode",
             "zoom_percent", "video_texture_view", "film_speed", "black_on_switch", "multiview_big",
             "multiview_two", "multiview_layout", "rewind_channels", "rewind_keep_sec",
             // Sound: the amplifier or soundbar on this TV and its delay.
@@ -1273,6 +1277,8 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val SYNC_REC_DRIVE_REFRESH = string("sync_rec_drive_refresh")
         private val SYNC_REC_DRIVE_CLIENT = string("sync_rec_drive_client")
         private val SYNC_REC_DRIVE_KEEP_LOCAL = bool("sync_rec_drive_keep_local")
+        // Sedate live-speed: kept on each box (not in SHARED): the screen and its HDMI link decide it.
+        private val REFRESH_RATE_MATCH = string("refresh_rate_match")
 
         fun create(context: Context): SettingsStore = forFile(context.preferencesDataStoreFile("settings"))
 

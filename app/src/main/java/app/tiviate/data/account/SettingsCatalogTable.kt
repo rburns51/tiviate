@@ -37,7 +37,7 @@ internal val CATALOG_TABLE: Map<String, CatalogMeta> = mapOf(
     "match_refresh_rate" to CatalogMeta(
         "Playback",
         "Match TV refresh rate to video",
-        hint = "Switches the TV to each channel's frame rate, which removes judder; the screen may blink.",
+        hint = "The older on or off form of this setting. The choice of Off, Only when seamless or Always decides.",
         restart = CatalogMeta.RESTART_CHANNEL,
     ),
     "default_user_agent" to CatalogMeta(
@@ -401,4 +401,12 @@ internal val CATALOG_TABLE: Map<String, CatalogMeta> = mapOf(
     ),
     "rewind_channels" to CatalogMeta("Playback", "Channels kept for rewind", min = 0, max = 3, restart = CatalogMeta.RESTART_CHANNEL),
     "rewind_keep_sec" to CatalogMeta("Playback", "Keep for", min = 30, max = 900, restart = CatalogMeta.RESTART_CHANNEL),
+    // Sedate live-speed.
+    "refresh_rate_match" to CatalogMeta(
+        "Playback",
+        "Match TV refresh rate to video",
+        hint = "Switches the TV to each channel's frame rate after it has played for two seconds. Only when seamless never blanks the screen; Always may.",
+        enumEntries = app.tiviate.data.RefreshRateMatch.entries,
+        optionLabels = mapOf("OFF" to "Off", "SEAMLESS" to "Only when seamless", "ALWAYS" to "Always"),
+    ),
 )

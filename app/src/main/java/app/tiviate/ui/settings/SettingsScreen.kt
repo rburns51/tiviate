@@ -1833,7 +1833,10 @@ private fun PlayerSection() {
         ToggleRow(t("Always highest quality"), settings.highestQuality, { update { it.copy(highestQuality = !it.highestQuality) } }, tag = "setting_highest_quality", caption = t("Off: automatic — the quality follows your connection."))
         ToggleRow(t("Black screen while switching channels"), settings.blackOnSwitch, { update { it.copy(blackOnSwitch = !it.blackOnSwitch) } }, tag = "setting_black")
         Heading(t("Picture and sound"))
-        ToggleRow(t("Match TV refresh rate to video"), settings.matchRefreshRate, { update { it.copy(matchRefreshRate = !it.matchRefreshRate) } }, tag = "setting_afr", caption = t("Switches the TV to each channel's frame rate (50 Hz for 25 or 50 fps, 60 Hz for 30 or 60 fps), which removes judder; the screen may blink when it switches."))
+        // Sedate live-speed: Off, Only when seamless, Always (was an on/off switch, which meant Always).
+        ValueRow(t("Match TV refresh rate to video"), settings.refreshRateMatch.label, "setting_afr", caption = t("Switches the TV to each channel's frame rate (50 Hz for 25 or 50 fps, 60 Hz for 30 or 60 fps) after it has played for two seconds. Only when seamless never blanks the screen. Always may blank it for a moment.")) {
+            update { it.copy(refreshRateMatch = app.tiviate.data.RefreshRateMatch.entries[(it.refreshRateMatch.ordinal + 1) % app.tiviate.data.RefreshRateMatch.entries.size]).let { n -> n.copy(matchRefreshRate = n.refreshRateMatch != app.tiviate.data.RefreshRateMatch.OFF) } }
+        }
         ToggleRow(t("Prefer surround sound (5.1/7.1) when a channel has it"), settings.preferSurround, { update { it.copy(preferSurround = !it.preferSurround) } }, tag = "setting_surround")
         ToggleRow(t("Upmix stereo to 5.1"), settings.stereoUpmix, { update { it.copy(stereoUpmix = !it.stereoUpmix) } },
             tag = "setting_stereo_upmix", caption = t("Requires 5.1 PCM output. Passthrough skips the effect. Tunneling is suspended while upmix is on."))
