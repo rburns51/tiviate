@@ -43,7 +43,7 @@ class RefreshRateTest {
             graph.playlists.sync(id).first { it is SyncProgress.Done || it is SyncProgress.Failed }
             id
         }
-        runBlocking { graph.settings.update { it.copy(activePlaylistId = id, startFullscreen = true, matchRefreshRate = true) } }
+        runBlocking { graph.settings.update { it.copy(activePlaylistId = id, startFullscreen = true, matchRefreshRate = true, refreshRateMatch = app.tiviate.data.RefreshRateMatch.SEAMLESS) } }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         rule.waitUntil(15_000) { graph.player.engine.state.value.isPlaying }
         // The test stream is 25 fps; only its frames say so.

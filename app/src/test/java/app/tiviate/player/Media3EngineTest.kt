@@ -77,13 +77,16 @@ class Media3EngineTest {
         engine.release()
     }
 
-    /** Reddit (Google TV Streamer, Android 14 QMS): the video asks the TV for its frame rate only with "Match refresh rate" on. */
+    /**
+     * Reddit (Google TV Streamer, Android 14 QMS): the video asked the TV for its frame rate on every channel. Sedate
+     * live-speed: Media3 never asks by itself now; RefreshRateMatcher asks after the channel settles, as the setting says.
+     */
     @Test
     fun theFrameRateIsOnlyAskedForWithMatchRefreshRateOn() {
         val engine = Media3Engine(ApplicationProvider.getApplicationContext(), HttpClients.create(), AppSettings())
         assertEquals(androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF, engine.player.videoChangeFrameRateStrategy)
         engine.reconfigure(AppSettings(matchRefreshRate = true))
-        assertEquals(androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS, engine.player.videoChangeFrameRateStrategy)
+        assertEquals(androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF, engine.player.videoChangeFrameRateStrategy)
         engine.reconfigure(AppSettings(matchRefreshRate = false))
         assertEquals(androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF, engine.player.videoChangeFrameRateStrategy)
         engine.release()

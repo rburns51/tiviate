@@ -178,6 +178,8 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
         _pending.value = null
         // The picture of the channel being left stays up until the next one shows (TextureView).
         ChannelSwitch.mark()
+        // Sedate live-speed: the event log times the change from the key (a zap's press, marked below, comes first).
+        app.tiviate.player.ChannelTiming.keyPressed(keepIfWithinMs = ZAP_KEY_MS)
         // Favourites from all playlists: a channel of another playlist plays with that playlist's user agent.
         controller.tune(channel, (if (channel.playlistId == _playlist.value?.id) _playlist.value else playlists.value.firstOrNull { it.id == channel.playlistId })?.userAgent)
     }
@@ -237,6 +239,7 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
             } ?: return@launch
             showBanner()
             tuneJob?.cancel()
+            app.tiviate.player.ChannelTiming.keyPressed() // Sedate live-speed: the latest press of a zap
             tuneJob = viewModelScope.launch {
                 delay(250)
                 tune(next)
@@ -446,6 +449,8 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
         /** Channels scrolled past long ago are dropped: refreshing thousands every half hour stalled zapping. */
         private const val RECENT_REFS = 200
         private const val NOW_NEXT_CHECK_MS = 30_000L
+        /** Sedate live-speed: a zap press this recent is the key a tune comes from (the zap waits 250 ms after it). */
+        private const val ZAP_KEY_MS = 1_000L
 
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory { initializer { PlayerViewModel(graph) } }
     }

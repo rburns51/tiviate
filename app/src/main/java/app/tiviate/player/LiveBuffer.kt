@@ -77,6 +77,9 @@ class LiveBuffer(
     /** Sedate TV (playback-fix): when the latest segment was added (wall clock); a kept channel with none for long is frozen. */
     @Volatile var lastAddedMs: Long = System.currentTimeMillis()
         private set
+    /** Sedate TV (live-speed): when the provider last sent bytes (wall clock); the player reconnects only after none for long. */
+    @Volatile var lastBytesMs: Long = System.currentTimeMillis()
+        private set
     /** What the segments take on the device now. */
     val bytesKept: Long get() = synchronized(lock) { keptBytes }
     // Sedate rewind-channels: end of the additions.
@@ -89,6 +92,7 @@ class LiveBuffer(
         val run = Run(Job(scope.coroutineContext[Job]))
         lastHttpCode = null
         lastAddedMs = System.currentTimeMillis() // Sedate TV (playback-fix)
+        lastBytesMs = lastAddedMs // Sedate TV (live-speed)
         val resume = synchronized(lock) {
             current?.cancel()
             current = run
@@ -184,6 +188,7 @@ class LiveBuffer(
             while (true) {
                 coroutineContext.ensureActive()
                 val chunk = reader.read() ?: throw IOException("The channel kept stopping")
+                lastBytesMs = System.currentTimeMillis() // Sedate TV (live-speed)
                 // Each connection gets its own cutter: the stream's clock may start over, so the next segment says so.
                 // Sedate rewind-channels: a kept channel isn't followed onto a new connection.
                 if (background && segmenter != null && chunk.newConnection) throw IOException("Kept channel: not reconnected")
@@ -233,6 +238,7 @@ class LiveBuffer(
                 if (s.sequence <= last) continue
                 last = s.sequence
                 val data = runCatching { get(run, s.uri, userAgent, headers).use { it.body.bytes() } }.getOrNull() ?: continue
+                lastBytesMs = System.currentTimeMillis() // Sedate TV (live-speed)
                 if (add(run, data, if (media.init != null) "m4s" else "ts", s.durationMs * 1000)) onAdded()
             }
             if (media.ended) return

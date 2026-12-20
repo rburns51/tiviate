@@ -652,6 +652,8 @@ private fun tilePlayer(context: Context, http: OkHttpClient, userAgent: String, 
     return ExoPlayer.Builder(context, DefaultRenderersFactory(context).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true))
         .setMediaSourceFactory(sources)
         .setTrackSelector(selector)
+        // Sedate live-speed: each tile starts on less media too, backing off per line like the main player (FastStart.kt).
+        .setLoadControl(app.tiviate.player.ProfileLoadControl(androidx.media3.exoplayer.DefaultLoadControl(), TILE_CAP_BYTES).also { it.fastStart.begin(app.tiviate.player.FastStartPolicy.lineOf(channel.streamUrl)) })
         .build()
         .apply {
             val mime = app.tiviate.player.DrmSupport.mime(channel.manifestType) ?: StreamType.mimeFromUrl(channel.streamUrl)
@@ -660,5 +662,8 @@ private fun tilePlayer(context: Context, http: OkHttpClient, userAgent: String, 
             playWhenReady = true // prepared by its Tile once Tiviate is on screen
         }
 }
+
+/** Sedate live-speed: unused by a live tile's load control (it only bounds a film's buffer), given for completeness. */
+private const val TILE_CAP_BYTES = 32 * 1024 * 1024
 
 private fun FocusRequester.requestFocusSafely() { runCatching { requestFocus() } }
