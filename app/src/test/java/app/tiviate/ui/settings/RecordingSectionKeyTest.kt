@@ -22,7 +22,7 @@ class RecordingSectionKeyTest {
             val json = JSONObject(f.readText())
             val label = json.optString(RECORDING_SECTION_KEY)
             assertTrue("${f.name}: has the key", label.isNotBlank())
-            assertFalse("${f.name}: no em dash", label.contains('—'))
+            assertFalse("${f.name}: no em dash", label.contains('\u2014'))
             assertTrue("${f.name}: a short noun", label.length <= 20)
         }
     }
