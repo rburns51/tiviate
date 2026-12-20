@@ -107,16 +107,27 @@ internal fun RecordingDriveSection() {
             val auth = DriveRecordings.auth(graph.http, using)
             while (System.currentTimeMillis() < c.expiresAtMs) {
                 delay(c.intervalSec * 1000L)
-                val refresh = runCatching { auth.poll(c) }.getOrElse { error = t("Sign-in was cancelled or took too long."); null }
+                val refresh = runCatching { auth.poll(c) }.getOrElse {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    // Google's own word for it: a refused key is this build's fault, not something the viewer did too slowly.
+                    error = when (it.message) {
+                        "invalid_client", "unauthorized_client", "deleted_client" -> t("Google refused this app's key. Update Sedate TV and try again.")
+                        "access_denied" -> t("Sign-in was cancelled.")
+                        "expired_token" -> t("The code ran out. Press OK for a new one.")
+                        else -> t("Google could not be reached. Check the connection and try again.")
+                    }
+                    null }
                 if (refresh != null) {
                     graph.settings.update { it.copy(recDriveRefresh = refresh, recDriveClient = using.id, recDrive = true) }
+                    // The folder is made now, so a problem (the Drive API off for the key) shows here, not at the first recording.
+                    // Before the code is cleared: clearing it ends this effect, and a cancelled check read as "The upload failed."
+                    val s = graph.settings.settings.first()
+                    message = runCatching { DriveRecordings.folder(graph.http, s).check() }
+                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                        .fold({ tf("Signed in. Recordings go to the folder \"%s\" in your Google Drive.", DriveFolder.FOLDER_NAME) }, { DriveRecordings.text(it) })
                     code = null
                     signingWith = null
                     refocus = true
-                    // The folder is made now, so a problem (the Drive API off for the key) shows here, not at the first recording.
-                    val s = graph.settings.settings.first()
-                    message = runCatching { DriveRecordings.folder(graph.http, s).check() }
-                        .fold({ tf("Signed in. Recordings go to the folder \"%s\" in your Google Drive.", DriveFolder.FOLDER_NAME) }, { DriveRecordings.text(it) })
                     return@LaunchedEffect
                 }
                 if (error != null) { code = null; signingWith = null; return@LaunchedEffect }
