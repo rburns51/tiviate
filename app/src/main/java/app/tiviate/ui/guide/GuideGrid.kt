@@ -261,7 +261,7 @@ fun GuideRow(
                 val recorded = channel != null && recordings.any { it.playlistId == channel.playlistId && it.stableKey == channel.stableKey && it.title == p.title && it.startMs < p.stopMs && it.stopMs > p.startMs }
                 val genre = if (genreColours) remember(p.id) { genreColor(p.category, p.episode) } else null
                 ProgrammeBlock(
-                    p.title, p.startMs, p.stopMs, viewStartMs, windowMs, stripWidth, nowMs, isFocused, highlight = highlight, replay = replay(p.startMs, p.stopMs), reminded = reminded, recorded = recorded,
+                    app.tiviate.ui.components.withoutGuideNewMark(p.title, p.isNew), p.startMs, p.stopMs, viewStartMs, windowMs, stripWidth, nowMs, isFocused, highlight = highlight, replay = replay(p.startMs, p.stopMs), reminded = reminded, recorded = recorded,
                     episode = p.episode, isNew = p.isNew, genre = genre, compact = compact, slide = slide, quiet = quiet,
                 )
                 i++

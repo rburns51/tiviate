@@ -47,6 +47,7 @@ object DiagCopy {
     const val ROW_NO_PICTURE = "No picture"
     const val ROW_DROPPED = "%d dropped frames"
     const val ROW_PAUSES = "%d pauses to load"
+    const val ROW_PAUSE_ONE = "1 pause to load"
     const val SECONDS = "%.1f s"
 
     // Record details (labels)

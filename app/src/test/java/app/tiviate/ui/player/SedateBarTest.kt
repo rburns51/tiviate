@@ -101,6 +101,8 @@ class SedateBarTest {
 
     @Test
     fun namesAreTitleCaseAndThreeAreShort() {
+        // Title case is Sedate TV's English only (headingCase); the plain build keeps the words as they are.
+        org.junit.Assume.assumeTrue(app.tiviate.BuildConfig.SEDATE)
         assertEquals("TV Guide", SedateBar.title("option_guide", "TV guide", ))
         assertEquals("Last Channel", SedateBar.title("option_previous", "Last channel"))
         assertEquals("Multi-View", SedateBar.title("option_multiview", "Multi-view"))
@@ -112,6 +114,7 @@ class SedateBarTest {
 
     @Test
     fun theAppsOwnWordsUnderAButtonAreTitleCaseAChannelsNameIsLeftAlone() {
+        org.junit.Assume.assumeTrue(app.tiviate.BuildConfig.SEDATE) // title case is Sedate TV's English only
         assertEquals("Not Added", SedateBar.value("option_favorite", "Not added"))
         assertEquals("30 Min Left", SedateBar.value("option_sleep", "30 min left"))
         assertEquals("0:48 Behind", SedateBar.value("option_playpause", "0:48 behind"))

@@ -26,7 +26,7 @@ import okhttp3.Response
  * segments copied as they come. It is the one connection to the provider, as before. Encrypted HLS isn't buffered.
  */
 class LiveBuffer(
-    internal val dir: File, private val http: OkHttpClient, val windowMs: Long, private val startTimeoutMs: Long = START_TIMEOUT_MS, private val maxBytes: Long = MAX_BYTES,
+    internal val dir: File, http: OkHttpClient, val windowMs: Long, private val startTimeoutMs: Long = START_TIMEOUT_MS, private val maxBytes: Long = MAX_BYTES,
     // Sedate TV (dvr-connection): a plain stream's connection is shared with a recording of the same channel.
     private val share: StreamShare = StreamShare.shared,
 ) {
@@ -53,6 +53,8 @@ class LiveBuffer(
         }
     }
 
+    /** Sedate TV (round 6): HTTP/1.1 only, a connection of its own per channel ([StreamHttp]). */
+    private val http: OkHttpClient = StreamHttp.of(http)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
     private val segments = ArrayDeque<Segment>()
@@ -88,6 +90,8 @@ class LiveBuffer(
      */
     @Volatile var firstBytesMs: Long = 0L
         private set
+    /** Sedate TV (round 6): told once per start when its first bytes come (the playback record's first data). */
+    @Volatile var onFirstBytes: (() -> Unit)? = null
     /** Sedate box-fixes (P3): how the latest start went, for the event log (null until it is ready). */
     @Volatile var startTiming: StartTiming? = null
         private set
@@ -214,7 +218,7 @@ class LiveBuffer(
                 coroutineContext.ensureActive()
                 val chunk = reader.read() ?: throw IOException("The channel kept stopping")
                 lastBytesMs = System.currentTimeMillis() // Sedate TV (live-speed)
-                if (firstBytesMs == 0L && current === run) firstBytesMs = lastBytesMs // Sedate box-fixes (P3)
+                if (firstBytesMs == 0L && current === run) { firstBytesMs = lastBytesMs; onFirstBytes?.invoke() } // Sedate box-fixes (P3); round 6
                 // Each connection gets its own cutter: the stream's clock may start over, so the next segment says so.
                 // Sedate rewind-channels: a kept channel isn't followed onto a new connection.
                 if (background && segmenter != null && chunk.newConnection) throw IOException("Kept channel: not reconnected")
@@ -266,7 +270,7 @@ class LiveBuffer(
                 last = s.sequence
                 val data = runCatching { get(run, s.uri, userAgent, headers).use { it.body.bytes() } }.getOrNull() ?: continue
                 lastBytesMs = System.currentTimeMillis() // Sedate TV (live-speed)
-                if (firstBytesMs == 0L && current === run) firstBytesMs = lastBytesMs // Sedate box-fixes (P3)
+                if (firstBytesMs == 0L && current === run) { firstBytesMs = lastBytesMs; onFirstBytes?.invoke() } // Sedate box-fixes (P3); round 6
                 if (add(run, data, if (media.init != null) "m4s" else "ts", s.durationMs * 1000)) onAdded(s.durationMs * 1000)
             }
             if (media.ended) return

@@ -145,7 +145,7 @@ private fun RecordRow(r: PlaybackRecord, context: android.content.Context, onCli
     val numbers = listOfNotNull(
         r.firstPictureMs?.let { tf(DiagCopy.ROW_FIRST_PICTURE, seconds(it)) } ?: t(DiagCopy.ROW_NO_PICTURE).takeIf { !r.audioOnly },
         r.droppedFrames.takeIf { it > 0 }?.let { tf(DiagCopy.ROW_DROPPED, it) },
-        r.rebuffers.takeIf { it > 0 }?.let { tf(DiagCopy.ROW_PAUSES, it) },
+        r.rebuffers.takeIf { it > 0 }?.let { if (it == 1) t(DiagCopy.ROW_PAUSE_ONE) else tf(DiagCopy.ROW_PAUSES, it) },
         r.decoder?.let { decoderText(r) },
     ).joinToString(" · ")
     ListRow(title(r) + "  ·  " + whenText(context, r.atMs), null, listOf(reason, numbers), "problems_row_${r.atMs}", flagged = problem != null, onClick = onClick)

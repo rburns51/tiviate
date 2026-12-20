@@ -135,6 +135,7 @@ class Media3Engine(
         if (link == next || !settings.liveRewind || settings.rewindChannels <= 0) return
         val watched = SystemClock.elapsedRealtime() - bufferPlayingSince
         if (!rewindChannels.leave(buffer, link, local, bufferPlaylist, watched, requestPlaylist, keepConfig(), rewindLines)) return
+        buffer.onFirstBytes = null // Sedate TV (round 6): a kept channel's bytes are not the next start's
         liveBuffer = null
         bufferedLink = null
         bufferedLocal = null
@@ -589,7 +590,8 @@ class Media3Engine(
 
     /** The player's own HTTP client: the app's pool, plus the catch-up end tag and the Drive sign-in for marked requests. */
     private fun playerClient(r: Request): OkHttpClient =
-        http.newBuilder().addInterceptor(callGate).addInterceptor(SealCatchupInterceptor()).addInterceptor(ManifestTokenInterceptor())
+        StreamHttp.of(http).newBuilder() // Sedate TV (round 6): HTTP/1.1, a connection per stream
+            .addInterceptor(callGate).addInterceptor(SealCatchupInterceptor()).addInterceptor(ManifestTokenInterceptor())
             // Sedate TV: a recording in the viewer's Google Drive gets a fresh token per request (nothing for any other address).
             .addInterceptor(app.tiviate.data.record.DriveRecordings.playbackAuth(context)).build()
 
@@ -621,7 +623,9 @@ class Media3Engine(
 
     /** Sedate playback-diag: one record per start (app.tiviate.diag); the decoder in use, and why, comes from [wantSoftware]. */
     internal val diag = app.tiviate.diag.PlaybackDiag.forEngine({ app.tiviate.diag.ChannelDecoders.reason(rewindPlaylistId, request?.channelKey, settings.preferSoftwareDecoder, decoder.software) }) {
-        app.tiviate.diag.EngineFacts(settings.useTunneling, settings.refreshRateMatch.name, request?.let { bufferedLocal != null && bufferedLink == it.url } == true, _state.value.frameRate)
+        // Sedate TV (round 6): Rewind is on for this start when its channel goes through the buffer, ready yet or not
+        // (a start that never showed a picture said "Rewind off").
+        app.tiviate.diag.EngineFacts(settings.useTunneling, settings.refreshRateMatch.name, settings.liveRewind && request?.let { bufferedLink == it.url } == true, _state.value.frameRate)
     }
 
     /** Sedate playback-diag: the software video decoder first? A choice made for this channel beats the setting, never a fallback. */
@@ -820,6 +824,9 @@ class Media3Engine(
         )
         // Sedate TV (playback-fix): the software video decoder was for the item before; this one starts on hardware.
         if (decoder.newItem(channelKey) || wantSoftware() != softwareFirst) releaseDecoders() // Sedate live-speed; playback-diag: or this channel's own choice
+        // Sedate TV (round 6): a decoder kept from the channel before is not set up again, so the record is told which it is
+        // (it said "Decoder: Not known"). A new one, if the video needs it, still replaces this as it is set up.
+        else decoderWatch.decoderName?.takeIf { player.videoFormat != null }?.let { diag.decoderKept(it) }
         requestPlaylist = rewindPlaylistId // Sedate rewind-channels
         reconnector.reset()
         reconnector.quick = quick
@@ -999,6 +1006,7 @@ class Media3Engine(
             liveBuffer = kept
             bufferPlaylist = requestPlaylist
             if (local != null) {
+                diag.firstData() // Sedate TV (round 6): still connected: its data is there already
                 bufferedLink = r.url
                 bufferedLocal = local
                 bufferPlayingSince = SystemClock.elapsedRealtime()
@@ -1011,6 +1019,7 @@ class Media3Engine(
         resumingLink = r.url.takeIf { resume }
         // Sedate rewind-channels: end (and the folder below, and the refusal check in the answer).
         val buffer = liveBuffer?.takeIf { it.windowMs == window } ?: LiveBuffer(rewindChannels.freeDir(null), http, window).also { liveBuffer?.clear(); liveBuffer = it }
+        buffer.onFirstBytes = { diag.firstData() } // Sedate TV (round 6): the record's first data is the provider's, not the local list's
         bufferedLink = r.url
         bufferedLocal = null
         // Sedate TV (playback-fix): the previous channel's last picture does not stay under the new one's spinner, and the
@@ -1383,7 +1392,7 @@ class Media3Engine(
             sampleRate = a?.sampleRate?.takeIf { it > 0 } ?: 0,
             bufferedMs = player.totalBufferedDuration,
             droppedFrames = player.videoDecoderCounters?.droppedBufferCount ?: 0,
-            decoder = decoderWatch.statsLine(), // Sedate reddit-fixes (B1)
+            decoder = decoderWatch.statsLine(v), // Sedate reddit-fixes (B1); round 6: the video playing now, not the one the decoder was set up for
             bandwidthKbps = androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(context).bitrateEstimate / 1000,
         )
     }

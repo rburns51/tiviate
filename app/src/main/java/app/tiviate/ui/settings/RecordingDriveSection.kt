@@ -61,6 +61,7 @@ internal fun RecordingDriveSection() {
     var signingWith by remember { mutableStateOf<DriveClient?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var confirmOut by remember { mutableStateOf(false) } // Sedate TV (round 6): Sign out asks first
     // The account row stays where it is through sign-in and sign-out, and the remote's focus comes back to it.
     val accountRow = remember { FocusRequester() }
     var refocus by remember { mutableStateOf(false) }
@@ -171,14 +172,23 @@ internal fun RecordingDriveSection() {
         NavRow(t("Recordings in Google Drive"), { nav.push(Screen.DriveRecordings) }, tag = "setting_rec_drive_open", icon = Icons.Rounded.VideoLibrary)
         NavRow(
             t("Sign out of Google Drive"),
-            {
+            { confirmOut = true; message = null },
+            tag = "setting_rec_drive_sign_out", icon = Icons.AutoMirrored.Rounded.Logout,
+            caption = t("Recordings already in Google Drive stay there."), destructive = true,
+        )
+        // Sedate TV (round 6): one OK on this row used to sign out. Now a question, with the focus on Cancel.
+        if (confirmOut) ConfirmQuestion(
+            t("Sign Out of Google Drive?"),
+            t("Recordings already in Google Drive stay there. New recordings stay on this device until you sign in again."),
+            t("Sign Out"), "rec_drive_sign_out_question",
+            onConfirm = {
+                confirmOut = false
                 // Sedate TV (dvr-storage): the choice stays Google Drive; recordings stay on this box until the next sign-in.
                 graph.appScope.launch { graph.settings.update { it.copy(recDriveRefresh = null, recDriveClient = null) } }
                 message = t("Signed out. Recordings already in Google Drive stay there; sign in again to play them.")
                 refocus = true
             },
-            tag = "setting_rec_drive_sign_out", icon = Icons.AutoMirrored.Rounded.Logout,
-            caption = t("Recordings already in Google Drive stay there."),
+            onCancel = { confirmOut = false; refocus = true },
         )
     }
     (error ?: message)?.let {

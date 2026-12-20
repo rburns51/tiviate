@@ -86,7 +86,7 @@ internal object Hls {
  * HLS playlist segment by segment. A dropped connection is reopened; the file then simply goes on.
  */
 class StreamRecorder(
-    private val http: OkHttpClient,
+    http: OkHttpClient,
     private val clock: () -> Long = System::currentTimeMillis,
     private val pause: suspend (Long) -> Unit = { delay(it) },
     // Sedate TV (dvr-connection): a plain stream's connection is shared with the rewind buffer of the channel watched.
@@ -94,6 +94,9 @@ class StreamRecorder(
     /** Sedate TV: the end as it stands now, later than the one it started with once the viewer has made the recording longer. */
     private val later: (Long) -> Long = { it },
 ) {
+    /** Sedate TV (round 6): HTTP/1.1 only, a connection of its own per stream (app.tiviate.player.StreamHttp). */
+    private val http: OkHttpClient = app.tiviate.player.StreamHttp.of(http)
+
     /**
      * Records [url] until [untilMs]. [open] creates the file once the format is known ("ts" or "mp4");
      * [onProgress] gets the bytes written so far. Returns the bytes written.
