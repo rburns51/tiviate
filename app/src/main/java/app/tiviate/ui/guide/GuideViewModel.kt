@@ -2,6 +2,8 @@ package app.tiviate.ui.guide
 
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -21,12 +23,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import androidx.paging.map
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -66,6 +73,25 @@ class GuideViewModel(private val graph: AppGraph) : ViewModel() {
 
     val channels: Flow<PagingData<ChannelEntity>> = combine(_playlist, _category) { p, c -> p to c }
         .flatMapLatest { (p, c) -> if (p == null) emptyFlow() else repo.page(p.id, c) }
+        .cachedIn(viewModelScope)
+
+    /**
+     * Sedate TV (ui-fix): which list the TV guide should be showing, one number per playlist and group. The rows of
+     * [guideRows] carry the number of the list they came from, so the guide can tell the old group's rows (still shown
+     * for a moment after a switch) from the new group's (GuideFocusSync.kt).
+     */
+    var listGen by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    /** Sedate TV (ui-fix): the TV guide's rows, each tagged with its list's number ([listGen]). */
+    val guideRows: Flow<PagingData<GuideRowItem>> = combine(_playlist, _category) { p, c -> p?.id to c }
+        .distinctUntilChanged()
+        .flatMapLatest { (pid, c) ->
+            if (pid == null) emptyFlow() else {
+                val gen = ++listGen
+                repo.page(pid, c).map { page -> page.map { GuideRowItem(gen, it) } }
+            }
+        }
         .cachedIn(viewModelScope)
 
     /**
@@ -173,6 +199,33 @@ class GuideViewModel(private val graph: AppGraph) : ViewModel() {
         }
     }
 
+    /** Sedate TV (ui-fix): logos already warmed into memory this run (a bound keeps it small). */
+    private val warmed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private var warming: kotlinx.coroutines.Job? = null
+
+    /**
+     * Sedate TV (ui-fix): decodes the logos of [channels] (nearest first) into memory at the size the guide draws them
+     * ([sizePx], as ChannelLogo asks), fetching any not saved yet, so the rows where a flight or a run of presses lands
+     * show their logos at once. A newer call replaces one still running: only the latest landing area matters.
+     */
+    fun warmLogos(context: android.content.Context, channels: List<ChannelEntity>, sizePx: Int) {
+        val wanted = channels.mapNotNull { app.tiviate.ui.components.logoCandidates(it).firstOrNull() }.distinct().filter { it !in warmed }
+        if (wanted.isEmpty()) return
+        warming?.cancel()
+        warming = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val loader = coil3.SingletonImageLoader.get(context)
+            if (warmed.size > WARM_LIMIT) warmed.clear()
+            for (batch in wanted.chunked(4)) {
+                batch.map { url ->
+                    async {
+                        val ok = loader.execute(coil3.request.ImageRequest.Builder(context).data(url).size(sizePx).build()) is coil3.request.SuccessResult
+                        if (ok) { warmed += url; app.tiviate.ui.components.LogoUrls.worked(url) } else app.tiviate.ui.components.LogoUrls.failed(url)
+                    }
+                }.awaitAll()
+            }
+        }
+    }
+
     /** The channel's own playlist (Favorites from all playlists lists other playlists' channels too). */
     private fun playlistOf(channel: ChannelEntity) = _playlist.value?.takeIf { it.id == channel.playlistId } ?: playlists.value.firstOrNull { it.id == channel.playlistId }
 
@@ -211,6 +264,8 @@ class GuideViewModel(private val graph: AppGraph) : ViewModel() {
 
     companion object {
         private const val HOUR = 3_600_000L
+        /** Logos warmed before the record of them starts again (Coil's own memory cache decides what stays). */
+        private const val WARM_LIMIT = 800
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory { initializer { GuideViewModel(graph) } }
     }
 }

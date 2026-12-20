@@ -12,8 +12,11 @@ package app.tiviate.ui.guide
  * - A press shorter than [START_MS] moves one row and nothing more (the press itself moves it).
  * - From [START_MS] the speed starts at [SLOW_ROWS_PER_S], slow enough to read each channel as it passes, and rises
  *   along a smoothstep (no jolt where it starts or where it levels off) to a page every [PAGE_EVERY_MS] by [FULL_MS].
- * - Held on past [FASTER_FROM_MS], it doubles again by [FASTEST_MS], for long lists; the big channel number on screen
- *   says where the viewer is.
+ * - Sedate TV (ui-fix): it never goes faster than [MAX_ROWS_PER_S]. The first version doubled again after three seconds,
+ *   to about 175 rows a second, where the big channel number on screen was a blur. At 50 rows a second its tens digit
+ *   changes five times a second (each shows for 200 ms, about one glance) and its hundreds digit every two seconds, so
+ *   the viewer can read where they are and let go in time; crossing 2,400 channels takes under a minute, and Channel
+ *   Up or Down (a page) and the groups are there for longer jumps.
  */
 object FlightCurve {
     /** Android repeats a held key after 400 to 500 ms; flying starts a little before, so a hold feels immediate. */
@@ -21,8 +24,8 @@ object FlightCurve {
     const val SLOW_ROWS_PER_S = 10f
     const val PAGE_EVERY_MS = 80f
     const val FULL_MS = 1_400L
-    const val FASTER_FROM_MS = 3_000L
-    const val FASTEST_MS = 5_000L
+    /** Sedate TV (ui-fix): the top speed, in rows a second (see above). */
+    const val MAX_ROWS_PER_S = 50f
 
     /**
      * Frames further apart than this (a pause for garbage collection) move no further than one this long would. 100 ms
@@ -34,10 +37,9 @@ object FlightCurve {
     fun rowsPerSecond(heldMs: Long, pageRows: Int): Float {
         if (heldMs < START_MS) return 0f
         val page = pageRows.coerceAtLeast(1) * 1_000f / PAGE_EVERY_MS
-        val top = maxOf(page, SLOW_ROWS_PER_S)
+        val top = page.coerceIn(SLOW_ROWS_PER_S, MAX_ROWS_PER_S)
         val first = smoothstep((heldMs - START_MS).toFloat() / (FULL_MS - START_MS))
-        val second = smoothstep((heldMs - FASTER_FROM_MS).toFloat() / (FASTEST_MS - FASTER_FROM_MS))
-        return SLOW_ROWS_PER_S + (top - SLOW_ROWS_PER_S) * first + top * second
+        return SLOW_ROWS_PER_S + (top - SLOW_ROWS_PER_S) * first
     }
 
     internal fun smoothstep(x: Float): Float {
