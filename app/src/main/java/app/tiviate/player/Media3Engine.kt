@@ -76,6 +76,10 @@ class Media3Engine(
         /** Links still to try while nothing has played yet. */
         val alternatives: List<String> = emptyList(),
         val subtitle: ExternalSubtitle? = null,
+        /** Sedate TV (playback-fix): the local list a finished recording plays through ([app.tiviate.data.record.RecordingPlayback]). */
+        val indexList: String? = null,
+        /** Its index was looked for already (found or not): not again on a reconnect. */
+        val indexChecked: Boolean = false,
     )
 
     /** Channels that only played in the other format: later tunes go straight to it (this run of the app). */
@@ -217,7 +221,15 @@ class Media3Engine(
     private var pausedAtMs: Long? = null
     private var boundView: PlayerView? = null
 
-    private val retryRunnable = Runnable { startCurrent(keepPlace = true) }
+    private val retryRunnable = Runnable {
+        // Sedate TV (playback-fix): a file stuck without an error carries on from where it is with one ranged request
+        // (a seek in place); rebuilding would probe the whole file again. An error, or live TV, starts again as before.
+        val r = request
+        if (r != null && r.channelKey.startsWith(VOD_KEY) && r.played && player.playerError == null && player.playbackState != Player.STATE_IDLE) {
+            reconnector.onStarted()
+            player.seekTo(player.currentPosition)
+        } else startCurrent(keepPlace = true)
+    }
     private val reconnector: Reconnector = Reconnector(
         watchdog,
         schedule = { delay, issue ->
@@ -251,22 +263,38 @@ class Media3Engine(
     private val tick = object : Runnable {
         override fun run() {
             val p = player
-            if (request != null && pausedAtMs == null) {
+            val r = request
+            if (r != null && pausedAtMs == null) {
+                val now = SystemClock.elapsedRealtime()
                 val buffering = p.playbackState == Player.STATE_BUFFERING
-                // Logged: these restarts were silent, and a loop of them (report #234) left nothing to go on.
-                if (reconnector.onSample(SystemClock.elapsedRealtime(), p.isPlaying, buffering, p.currentPosition)) {
-                    app.tiviate.data.EventLog.note("Player", if (buffering) "Stuck loading for 20 s (retry ${reconnector.attempt})" else "Picture stuck for 10 s (retry ${reconnector.attempt})")
+                // Sedate TV (playback-fix): a file (recording, film) is "stuck" only while no bytes arrive, and after a minute.
+                val file = r.channelKey.startsWith(VOD_KEY)
+                val arriving = now - lastBytesAt.get() < BYTES_RECENT_MS
+                // Sedate TV (playback-fix): while the rewind buffer or a recording's index is being made ready the old item's
+                // state says nothing about the new one (the buffer has its own start timeout): the watchdog waits (report: KCTV
+                // to NFL Network sat 60 s, its buffer start restarted every 20 s by this watchdog).
+                val preparing = awaitingBuffer(r) || resolving != null
+                if (!preparing && reconnector.onSample(now, p.isPlaying, buffering && !(file && arriving), p.currentPosition)) {
+                    app.tiviate.data.EventLog.note("Player", if (buffering) "Stuck loading for ${watchdog.bufferingLimitMs / 1000} s (retry ${reconnector.attempt})" else "Picture stuck for 10 s (retry ${reconnector.attempt})")
                 }
                 // Tunnelled video shows frames the app can't check for a frozen picture; a software decoder in use has nothing to fall back to.
                 val video = p.videoFormat
-                if (video != null && !softwareVideo && !settings.preferSoftwareDecoder && !settings.useTunneling) {
+                if (video != null && !decoder.software && !settings.preferSoftwareDecoder && !settings.useTunneling) {
                     val shown = p.videoDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount.toLong() }
-                    if (shown != null && frozenPicture.onSample(SystemClock.elapsedRealtime(), p.isPlaying, shown, p.currentPosition)) {
-                        softwareVideo = true
-                        app.tiviate.data.EventLog.note("Player", "The picture stopped while the sound played (${video.sampleMimeType} ${video.width}×${video.height}): software video decoder from now on")
+                    if (shown != null && frozenPicture.onSample(now, p.isPlaying, shown, p.currentPosition) &&
+                        FreezeJudge.decoderToBlame(file, p.currentPosition, itemStartPositionMs, arriving)
+                    ) {
+                        decoder.froze(now)
+                        // Sedate TV (playback-fix): this item only; hardware again for the next one and later on this one.
+                        app.tiviate.data.EventLog.note("Player", "The picture stopped while the sound played (${video.sampleMimeType} ${video.width}×${video.height}): software video decoder for this ${if (file) "file" else "channel"}")
                         rebuildAndResume()
                     }
+                } else if (decoder.retryHardware(now)) {
+                    app.tiviate.data.EventLog.note("Player", "Trying the hardware video decoder again")
+                    rebuildAndResume()
                 }
+                // Sedate TV (playback-fix): a recording on this line next to the viewer's channel proves it carries two connections.
+                if (p.isPlaying && !file && requestPlaylist != null && app.tiviate.data.record.RecordingConnections.onPlaylist(requestPlaylist!!)) rewindChannels.proveTwo(requestPlaylist)
                 // Tunnelled frames never reach frameRateMeter: count them instead, for "Match refresh rate".
                 if (video != null && settings.useTunneling && settings.matchRefreshRate && video.frameRate <= 0 && _state.value.frameRate == null) {
                     val shown = p.videoDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount.toLong() }
@@ -348,7 +376,61 @@ class Media3Engine(
         override fun onPlayerError(error: PlaybackException) = handleError(error)
     }
 
-    // Declared after the listener/runnables above: Kotlin initialises properties in order.
+    // --- Sedate TV (playback-fix) ---
+
+    /**
+     * The box's own video decoder froze the picture of an item: the software one for that item only (report #240 and the
+     * round 3 Streamer diagnosis: "from now on" left every later channel stuttering on software, about 60 dropped frames a second).
+     */
+    private val decoder = DecoderFallback()
+
+    /** Where the item started playing (its kept place, or 0): a file's start-up allowance counts from here. */
+    private var itemStartPositionMs = 0L
+
+    /** When the player last received bytes (any source): a file still receiving them is loading, not stuck. */
+    private val lastBytesAt = java.util.concurrent.atomic.AtomicLong(0)
+    private val bytesSeen = object : androidx.media3.datasource.TransferListener {
+        override fun onTransferInitializing(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferStart(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferEnd(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) = Unit
+        override fun onBytesTransferred(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
+            if (bytesTransferred > 0) lastBytesAt.set(SystemClock.elapsedRealtime())
+        }
+    }
+
+    /** Set before the first player is built ([buildPlayer] makes the real one). */
+    private var loadControl = ProfileLoadControl(DefaultLoadControl(), BufferProfile.bytesFor(256))
+
+    /** The player's own HTTP client: the app's pool, plus the catch-up end tag and the Drive sign-in for marked requests. */
+    private fun playerClient(r: Request): OkHttpClient =
+        http.newBuilder().addInterceptor(SealCatchupInterceptor()).addInterceptor(ManifestTokenInterceptor())
+            // Sedate TV: a recording in the viewer's Google Drive gets a fresh token per request (nothing for any other address).
+            .addInterceptor(app.tiviate.data.record.DriveRecordings.playbackAuth(context)).build()
+
+    /** A recording's own file is MPEG-TS (its row id is in the key): said up front, so Media3 does not sniff. */
+    private fun recordingMime(r: Request): String? {
+        if (!r.channelKey.startsWith("${VOD_KEY}recording:") || r.indexList != null) return null
+        val path = r.url.substringBefore('?').lowercase()
+        return if (path.endsWith(".ts") || app.tiviate.data.record.DriveRecordings.inDrive(r.url)) MimeTypes.VIDEO_MP2T else null
+    }
+
+    /** The rewind buffer is taking [r]'s channel in and has nothing to play yet. */
+    private fun awaitingBuffer(r: Request): Boolean = bufferedLink == r.url && bufferedLocal == null && liveBuffer?.alive == true
+
+    /**
+     * The viewer's channel shows nothing [BUFFER_STALL_MS] after its buffer started while a kept channel on its line is
+     * connected: Robert's proxy stalls rather than refusing, so it counts as a refusal at once. The kept channels let go
+     * of their connections (keeping what they have) and the viewer's channel starts again straight away.
+     */
+    private val bufferStallCheck = Runnable {
+        val r = request ?: return@Runnable
+        if (!awaitingBuffer(r)) return@Runnable
+        if (!rewindChannels.startStalled(requestPlaylist)) return@Runnable
+        app.tiviate.data.EventLog.note("Player", "The new channel was slow to start while a kept channel held a connection: kept channels on this line now keep only what they recorded")
+        startBuffer(r, resumeKept = resumingLink == r.url)
+    }
+
+    // Declared after the listener/runnables above (and decoder, loadControl): Kotlin initialises properties in order.
     var player: ExoPlayer = buildPlayer(settings)
         private set
 
@@ -377,6 +459,11 @@ class Media3Engine(
     private val AppSettings.useTunneling get() = tunneling && !videoTextureView && !stereoUpmix
 
     private fun buildPlayer(s: AppSettings): ExoPlayer {
+        loadControl = ProfileLoadControl(
+            DefaultLoadControl.Builder().setBufferDurationsMs(s.bufferPreset.minMs, s.bufferPreset.maxMs, s.bufferPreset.startMs, s.bufferPreset.restartMs)
+                .setPrioritizeTimeOverSizeThresholds(true).build(),
+            BufferProfile.bytesFor((Runtime.getRuntime().maxMemory() / (1024 * 1024)).toInt()),
+        ).also { it.profile = loadControl.profile }
         val renderers = object : DefaultRenderersFactory(context) {
             // Audio sync: the picture follows the audio clock, so shifting the reported clock shifts sound against picture.
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? {
@@ -399,13 +486,8 @@ class Media3Engine(
             .setEnableDecoderFallback(true)
             // FFmpeg audio only when the device has no decoder for the track (AC3/DTS on many TV chips).
             .setExtensionRendererMode(if (s.preferSoftwareAudio || softwareAudio) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        if (s.preferSoftwareDecoder || softwareVideo) renderers.setMediaCodecSelector(SOFTWARE_FIRST)
+        if (s.preferSoftwareDecoder || decoder.software) renderers.setMediaCodecSelector(SOFTWARE_FIRST)
 
-        val preset = s.bufferPreset
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(preset.minMs, preset.maxMs, preset.startMs, preset.restartMs)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(buildUponParameters().setTunnelingEnabled(s.useTunneling)) // tunnelling needs a SurfaceView
         }
@@ -482,10 +564,14 @@ class Media3Engine(
         alternatives: List<String>, subtitle: ExternalSubtitle?, quick: Boolean,
     ) {
         main.removeCallbacks(retryRunnable)
+        main.removeCallbacks(bufferStallCheck)
+        resolving?.cancel(); resolving = null
         request = Request(
             workingUrl[channelKey]?.takeIf { StreamFallback.otherFormat(it) == url } ?: url, headers, userAgent, channelKey,
             originalUrl = url, startAtMs = startAtMs, drm = drm, manifestMime = manifestMime, alternatives = alternatives, subtitle = subtitle,
         )
+        // Sedate TV (playback-fix): the software video decoder was for the item before; this one starts on hardware.
+        if (decoder.newItem(channelKey)) rebuildPlayer()
         requestPlaylist = rewindPlaylistId // Sedate rewind-channels
         reconnector.reset()
         reconnector.quick = quick
@@ -500,7 +586,36 @@ class Media3Engine(
         tunnelledRate.reset()
         if (player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f) // a film's speed never carries over
         _state.value = PlaybackState(channelKey = channelKey, isBuffering = true)
-        startCurrent()
+        // Sedate TV (playback-fix): a finished recording plays through its own index when it has one (read first, off this thread).
+        if (app.tiviate.data.record.RecordingPlayback.candidate(channelKey, url)) resolveIndex() else startCurrent()
+    }
+
+    /** Sedate TV (playback-fix): the recording's index is being read (a file's end, or one ranged request to Drive). */
+    private var resolving: kotlinx.coroutines.Job? = null
+
+    private fun resolveIndex() {
+        val r = request ?: return
+        val client = playerClient(r).newBuilder().callTimeout(INDEX_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+        val root = java.io.File(context.cacheDir, "recording-play")
+        // A recording made before indexes: the list kept from while it recorded (still pointing at this file), if any.
+        val legacy = app.tiviate.data.record.RecordingPlayback.idOf(r.channelKey)?.let {
+            app.tiviate.data.record.RecordingList(app.tiviate.data.record.RecordingList.dir(app.tiviate.data.record.Recordings.listRoot(context), it)).file
+        }
+        resolving = bufferScope.launch {
+            val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                kotlinx.coroutines.withTimeoutOrNull(INDEX_WAIT_MS) {
+                    runCatching { app.tiviate.data.record.RecordingPlayback.listFor(r.originalUrl, client, r.headers, r.userAgent, root, legacy) }.getOrNull()
+                }
+            }
+            resolving = null
+            if (request?.channelKey != r.channelKey || request?.originalUrl != r.originalUrl) return@launch
+            request = request?.let { now ->
+                if (list == null) now.copy(indexChecked = true)
+                else now.copy(url = list.toURI().toString(), forcedMime = MimeTypes.APPLICATION_M3U8, indexList = list.toURI().toString(), indexChecked = true)
+            }
+            app.tiviate.data.EventLog.note("Player", if (list != null) "Recording: playing through its index" else "Recording: no index, playing the file as it is")
+            startCurrent()
+        }
     }
 
     /** A film keeps its place when reconnecting or resuming after a long pause. */
@@ -524,17 +639,24 @@ class Media3Engine(
         main.removeCallbacks(retryRunnable)
         reconnector.onStarted()
         frozenPicture.reset()
+        // Sedate TV (playback-fix): the buffer, the stall allowance and the start-up allowance for a frozen picture follow the item.
+        val vod = r.channelKey.startsWith(VOD_KEY)
+        val profile = BufferProfile.of(vod, r.originalUrl)
+        loadControl.profile = profile
+        watchdog.bufferingLimitMs = StallAllowance.limitMs(vod)
+        itemStartPositionMs = place ?: 0L
+        lastBytesAt.set(SystemClock.elapsedRealtime())
         // A player-side client: same pool as the app's, plus the catch-up end tag (see SealCatchupInterceptor).
-        val network = OkHttpDataSource.Factory(
-            http.newBuilder().addInterceptor(SealCatchupInterceptor()).addInterceptor(ManifestTokenInterceptor())
-                // Sedate TV: a recording in the viewer's Google Drive gets a fresh token per request (nothing for any other address).
-                .addInterceptor(app.tiviate.data.record.DriveRecordings.playbackAuth(context)).build(),
-        )
+        val upstream: androidx.media3.datasource.DataSource.Factory = OkHttpDataSource.Factory(playerClient(r))
             .setUserAgent(r.userAgent)
             .setDefaultRequestProperties(r.headers)
+            .setTransferListener(bytesSeen)
+        // Sedate TV (playback-fix): a recording in Google Drive reads through a small disk cache, so a restart or a seek back
+        // reads what came already and a decoder switch does not fetch it again (DriveReadAhead).
+        val network = if (app.tiviate.data.record.DriveRecordings.inDrive(r.originalUrl)) DriveReadAhead.factory(context, upstream) else upstream
         // Links go over the network; recordings (file://) and picked files (content://) are read locally.
         // Stalker portal channels are stored as stalker:// links: each connect (and reconnect) asks the portal for a fresh one.
-        val dataSource = androidx.media3.datasource.ResolvingDataSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(context, network)) { spec ->
+        val dataSource = androidx.media3.datasource.ResolvingDataSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(context, network).setTransferListener(bytesSeen)) { spec ->
             val proxied = UdpProxy.rewrite(spec.uri.toString(), settings.udpProxy)
             if (proxied != spec.uri.toString()) spec.withUri(android.net.Uri.parse(proxied))
             else if (spec.uri.scheme != app.tiviate.data.stalker.StalkerLinks.SCHEME) spec
@@ -547,7 +669,7 @@ class Media3Engine(
         if (local == null) { keepLeftChannel(null); dropBuffer() } // Sedate rewind-channels: kept first, when it may be
         val item = MediaItem.Builder()
             .setUri(local ?: r.url)
-            .setMimeType(if (local != null) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else r.forcedMime ?: r.manifestMime ?: StreamType.mimeFromUrl(r.url))
+            .setMimeType(if (local != null) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else r.forcedMime ?: r.manifestMime ?: StreamType.mimeFromUrl(r.url) ?: recordingMime(r))
             .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
             .apply {
                 r.subtitle?.let { s ->
@@ -562,7 +684,12 @@ class Media3Engine(
             }
             .build()
         val live = archiveSpan == null && !r.channelKey.startsWith(VOD_KEY) && StreamType.lengthIsMadeUp(r.url)
-        val factory = DefaultMediaSourceFactory(if (live) androidx.media3.datasource.DataSource.Factory { LengthUnknown(dataSource.createDataSource()) } else dataSource, EXTRACTORS)
+        // Sedate TV (playback-fix): a recording's file is MPEG-TS: only the TS reader is tried (no sniffing through the others).
+        val extractors = if (recordingMime(r) == MimeTypes.VIDEO_MP2T && item.localConfiguration?.mimeType == MimeTypes.VIDEO_MP2T) TS_ONLY else EXTRACTORS
+        val factory = DefaultMediaSourceFactory(if (live) androidx.media3.datasource.DataSource.Factory { LengthUnknown(dataSource.createDataSource()) } else dataSource, extractors)
+        // Sedate TV (playback-fix): a file's loads are retried by Media3 itself (a ranged request from where it was) before
+        // the watchdog would ever rebuild it.
+        if (vod) factory.setLoadErrorHandlingPolicy(FILE_RETRIES)
         r.drm?.let { spec -> val manager = DrmSupport.sessionManager(spec, network); factory.setDrmSessionManagerProvider { manager } }
         // A kind of link this build has no player part for (rtsp://, Smooth Streaming): the error card, not a crash (report #132).
         val source = try {
@@ -621,6 +748,16 @@ class Media3Engine(
         val buffer = liveBuffer?.takeIf { it.windowMs == window } ?: LiveBuffer(rewindChannels.freeDir(null), http, window).also { liveBuffer?.clear(); liveBuffer = it }
         bufferedLink = r.url
         bufferedLocal = null
+        // Sedate TV (playback-fix): the previous channel's last picture does not stay under the new one's spinner, and the
+        // old list (perhaps a kept channel's, still filling) is no longer read.
+        if (player.currentMediaItem != null) {
+            handingOver = true // the spinner stays while the buffer fills
+            player.stop()
+            player.clearMediaItems()
+            _state.update { it.copy(isBuffering = true) }
+        }
+        main.removeCallbacks(bufferStallCheck)
+        if (rewindChannels.hasConnected(requestPlaylist)) main.postDelayed(bufferStallCheck, BUFFER_STALL_MS)
         val started = Any().also { bufferStart = it }
         bufferScope.launch {
             val local = buffer.start(r.url, r.userAgent, r.headers, keep = resume)
@@ -628,31 +765,63 @@ class Media3Engine(
             if (bufferStart !== started) return@launch // this channel started again meanwhile: the newer start answers
             // Sedate rewind-channels: refused while kept channels held connections on its line: they let go, and it is tried again.
             if (local == null && rewindChannels.startFailed(requestPlaylist, buffer.lastHttpCode)) return@launch startBuffer(r, resume)
-            if (local == null) unbufferable = r.url else { bufferedLocal = local; bufferPlayingSince = SystemClock.elapsedRealtime() }
+            main.removeCallbacks(bufferStallCheck)
+            if (local == null) {
+                if (unbufferable != r.url) app.tiviate.data.EventLog.note("Player", "Rewind can't keep this channel (no usable stream for it): playing it without Rewind")
+                unbufferable = r.url
+            } else { bufferedLocal = local; bufferPlayingSince = SystemClock.elapsedRealtime(); stuckLists = 0 }
             startCurrent()
         }
     }
 
+    /** Sedate TV (playback-fix): the rewind buffer's list was found stuck this many times in a row on this channel. */
+    private var stuckLists = 0
+
+    private fun isPlaylistStuck(error: PlaybackException): Boolean =
+        generateSequence<Throwable>(error) { it.cause }.any { it is androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker.PlaylistStuckException }
+
     /** The box's own sound decoder failed: FFmpeg's from now on, for this run of the app (GitHub #88). */
     private var softwareAudio = false
 
-    /** The box's own video decoder froze the picture: the software one from now on, for this run of the app (report #240). */
-    private var softwareVideo = false
     private val frozenPicture = FrozenPictureWatch()
 
     /** A new player with the decoders chosen now, carrying on where the stream was. */
     private fun rebuildAndResume() {
         val place = placeToKeep()
+        rebuildPlayer()
+        startCurrent(keepPlace = true, keptPlaceMs = place)
+    }
+
+    /** Sedate TV (playback-fix): a new player with the decoders chosen now (the caller starts what plays). */
+    private fun rebuildPlayer() {
         player.removeListener(listener)
         player.release()
         player = buildPlayer(settings)
         applyPreferences(settings)
         boundView?.player = player
-        startCurrent(keepPlace = true, keptPlaceMs = place)
     }
+
 
     private fun handleError(error: PlaybackException) {
         val r = request ?: return
+        // Sedate TV (playback-fix): a recording's index list that fails before playing: the file itself, as before indexes.
+        if (r.indexList != null && !r.played) {
+            app.tiviate.data.EventLog.note("Player", "Recording: its index did not play (${error.errorCodeName}); playing the file as it is")
+            request = r.copy(url = r.originalUrl, indexList = null, forcedMime = null)
+            startCurrent()
+            return
+        }
+        // Sedate TV (playback-fix): the rewind buffer's own list stops growing (a feed it cannot cut): the channel plays without Rewind.
+        if (bufferedLocal != null && bufferedLink == r.url && isPlaylistStuck(error)) {
+            if (++stuckLists >= 2) {
+                app.tiviate.data.EventLog.note("Player", "Rewind can't keep this channel (its stream gave nothing usable to keep): playing it without Rewind")
+                unbufferable = r.url
+                keepLeftChannel(null); dropBuffer()
+                stuckLists = 0
+                startCurrent()
+                return
+            }
+        }
         when {
             audioDecoderFailed(error) && !softwareAudio && !settings.preferSoftwareAudio -> {
                 // GitHub #88 (Fire TV Stick 4K Max): MPEG Layer 2 sound that the box's decoder can't take. The same
@@ -759,9 +928,10 @@ class Media3Engine(
     }
 
     override fun retryNow() {
-        // "Try again" starts over from the best known link, with format guessing allowed again.
+        // "Try again" starts over from the best known link, with format guessing allowed again (a recording's index list stays).
         request = request?.let { r ->
-            r.copy(url = workingUrl[r.channelKey] ?: r.originalUrl, forcedMime = null, triedOtherFormat = false, played = false)
+            if (r.indexList != null) r.copy(url = r.indexList, forcedMime = MimeTypes.APPLICATION_M3U8, played = false)
+            else r.copy(url = workingUrl[r.channelKey] ?: r.originalUrl, forcedMime = null, triedOtherFormat = false, played = false)
         }
         reconnector.reset()
         _state.update { it.copy(error = null, issue = null, issueDetail = null, isBuffering = true) }
@@ -1066,6 +1236,23 @@ class Media3Engine(
             // Closed captions ride inside the video, and IPTV streams seldom announce them: offer them anyway, as
             // ExoPlayer once did (Reddit, 5 Dec 2026). A channel without any shows nothing when they are chosen.
             .setTsSubtitleFormats(listOf(Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_CEA608).build()))
+
+        /** Sedate TV (playback-fix): a recording's MPEG-TS file is read by the TS reader alone. */
+        private val TS_ONLY = androidx.media3.extractor.ExtractorsFactory {
+            arrayOf(androidx.media3.extractor.ts.TsExtractor(androidx.media3.extractor.ts.TsExtractor.MODE_SINGLE_PMT, androidx.media3.common.util.TimestampAdjuster(0),
+                DefaultTsPayloadReaderFactory(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
+                    listOf(Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_CEA608).build())), androidx.media3.extractor.ts.TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES))
+        }
+
+        /** Sedate TV (playback-fix): a file's loads are tried again up to 10 times, from where they stopped. */
+        private val FILE_RETRIES = androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(10)
+
+        /** How long a recording's index may take to read (Drive: one ranged request) before the file plays as it is. */
+        private const val INDEX_WAIT_MS = 6_000L
+        /** Bytes within this long count as "still arriving". */
+        private const val BYTES_RECENT_MS = 5_000L
+        /** No picture this long after the viewer's channel started, with a kept channel connected: they are frozen (8b). */
+        private const val BUFFER_STALL_MS = 3_500L
 
         private val SOFTWARE_FIRST = MediaCodecSelector { mimeType, secure, tunneling ->
             MediaCodecUtil.getDecoderInfos(mimeType, secure, tunneling).sortedBy { it.hardwareAccelerated }

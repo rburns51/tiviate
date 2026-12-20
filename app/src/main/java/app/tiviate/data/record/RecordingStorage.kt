@@ -33,8 +33,11 @@ object RecordingStorage {
                 !signedIn -> Status(Kind.BOX_ONLY, problem = DriveProblem.SIGNED_OUT)
                 u.state == DriveUpload.VERIFYING -> Status(Kind.UPLOADING, 100)
                 else -> {
+                    // Sedate TV (playback-fix): the saved progress, which changes the moment Google confirms a piece; the
+                    // piece on its way only when it is further (it was shown stale after the last piece, for seconds).
                     val of = u.finalTotal ?: r.bytes
-                    Status(Kind.UPLOADING, sending ?: if (of > 0) (u.sent * 100 / of).toInt().coerceIn(0, 99) else null)
+                    val saved = if (of > 0) (u.sent * 100 / of).toInt().coerceIn(0, 99) else null
+                    Status(Kind.UPLOADING, listOfNotNull(saved, sending?.takeIf { u.state == DriveUpload.UPLOADING }).maxOrNull())
                 }
             }
             else -> when {

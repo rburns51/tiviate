@@ -36,6 +36,17 @@ class RecordingStorageTest {
         assertTrue(k.simpleName != null)
     }
 
+    /** Sedate TV (playback-fix): the label follows the saved progress at once; a stale in-memory figure never holds it back. */
+    @Test
+    fun theUploadLabelFollowsTheSavedProgressPromptly() {
+        val sent = DriveUpload(DriveUpload.UPLOADING, sent = 900, finalTotal = 1000)
+        assertEquals("Google confirmed 90%: shown, though the last piece's figure said 74", 90, status(rec(1), sent, sending = 74).percent)
+        assertEquals("a piece further along than the saved state shows its own figure", 95, status(rec(1), DriveUpload(DriveUpload.UPLOADING, sent = 900, finalTotal = 1000), sending = 95).percent)
+        assertEquals("checking the copy: 100", 100, status(rec(1), DriveUpload(DriveUpload.VERIFYING, sent = 1000, finalTotal = 1000), sending = 74).percent)
+        assertEquals("waiting to try again: the saved figure, not the old piece's", 30, status(rec(1), DriveUpload(DriveUpload.WAITING, sent = 300, finalTotal = 1000), sending = 74).percent)
+        assertEquals(RecordingStorage.Kind.IN_DRIVE, status(rec(1), DriveUpload(DriveUpload.MOVED), sending = 74).kind)
+    }
+
     @Test
     fun aFullDriveIsTriedAgainAfterADeletionASignInOrADay() {
         val full = mapOf(1L to DriveUpload(DriveUpload.FAILED, problem = "FULL", lastTryMs = now - 3_600_000))

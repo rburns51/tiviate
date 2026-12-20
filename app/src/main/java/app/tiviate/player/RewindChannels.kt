@@ -75,10 +75,21 @@ class RewindChannels(private val root: File, now: () -> Long) {
     /** The viewer's channel couldn't start; true when kept channels on its line were connected and are frozen now (start it again). */
     fun startFailed(playlistId: Long?, httpCode: Int?): Boolean = policy.startFailed(playlistId, httpCode).also { freeze(it) }.isNotEmpty()
 
+    /** Sedate TV (playback-fix): the viewer's channel on [playlistId] is slow to start while kept ones are connected: they are frozen. */
+    fun startStalled(playlistId: Long?): Boolean = policy.startStalled(playlistId).also { freeze(it) }.isNotEmpty()
+
+    /** Sedate TV (playback-fix): a kept channel on [playlistId] holds a connection now. */
+    fun hasConnected(playlistId: Long?): Boolean = policy.channels.any { it.playlistId == playlistId && it.mode == RewindKeepPolicy.Mode.LIVE }
+
+    /** Sedate TV (playback-fix): [playlistId] carried two connections at once ([RewindKeepPolicy.proveTwo]). */
+    fun proveTwo(playlistId: Long?) = policy.proveTwo(playlistId)
+
     /** Every few seconds while channels are kept: connections lost, time over, recordings, the shared disk cap. */
-    fun review(config: RewindKeepPolicy.Config, current: Long?, line: (Long?) -> RewindKeepPolicy.Line, currentBytes: Long) {
+    fun review(config: RewindKeepPolicy.Config, current: Long?, line: (Long?) -> RewindKeepPolicy.Line, currentBytes: Long, nowMs: Long = System.currentTimeMillis()) {
         for (k in policy.channels) {
             if (k.mode == RewindKeepPolicy.Mode.LIVE && entries[k.link]?.buffer?.alive != true) freeze(policy.lost(k.link))
+            // Sedate TV (playback-fix): connected but no new part for a while (reconnecting, a stuck feed): frozen, its connection closed.
+            else if (k.mode == RewindKeepPolicy.Mode.LIVE && entries[k.link]?.buffer?.let { nowMs - it.lastAddedMs > KEPT_STALL_MS } == true && policy.stalled(k.link)) freeze(listOf(k.link))
         }
         val ours = currentBytes + entries.values.sumOf { it.buffer.bytesKept }
         val cap = minOf(LiveBuffer.MAX_BYTES, (root.usableSpace + ours) / 2)
@@ -102,5 +113,7 @@ class RewindChannels(private val root: File, now: () -> Long) {
     companion object {
         /** The channel on screen plus up to three kept: one folder each. */
         val DIRS = listOf("live", "live1", "live2", "live3")
+        /** Sedate TV (playback-fix): a connected kept channel with no new part for this long is frozen. */
+        const val KEPT_STALL_MS = 15_000L
     }
 }

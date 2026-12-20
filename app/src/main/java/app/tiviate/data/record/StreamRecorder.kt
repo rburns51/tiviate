@@ -140,6 +140,14 @@ class StreamRecorder(
         var reader = joined
         var out: OutputStream? = null
         var total = 0L
+        // Sedate TV (playback-fix): the file starts at a keyframe with its tables (KeyframeStart), and so does each new
+        // connection's part; nothing is lost when no keyframe comes (it is written as it came).
+        val gate = KeyframeStart(clock) { b, from, n ->
+            val o = out ?: open("ts").also { o -> out = o; list?.flush = { o.flush() } }
+            o.write(b, from, n)
+            list?.plain(b, from, n)
+            total += n
+        }
         try {
             while (clock() < untilMs) {
                 coroutineContext.ensureActive()
@@ -148,21 +156,19 @@ class StreamRecorder(
                     withTimeoutOrNull(WAIT_MS) { reader.read() ?: ENDED } ?: continue
                 } catch (e: StreamShare.FellBehind) {
                     reader = share.join(url) ?: throw IOException("The stream kept stopping")
+                    gate.start()
                     list?.newConnection()
                     continue
                 }
                 if (chunk === ENDED) throw IOException("The stream kept stopping")
                 if (chunk.atMs >= untilMs) break
-                if (chunk.newConnection) list?.newConnection()
-                val o = out ?: open("ts").also { o -> out = o; list?.flush = { o.flush() } }
-                o.write(chunk.bytes, chunk.offset, chunk.length)
-                list?.plain(chunk.bytes, chunk.offset, chunk.length)
-                total += chunk.length
+                if (chunk.newConnection) { gate.start(); list?.newConnection() }
+                gate.write(chunk.bytes, chunk.offset, chunk.length)
                 onProgress(total)
             }
         } finally {
             reader.close()
-            out?.close()
+            try { gate.finish() } finally { out?.close() }
         }
         return total
     }

@@ -74,6 +74,9 @@ class LiveBuffer(
     /** The provider's answer to the latest request that failed in the latest start (null: none, or no answer). */
     @Volatile var lastHttpCode: Int? = null
         private set
+    /** Sedate TV (playback-fix): when the latest segment was added (wall clock); a kept channel with none for long is frozen. */
+    @Volatile var lastAddedMs: Long = System.currentTimeMillis()
+        private set
     /** What the segments take on the device now. */
     val bytesKept: Long get() = synchronized(lock) { keptBytes }
     // Sedate rewind-channels: end of the additions.
@@ -85,6 +88,7 @@ class LiveBuffer(
     suspend fun start(url: String, userAgent: String, headers: Map<String, String>, keep: Boolean = false): String? {
         val run = Run(Job(scope.coroutineContext[Job]))
         lastHttpCode = null
+        lastAddedMs = System.currentTimeMillis() // Sedate TV (playback-fix)
         val resume = synchronized(lock) {
             current?.cancel()
             current = run
@@ -253,6 +257,7 @@ class LiveBuffer(
         val file = File(dir, "seg_$sequence.$extension").apply { writeBytes(data) }
         segments.addLast(Segment(sequence, file, durationUs, newConnection || (clockJumped && segments.isNotEmpty()), data.size.toLong()))
         keptBytes += data.size
+        lastAddedMs = System.currentTimeMillis()
         newConnection = false
         var total = segments.sumOf { it.durationUs }
         while (segments.size > READY && (total - segments.first().durationUs >= windowMs * 1000 || keptBytes > byteCap || dir.usableSpace < RESERVE)) {

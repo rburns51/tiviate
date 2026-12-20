@@ -34,6 +34,7 @@ class RewindChannelsTest {
     private val open: (Long?) -> Line = { Line(limit = null, elsewhere = 0) }
 
     init {
+        channels.proveTwo(1) // Sedate TV (playback-fix): these lines have shown they carry two connections
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 seen.add(request.requestUrl!!.encodedPath)

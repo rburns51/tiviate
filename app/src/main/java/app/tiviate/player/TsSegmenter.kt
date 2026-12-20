@@ -27,6 +27,14 @@ class TsSegmenter(
     private var jumped = false
     /** Seen at least once: then only keyframes start a segment. */
     private var keyframes = false
+    // Sedate TV (playback-fix): keyframes found in the video itself when the stream does not flag them (TsKeyframes.kt).
+    private var mainCodec = VideoCodec.OTHER
+    /** The picture being read: its first packets wait here (with any other stream's) until it is known to be a keyframe or not. */
+    private var scan: AccessUnitScan? = null
+    private var scanPts = -1L
+    private var scanFlagged = false
+    private val pending = ArrayList<ByteArray>()
+    private var pendingMain = 0
 
     fun write(data: ByteArray, offset: Int, length: Int) {
         var at = offset
@@ -51,20 +59,59 @@ class TsSegmenter(
     private fun packet(p: ByteArray) {
         val pid = ((p[1].toInt() and 0x1F) shl 8) or (p[2].toInt() and 0xFF)
         val start = p[1].toInt() and 0x40 != 0
-        val adaptation = (p[3].toInt() shr 4) and 0x3
-        val payload = if (adaptation and 2 != 0) 5 + (p[4].toInt() and 0xFF) else 4
+        val payload = AccessUnitScan.payloadStart(p)
         // A table is kept only when it fits its packet: broken ones pointed past the 188 bytes (crash reports, 0.8.0).
         if (payload < PACKET) when {
             pid == 0 && start -> if (readPat(p, payload)) pat = p.copyOf()
             pid == pmtPid && start -> if (readPmt(p, payload)) pmt = p.copyOf()
-            pid == mainPid && start && payload + 14 <= PACKET -> pts(p, payload)?.let { pts ->
-                val keyframe = adaptation and 2 != 0 && (p[4].toInt() and 0xFF) > 0 && p[5].toInt() and 0x40 != 0
-                if (keyframe) keyframes = true
-                track(pts)
-                if (keyframe || !keyframes) cutAt(pts)
+            pid == mainPid && start && payload + 14 <= PACKET -> {
+                decide(AccessUnitScan.Verdict.NOT_KEY) // the picture before ends here, still undecided: not a keyframe
+                pts(p, payload)?.let { pts ->
+                    track(pts)
+                    val flagged = AccessUnitScan.randomAccessFlag(p)
+                    val es = AccessUnitScan.pesPayloadStart(p, payload)
+                    if (flagged || mainCodec == VideoCodec.OTHER || es < 0) {
+                        onPicture(pts, key = flagged)
+                    } else {
+                        val s = AccessUnitScan(mainCodec)
+                        scan = s
+                        scanPts = pts
+                        pending += p.copyOf()
+                        pendingMain = 1
+                        decide(s.feed(p, es, PACKET - es))
+                        return
+                    }
+                }
+            }
+            pid == mainPid && scan != null -> {
+                pending += p.copyOf()
+                pendingMain++
+                decide(scan!!.feed(p, payload, PACKET - payload).takeIf { it != AccessUnitScan.Verdict.UNDECIDED || pendingMain < MAX_SCAN_PACKETS } ?: AccessUnitScan.Verdict.NOT_KEY)
+                return
             }
         }
+        if (scan != null) { pending += p.copyOf(); return }
         current?.write(p, 0, PACKET)
+    }
+
+    /** The picture being read is (or is not) a keyframe: a segment may start at its first packet, then what waited follows. */
+    private fun decide(verdict: AccessUnitScan.Verdict) {
+        if (scan == null || verdict == AccessUnitScan.Verdict.UNDECIDED) return
+        scan = null
+        onPicture(scanPts, verdict == AccessUnitScan.Verdict.KEY)
+        pending.forEach { current?.write(it, 0, PACKET) }
+        pending.clear()
+        pendingMain = 0
+    }
+
+    /**
+     * A picture starts at [pts]. A segment may start there when it is a keyframe; before any keyframe was seen, at any
+     * picture; and, so the list never stops growing, at any picture once a segment is [MAX_WITHOUT_KEY] targets long.
+     */
+    private fun onPicture(pts: Long, key: Boolean) {
+        if (key) keyframes = true
+        val overlong = current != null && signed(pts - startPts) * 100 / 9 >= targetUs * MAX_WITHOUT_KEY
+        if (key || !keyframes || overlong) cutAt(pts)
     }
 
     /**
@@ -132,10 +179,11 @@ class TsSegmenter(
             val type = p[at].toInt() and 0xFF
             val pid = ((p[at + 1].toInt() and 0x1F) shl 8) or (p[at + 2].toInt() and 0xFF)
             if (first < 0) first = pid
-            if (type in VIDEO_TYPES) { mainPid = pid; return true }
+            if (type in VIDEO_TYPES) { mainPid = pid; mainCodec = VideoCodec.of(type); return true }
             at += 5 + (((p[at + 3].toInt() and 0x0F) shl 8) or (p[at + 4].toInt() and 0xFF))
         }
         mainPid = first
+        mainCodec = VideoCodec.OTHER
         return true
     }
 
@@ -153,6 +201,10 @@ class TsSegmenter(
         const val HALF = 1L shl 32
         const val MAX_BACK_TICKS = 90_000L
         const val MAX_GAP_TICKS = 900_000L
+        /** Sedate TV (playback-fix): a picture is read for at most this many packets before it counts as no keyframe. */
+        const val MAX_SCAN_PACKETS = 64
+        /** A segment this many targets long ends at the next picture, keyframe or not, so the list keeps growing. */
+        const val MAX_WITHOUT_KEY = 3
         /** MPEG-1/2, MPEG-4 part 2, H.264, H.265, AVS2/3. */
         val VIDEO_TYPES = setOf(0x01, 0x02, 0x10, 0x1B, 0x24, 0x42, 0xD2)
     }

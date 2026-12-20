@@ -77,6 +77,35 @@ class RecordingList(private val dir: File) {
         write()
     }
 
+    /**
+     * Sedate TV (playback-fix): the finished recording's index goes after its last packet ([RecordingIndex]), so it
+     * plays from a keyframe and seeks in one request, on this box or from Google Drive. Called once the recorder has
+     * closed the file and before the row says it is done (an upload then sends the file with its index). Returns the
+     * bytes added (0 when there is nothing to index or it was already there). A plain .ts file only.
+     */
+    fun seal(): Long {
+        finish()
+        val uri = media ?: return 0
+        if (sealed || entries.isEmpty()) return 0
+        sealed = true
+        val f = runCatching { java.io.File(java.net.URI(uri)) }.getOrNull()?.takeIf { it.isFile && it.extension.equals("ts", ignoreCase = true) } ?: return 0
+        val index = RecordingIndex.fromList(file.readText()) { name -> File(dir, name).takeIf { it.isFile }?.readBytes() } ?: return 0
+        // A file shorter than its pieces (trimmed after a drop) is left alone.
+        if (f.length() < index.mediaEnd) return 0
+        // Whole packets after the last piece stay; a partial one goes (it is in no piece and plays as nothing).
+        val keep = index.mediaEnd + (f.length() - index.mediaEnd) / 188 * 188
+        val trailer = index.trailer()
+        java.io.RandomAccessFile(f, "rw").use { raf ->
+            raf.setLength(keep)
+            raf.seek(keep)
+            raf.write(trailer)
+            raf.fd.sync()
+        }
+        return trailer.size.toLong()
+    }
+
+    private var sealed = false
+
     private fun piece(offset: Long, length: Long, durationUs: Long, discontinuity: Boolean, tables: ByteArray) {
         if (!sameTables(tables, lastTables)) {
             val name = "tables_${maps++}.ts"
