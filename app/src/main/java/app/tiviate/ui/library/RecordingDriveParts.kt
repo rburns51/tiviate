@@ -105,7 +105,7 @@ internal fun boxOnlyReason(p: DriveProblem): String = when (p) {
     DriveProblem.NOT_FOUND -> t("This box can't read the recording's file now. It uploads when the file is back.")
     DriveProblem.SIGNED_OUT, DriveProblem.REVOKED, DriveProblem.KEY, DriveProblem.API_OFF, DriveProblem.MISMATCH ->
         DriveRecordings.text(DriveException(p, ""))
-    else -> t("Google Drive did not take it. It tries again tomorrow.")
+    else -> t("Google Drive did not take it. It tries again once a day.")
 }
 
 /** The booked recordings that may not fit on the box ([RecordingStorage.wontFit]), and the free space now. */
