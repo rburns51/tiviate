@@ -197,7 +197,7 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
             while (true) {
                 val pid = graph.settings.settings.first().activePlaylistId
                 if (radar) radarNow = pid?.let { graph.channels.radar(it) } ?: app.tiviate.data.RadarNow(emptyList(), emptyList())
-                else if (sports || sportsShown) games = pid?.let { graph.channels.sports(it) } ?: SportsNow(emptyList(), emptyList())
+                else if (sports || sportsShown) games = pid?.let { graph.channels.sports(it, app.tiviate.data.SportsScores.followed(graph.settings.latest).map { t -> t.name }) } ?: SportsNow(emptyList(), emptyList())
                 if (showBoard) board = graph.scores.board(pid, day)
                 delay(30_000)
             }
@@ -367,7 +367,8 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
         menu = g
     }
 
-    fun hits(list: List<SportsGame>) = list.map { ProgrammeHit(it.programme, it.channels.first()) }
+    // A game's card says who plays on one line, not the guide's two ("LIVE: NFL" over "Patriots at Chiefs").
+    fun hits(list: List<SportsGame>) = list.map { ProgrammeHit(it.programme.copy(title = it.title), it.channels.first()) }
 
     fun playArchive(hit: app.tiviate.data.ProgrammeHit) {
         val p = hit.programme
@@ -448,7 +449,7 @@ fun SearchScreen(sports: Boolean = false, radar: Boolean = false) {
                 ?: bb.mine.firstOrNull { it.game.state == GameState.PRE } ?: all.firstOrNull { it.game.state == GameState.PRE } ?: all.firstOrNull()
         }
         // No game from the scores (still loading, none that day): the guide's first sport on now, so the top is never empty.
-        val hit = focusedHit ?: if (big == null) games?.onNow?.firstOrNull()?.let { ProgrammeHit(it.programme, it.channels.first()) } else null
+        val hit = focusedHit ?: if (big == null) games?.onNow?.firstOrNull()?.let { ProgrammeHit(it.programme.copy(title = it.title), it.channels.first()) } else null
         if (big == null && hit == null && current == null) return
         Row(Modifier.fillMaxWidth().padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = Tokens.SafeMargin).height(166.dp), horizontalArrangement = Arrangement.spacedBy(if (Tokens.minimal) 10.dp else 16.dp)) {
             when {
