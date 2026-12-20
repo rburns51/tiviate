@@ -55,7 +55,8 @@ object SportsGames {
     private fun tier(r: Read, noLiveFlags: Boolean): Int {
         val s = r.show
         val live = s.isLive || liveByTitle(s.title)
-        val game = r.matchup != null || s.eventUid != null
+        // "Inter - Milan" counts as a game here too, as it did before (sport is already decided).
+        val game = r.matchup != null || s.eventUid != null || SportsDetector.isMatchup(GuideFiller.clean(s.title), sportsChannel = true)
         val talk = isTalk(s.categories)
         return when {
             live && game -> LIVE_GAME
@@ -80,9 +81,15 @@ object SportsGames {
         return (side(ma.first, mb.first) && side(ma.second, mb.second)) || (side(ma.first, mb.second) && side(ma.second, mb.first))
     }
 
-    /** One side is the other: a word in common that names a team, or all of one's words in the other ("Ravens" in "Baltimore Ravens"). */
+    /**
+     * One side is the other: a word in common that names a team (or a short form of one, "Man" of "Manchester"), or all of
+     * one's words in the other ("Ravens" in "Baltimore Ravens").
+     */
     private fun side(a: Set<String>, b: Set<String>): Boolean =
-        a.any { it !in COMMON && it in b } || (a.isNotEmpty() && b.containsAll(a)) || (b.isNotEmpty() && a.containsAll(b))
+        a.any { it !in COMMON && it in b } || (a.isNotEmpty() && b.containsAll(a)) || (b.isNotEmpty() && a.containsAll(b)) ||
+            a.any { x -> x !in COMMON && b.any { y -> y !in COMMON && shortFor(x, y) } }
+
+    private fun shortFor(x: String, y: String) = minOf(x.length, y.length) >= 3 && x != y && (x.startsWith(y) || y.startsWith(x))
 
     /**
      * True when one of [teams] (the viewer's followed teams' names) plays in [matchup]: all the name's words in a side,
@@ -114,34 +121,54 @@ object SportsGames {
      * the best placed channel stands for the game, its channels are all of theirs, one per guide channel ([ref]).
      */
     fun <C> merge(entries: List<Pair<GuideShow, List<C>>>, order: Comparator<C>, ref: (C) -> String, noLiveFlags: Boolean): List<Game<C>> {
-        class Group(val first: Read) {
-            val reads = ArrayList<Read>()
-            val channels = ArrayList<C>()
-            val uids = HashSet<String>()
+        val sorted = entries.filter { it.second.isNotEmpty() }.sortedWith(compareBy(order) { it.second.first() })
+        val reads = sorted.map { Read(it.first) }
+        // Each programme joins every earlier one it is the same game as; a game is a set of joined programmes (union-find),
+        // so the order the channels come in does not split one game in two.
+        val root = IntArray(reads.size) { it }
+        val uids = HashMap<Int, MutableSet<String>>()
+        val members = HashMap<Int, MutableList<Int>>()
+        fun find(i: Int): Int { var r = i; while (root[r] != r) { root[r] = root[root[r]]; r = root[r] }; return r }
+        fun join(i: Int, j: Int) {
+            val a = find(i)
+            val b = find(j)
+            if (a == b) return
+            val (keep, gone) = if (a < b) a to b else b to a
+            root[gone] = keep
+            uids.remove(gone)?.let { uids.getOrPut(keep) { HashSet() }.addAll(it) }
+            members.remove(gone)?.let { members.getOrPut(keep) { ArrayList() }.addAll(it) }
         }
-        val groups = ArrayList<Group>()
-        val byUid = HashMap<String, Group>()
-        val byKey = HashMap<Pair<String, Long>, Group>()
-        val byWord = HashMap<String, MutableList<Group>>()
-        for ((show, channels) in entries.filter { it.second.isNotEmpty() }.sortedWith(compareBy(order) { it.second.first() })) {
-            val r = Read(show)
-            val uid = show.eventUid
-            val group = uid?.let { byUid[it] }
-                ?: r.sides?.let { sides ->
-                    (sides.first + sides.second).flatMap { byWord[it].orEmpty() }.distinct().firstOrNull { g ->
-                        (uid == null || g.uids.isEmpty()) && g.reads.any { same(r, it) }
-                    }
-                }
-                ?: if (r.sides == null) byKey[r.key] else null
-            val g = group ?: Group(r).also { groups += it }
-            g.reads += r
-            g.channels += channels
-            if (uid != null && byUid.putIfAbsent(uid, g) == null) g.uids += uid
-            if (r.sides == null) byKey.putIfAbsent(r.key, g)
-            else (r.sides.first + r.sides.second).forEach { w -> byWord.getOrPut(w) { ArrayList() }.let { if (g !in it) it += g } }
+        // Two games with their own ids never become one.
+        fun apart(i: Int, j: Int): Boolean {
+            val a = uids[find(i)].orEmpty()
+            val b = uids[find(j)].orEmpty()
+            return a.isNotEmpty() && b.isNotEmpty() && a.none(b::contains)
         }
-        return groups.map { g ->
-            Game(g.reads.map { it.show }, g.channels.sortedWith(order).distinctBy(ref), g.reads.minOf { tier(it, noLiveFlags) })
+        val byUid = HashMap<String, Int>()
+        val byKey = HashMap<Pair<String, Long>, Int>()
+        val byWord = HashMap<String, MutableList<Int>>()
+        for ((i, r) in reads.withIndex()) {
+            members[i] = arrayListOf(i)
+            r.show.eventUid?.let { uid -> uids[i] = hashSetOf(uid); byUid[uid]?.let { join(i, it) } ?: run { byUid[uid] = i } }
+            val sides = r.sides
+            if (sides == null) {
+                byKey[r.key]?.let { if (!apart(i, it)) join(i, it) } ?: run { byKey[r.key] = i }
+                continue
+            }
+            val stems = r.stems
+            val seen = HashSet<Int>()
+            for (j in stems.flatMap { byWord[it].orEmpty() }) {
+                val other = find(j)
+                if (other == find(i) || !seen.add(other) || apart(i, j)) continue
+                if (members[other].orEmpty().any { same(r, reads[it]) }) join(i, other)
+            }
+            stems.forEach { byWord.getOrPut(it) { ArrayList() } += i }
+        }
+        return reads.indices.groupBy(::find).values.map { idx ->
+            Game(
+                idx.map { reads[it].show }, idx.flatMap { sorted[it].second }.sortedWith(order).distinctBy(ref),
+                idx.minOf { tier(reads[it], noLiveFlags) },
+            )
         }
     }
 
@@ -160,10 +187,13 @@ object SportsGames {
         { !followed(it) }, { g -> g.channels.none(favourite) }, { -it.channels.size }, { -it.show.startMs }, { it.title },
     )
 
-    /** True when [show], over by less than [GRACE_MS] at [now], may still be on: its channel's [next] programme is a placeholder or missing. */
+    /**
+     * True when [show], over by less than [GRACE_MS] at [now], may still be on: [next], what its channel shows in the
+     * half hour after it, is a placeholder or missing.
+     */
     fun inGrace(show: GuideShow, next: GuideShow?, channelNames: Collection<String>, now: Long): Boolean =
         show.stopMs <= now && now - show.stopMs < GRACE_MS &&
-            (next == null || next.startMs > now || GuideFiller.isFiller(next.title, next.description, channelNames, next.categories))
+            (next == null || GuideFiller.isFiller(next.title, next.description, channelNames, next.categories))
 
     /** A provider's event channel stays unless its programme at the moment, [now], is a placeholder ("Event Ended"). */
     fun eventStays(now: GuideShow?, channelNames: Collection<String>): Boolean =
@@ -178,5 +208,7 @@ object SportsGames {
         }
         val women = league.orEmpty().any { it in WOMEN }
         val key = SportsDetector.gameKey(GuideFiller.clean(show.title)) to show.startMs
+        /** The sides' team words' first three letters, to find the programmes worth comparing. */
+        val stems = sides?.let { (it.first + it.second).filter { w -> w !in COMMON }.map { w -> w.take(3) }.distinct() }.orEmpty()
     }
 }

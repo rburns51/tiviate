@@ -19,6 +19,7 @@ class SportsGamesTest {
         assertTrue(SportsGames.sameGame(show(1, "LIVE: NFLᴺᵉʷ\nPatriots at Chiefs"), show(2, "NFL Football\nNew England Patriots at Kansas City Chiefs")))
         assertTrue("either order", SportsGames.sameGame(show(1, "Chiefs v Patriots"), show(2, "Patriots at Chiefs")))
         assertTrue("half the shorter one overlaps", SportsGames.sameGame(show(1, "Arsenal v Chelsea", start = 0), show(2, "Arsenal v Chelsea", start = 30, minutes = 120)))
+        assertTrue("a short form", SportsGames.sameGame(show(1, "LIVE: PPV\nArsenal v. Man United"), show(2, "Premier League\nArsenal v Manchester United")))
         assertTrue("the same id", SportsGames.sameGame(show(1, "Game", uid = "e:1"), show(2, "Other", uid = "e:1")))
     }
 
@@ -44,6 +45,7 @@ class SportsGamesTest {
         assertEquals(SportsGames.STUDIO, SportsGames.tier(show(1, "Sky Sports News", live = true, categories = arrayOf("Sports", "News")), noLiveFlags = false))
         assertEquals(SportsGames.GAME, SportsGames.tier(show(1, "Patriots at Chiefs"), noLiveFlags = false))
         assertEquals(SportsGames.GAME, SportsGames.tier(show(1, "Darts", isNew = true), noLiveFlags = false))
+        assertEquals("a dash on a sport programme", SportsGames.GAME, SportsGames.tier(show(1, "Inter - Milan"), noLiveFlags = false))
         assertEquals(SportsGames.OTHER, SportsGames.tier(show(1, "Classic Darts"), noLiveFlags = false))
         // A guide without live marks: its games are not put under other guides' studio shows.
         assertEquals(SportsGames.LIVE_GAME, SportsGames.tier(show(1, "Patriots at Chiefs"), noLiveFlags = true))
