@@ -408,8 +408,9 @@ fun PlayerScreen() {
                         rows = choices.map { r ->
                             val left = SedateBar.length(SedateBar.minutesTo(now, r.untilMs))
                             when (r.kind) {
-                                SedateBar.RecordEnd.Kind.UNTIL_END -> BarChoice("record_0", cased(t("Until it ends")), mark = "${at(r.untilMs)}  ·  $left") { record(programme.title, r.untilMs) }
-                                SedateBar.RecordEnd.Kind.NEXT_END -> BarChoice("record_next", cased(t("Until the next program ends")), mark = "${at(r.untilMs)}  ·  $left", detail = guide?.next?.title) {
+                                // The time at the end, the minutes under the name (with both on one line the name was cut).
+                                SedateBar.RecordEnd.Kind.UNTIL_END -> BarChoice("record_0", cased(t("Until it ends")), mark = at(r.untilMs), detail = left) { record(programme.title, r.untilMs) }
+                                SedateBar.RecordEnd.Kind.NEXT_END -> BarChoice("record_next", cased(t("Until the next program ends")), mark = at(r.untilMs), detail = listOfNotNull(guide?.next?.title, left).joinToString("  ·  ")) {
                                     record(programme.title, r.untilMs)
                                 }
                                 SedateBar.RecordEnd.Kind.LONGER -> BarChoice("record_${r.minutes}", cased(tf("%s longer", SedateBar.length(r.minutes))), mark = at(r.untilMs)) { record(programme.title, r.untilMs) }

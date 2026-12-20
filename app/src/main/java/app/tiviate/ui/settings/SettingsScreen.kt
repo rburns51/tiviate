@@ -292,6 +292,10 @@ private fun TwoPaneSettings(video: (@Composable (Modifier) -> Unit)? = null) {
             // Minimalist: drawn over the help bar, so a dialog's scrim (see coverWindow) dims the whole screen.
             // Sedate TV (ui-fix): Right from the section list lands on the section's first row, not the row level with it.
             val content = remember { FocusRequester() }
+            // Sedate TV (round 6): a page opened inside a category (API Keys) takes the focus; it stayed on the category list.
+            if (sedateNav) LaunchedEffect(SedateNav.page) {
+                if (SedateNav.page != null) { androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }; enterPage(content, destructive, focusManager) }
+            }
             Box(
                 Modifier.weight(1f).fillMaxWidth().then(if (help != null) Modifier.zIndex(1f) else Modifier)
                     .focusProperties {
@@ -2108,10 +2112,12 @@ internal fun PlayerSection() {
 /** A group of options folded away until opened (discussion #83: the rarely needed ones out of the way). */
 @Composable
 internal fun Folded(title: String, tag: String, content: @Composable () -> Unit) {
-    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // Sedate TV (round 6): a fold stays open while a page it leads to is open (Playback > Advanced > API Keys), so Back
+    // lands on the row that opened it.
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(BuildConfig.SEDATE && tag in SettingsNav.openFolds) }
     // Minimalist: a compact row with the title at body size.
     val minimal = Tokens.minimal
-    FocusSurface(onClick = { open = !open }, modifier = Modifier.fillMaxWidth().padding(top = if (minimal) 4.dp else 8.dp).heightIn(min = rowMinHeight()).testTag(tag), container = Color.Transparent, shape = Tokens.RowShape) {
+    FocusSurface(onClick = { open = !open; if (BuildConfig.SEDATE) { if (open) SettingsNav.openFolds += tag else SettingsNav.openFolds -= tag } }, modifier = Modifier.fillMaxWidth().padding(top = if (minimal) 4.dp else 8.dp).heightIn(min = rowMinHeight()).testTag(tag), container = Color.Transparent, shape = Tokens.RowShape) {
         Row(rowCentre().fillMaxWidth().padding(horizontal = Tokens.RowPadH, vertical = if (minimal) Tokens.RowPadV else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = if (minimal) Tokens.BodySize else 17.sp, fontWeight = if (minimal) FontWeight.SemiBold else FontWeight.Bold))
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = Tokens.TextSecondary)

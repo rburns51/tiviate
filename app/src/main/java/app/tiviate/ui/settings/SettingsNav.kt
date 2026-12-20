@@ -15,6 +15,9 @@ import androidx.compose.runtime.compositionLocalOf
 internal object SettingsNav {
     enum class Level { LIST, PAGE, SUB_PAGE }
 
+    /** The folds open in this run (by tag): one leading to a sub-page is open again when Back returns from it. */
+    val openFolds: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
+
     /** Where Back goes from [level]; null: Back leaves Settings. */
     fun back(level: Level): Level? = when (level) {
         Level.SUB_PAGE -> Level.PAGE
