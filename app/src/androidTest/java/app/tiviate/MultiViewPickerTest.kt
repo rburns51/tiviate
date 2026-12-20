@@ -121,7 +121,7 @@ class MultiViewPickerTest {
 
         Remote.ok() // the first tile's list, on its channel
         rule.waitUntil(8_000) { rule.onAllNodesWithTagExists("multiview_picker") && focused("choice_Big 350") }
-        Remote.up() // another channel for it
+        Remote.down() // another channel for it (Sedate TV, ui-fix: Up from the tile's channel reaches the tile's actions)
         rule.waitForIdle()
         Remote.ok()
         rule.waitUntil(3_000) { !rule.onAllNodesWithTagExists("multiview_picker") }

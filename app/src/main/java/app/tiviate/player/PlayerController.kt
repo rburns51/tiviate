@@ -554,6 +554,9 @@ class PlayerController(
         _playingFrom.value = null
     }
 
+    /** Sedate TV (ui-fix): multi-view shows this player as its main picture, silent while another tile has the sound. */
+    fun setMainVolume(volume: Float) { engineOrNull?.player?.volume = volume }
+
     fun release() {
         stop()
         engineOrNull?.release()

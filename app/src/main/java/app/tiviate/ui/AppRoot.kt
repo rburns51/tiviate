@@ -179,8 +179,9 @@ fun AppRoot() {
             // "Keep the channel playing in Settings": Settings then draws its own background around a small picture.
             val playInSettings by remember { graph.settings.screenSettings.map { it.playInSettings } }.collectAsState(false)
             // Only the player, the guide, search and sports let the video show through; every other screen is opaque.
+            // Sedate TV (ui-fix): multi-view too, which paints its own black around the main picture.
             val opaque = nav.current != Screen.Player && nav.current != Screen.Guide && nav.current != Screen.Search && nav.current != Screen.Sports && nav.current != Screen.Radar &&
-                nav.current !is Screen.VodPlayer && !(nav.current == Screen.Settings && playInSettings)
+                nav.current !is Screen.VodPlayer && nav.current != Screen.MultiView && !(nav.current == Screen.Settings && playInSettings)
             // Live TV stops on screens without the video (Settings, Movies & Series…) and plays again on the way back.
             // Films and multi-view play video of their own.
             LaunchedEffect(nav.current) {

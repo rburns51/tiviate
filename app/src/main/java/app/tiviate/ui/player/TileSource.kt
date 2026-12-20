@@ -41,16 +41,24 @@ internal object TileSource {
      * so a manifest's token never reaches another tile's channel.
      */
     fun mediaSources(context: Context, http: OkHttpClient, userAgent: String, channel: ChannelEntity, udpProxy: String?): DefaultMediaSourceFactory {
-        val network = OkHttpDataSource.Factory(http.newBuilder().addInterceptor(ManifestTokenInterceptor()).build())
+        // Sedate TV (ui-fix): a stream that goes quiet is dropped after 10 s, not the shared client's 20 s.
+        val network = OkHttpDataSource.Factory(http.newBuilder().readTimeout(TILE_READ_TIMEOUT_S, java.util.concurrent.TimeUnit.SECONDS).addInterceptor(ManifestTokenInterceptor()).build())
             .setUserAgent(userAgent)
             .setDefaultRequestProperties(channel.requestHeaders())
         val links = ResolvingDataSource.Factory(DefaultDataSource.Factory(context, network)) { spec -> resolve(spec, udpProxy) }
         // Tiles play live channels only (as the main player's "live" outside films and archives).
         val live = StreamType.lengthIsMadeUp(channel.streamUrl)
         val sources = DefaultMediaSourceFactory(if (live) DataSource.Factory { LengthUnknown(links.createDataSource()) } else links)
+        // Sedate TV (ui-fix): Media3 tries a failing live stream again six times by itself before it says so; on the
+        // Streamer tile 2 stayed black through that with nothing on screen. For a plain live stream, one quiet try,
+        // then the tile's own retries (TileRetry: told on screen, then OK) take over. HLS and DASH keep Media3's own.
+        sources.setLoadErrorHandlingPolicy(QuickLiveErrors)
         DrmSupport.of(channel)?.let { spec -> val manager = DrmSupport.sessionManager(spec, network); sources.setDrmSessionManagerProvider { manager } }
         return sources
     }
+
+    const val TILE_READ_TIMEOUT_S = 10L
+    const val TILE_LOAD_RETRIES = 1
 
     private fun resolve(spec: DataSpec, udpProxy: String?): DataSpec {
         val link = spec.uri.toString()
@@ -62,6 +70,13 @@ internal object TileSource {
                 .withAdditionalHeaders(StalkerLinks.headers(link))
         }
     }
+}
+
+/** Sedate TV (ui-fix): see [TileSource.mediaSources]. */
+@OptIn(UnstableApi::class)
+private object QuickLiveErrors : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
+    override fun getMinimumLoadableRetryCount(dataType: Int): Int =
+        if (dataType == C.DATA_TYPE_MEDIA_PROGRESSIVE_LIVE) TileSource.TILE_LOAD_RETRIES else super.getMinimumLoadableRetryCount(dataType)
 }
 
 /**

@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.tiviate.data.SyncProgress
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -62,7 +63,9 @@ class MultiViewTest {
         Remote.ok()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("multiview_screen") }
         rule.waitUntil(15_000) { tilePlaying(0) } // the channel that was on screen
-        org.junit.Assert.assertTrue("the main player rests meanwhile", !graph.player.engine.state.value.isPlaying)
+        // Sedate TV (ui-fix): the main player itself is the first tile, still playing.
+        org.junit.Assert.assertTrue("the main player keeps playing in the first tile", graph.player.engine.state.value.isPlaying)
+        rule.onNodeWithTag("multiview_main_picture", useUnmergedTree = true).assertExists()
 
         Remote.right() // the tile beside it
         Remote.ok()
@@ -76,6 +79,59 @@ class MultiViewTest {
         rule.waitUntil(15_000) {
             !rule.onAllNodesWithTagExists("multiview_screen") && graph.player.current.value?.name == "Beacon Sports" && graph.player.engine.state.value.isPlaying
         }
+    }
+
+    /**
+     * Sedate TV (ui-fix): entering multi-view and Back on the first tile never stop or reopen the channel (on the
+     * Streamer both reconnected, with an old frame for 6 s in between).
+     */
+    @Test
+    fun theFirstTileIsTheMainPlayerSoNothingReconnects() {
+        val stops = java.util.concurrent.atomic.AtomicInteger()
+        val watcher = graph.appScope.launch {
+            graph.player.engine.state.collect { if (it.channelKey == null) stops.incrementAndGet() }
+        }
+        val before = graph.player.current.value
+        Remote.down()
+        rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("options_panel") }
+        rule.waitForIdle()
+        repeat(20) { if (runCatching { rule.onNodeWithTag("option_multiview").assertIsFocused() }.isFailure) { Remote.right(); rule.waitForIdle() } }
+        Remote.ok()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("multiview_screen") }
+        rule.waitUntil(5_000) { tilePlaying(0) }
+        Thread.sleep(1_500)
+        org.junit.Assert.assertEquals("the main player was never stopped", 0, stops.get())
+        org.junit.Assert.assertEquals(before?.id, graph.player.current.value?.id)
+        Remote.back() // the first tile is selected: its picture simply fills the screen again
+        rule.waitUntil(5_000) { !rule.onAllNodesWithTagExists("multiview_screen") }
+        Thread.sleep(1_000)
+        watcher.cancel()
+        org.junit.Assert.assertEquals("Back did not reopen the channel", 0, stops.get())
+        org.junit.Assert.assertTrue(graph.player.engine.state.value.isPlaying)
+        var volume = 0f
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { volume = graph.player.engine.player.volume }
+        org.junit.Assert.assertEquals("the main player has its sound back", 1f, volume, 0.001f)
+    }
+
+    /** Sedate TV (ui-fix): on a filled tile the actions sit above its channel list, one Up from the tile's channel. */
+    @Test
+    fun theTileActionsAreOneUpFromItsChannel() {
+        val playing = graph.player.current.value!!.name
+        Remote.down()
+        rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("options_panel") }
+        rule.waitForIdle()
+        repeat(20) { if (runCatching { rule.onNodeWithTag("option_multiview").assertIsFocused() }.isFailure) { Remote.right(); rule.waitForIdle() } }
+        Remote.ok()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("multiview_screen") }
+        rule.waitUntil(5_000) { tilePlaying(0) }
+        Remote.ok()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("multiview_picker") && rule.textExists("Empty this tile") && rule.textExists(playing) }
+        rule.waitUntil(3_000) { runCatching { rule.onNodeWithTag("choice_$playing", useUnmergedTree = true).assertIsFocused() }.isSuccess }
+        Remote.up()
+        rule.waitUntil(2_000) { runCatching { rule.onNodeWithTag("choice_Empty this tile", useUnmergedTree = true).assertIsFocused() }.isSuccess }
+        rule.onNodeWithTag("choice_Layout", useUnmergedTree = true).assertExists()
+        Remote.down() // back to the channel, the list where it was
+        rule.waitUntil(2_000) { runCatching { rule.onNodeWithTag("choice_$playing", useUnmergedTree = true).assertIsFocused() }.isSuccess }
     }
 
     /** 0.7.4 (Tevium idea): one big picture and three small ones down the right, when turned on. */

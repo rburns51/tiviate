@@ -112,7 +112,8 @@ class MultiViewHiddenTest {
         scenario.moveToState(Lifecycle.State.RESUMED) // back, without a key press
         rule.waitUntil(15_000) { tilePlaying(0) && tilePlaying(1) }
         assertTrue("the tiles fetch their streams again", fixtures.hlsRequests.get() > before)
-        assertTrue("the main player still rests", !graph.player.engine.state.value.isPlaying)
+        // Sedate TV (ui-fix): tile 1 is the main player itself, which plays again too.
+        assertTrue("the main player plays again in tile 1", graph.player.engine.state.value.isPlaying)
         assertSelectedTile(2) // the selection is kept
         Remote.left() // and the D-pad still moves between the tiles
         assertSelectedTile(1)

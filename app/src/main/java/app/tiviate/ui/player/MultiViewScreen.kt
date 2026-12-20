@@ -26,6 +26,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -158,6 +161,8 @@ fun MultiViewScreen() {
     val playlistUa by produceState<String?>(null) {
         value = graph.settings.settings.first().activePlaylistId?.let { graph.playlists.get(it)?.userAgent }
     }
+    // Sedate TV (ui-fix): the tile showing the main player (see the start below), or null.
+    var mainTile by remember { mutableStateOf<Int?>(null) }
     // A channel for a tile, within the connections; a newer pick for the same tile replaces one still waiting.
     fun pick(slot: Int, c: ChannelEntity) {
         picks[slot]?.cancel()
@@ -166,6 +171,8 @@ fun MultiViewScreen() {
                 val choice = withinLimit(graph, c, tiles.filterIndexed { i, _ -> i != slot }.filterNotNull(), limits)
                 ensureActive() // replaced meanwhile
                 tiles[slot] = choice
+                // Sedate TV (ui-fix): the main picture's tile changes the main player's channel.
+                if (slot == mainTile) graph.player.tune(c, playlistUa)
             }
         }
     }
@@ -189,11 +196,25 @@ fun MultiViewScreen() {
         onStopOrDispose { }
     }
 
-    // The channel on screen starts in the first tile (from the playlist it was playing from); the main player rests meanwhile.
+    // Sedate TV (ui-fix): the channel on screen stays in the first tile as the main player itself, still playing: no
+    // second connection, no reconnect, no old frame (Google TV Streamer, 12/19). [mainTile] is the tile it shows in;
+    // null when an archive programme was playing (the first tile then opens the channel live, as before).
+    val holes = remember { mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    // The tiles' own players, so Back can let go of their streams before the main player opens another.
+    val tilePlayers = remember { mutableMapOf<Int, ExoPlayer>() }
+    val engineState by graph.player.engine.state.collectAsState()
+    // The main picture has the sound only while its tile is selected (applied again when the player changes inside).
+    LaunchedEffect(mainTile, selected, audioTile, order.toList(), engineState) {
+        mainTile?.let { m -> graph.player.setMainVolume(if (if (sedate) audioTile == m else order.getOrNull(selected) == m) 1f else 0f) }
+    }
+    DisposableEffect(Unit) { onDispose { graph.player.setMainVolume(1f) } }
+
+    // The channel on screen starts in the first tile (from the playlist it was playing from).
     LaunchedEffect(Unit) {
         val current = graph.player.current.value
         val from = graph.player.playingFrom.value
-        graph.player.stop()
+        if (current != null && graph.player.catchup.value == null) mainTile = 0 else graph.player.stop()
         if (tiles[0] == null && current != null) {
             val playing = from ?: graph.playlists.get(current.playlistId)?.let { PlaylistChannel(current, it) }
             tiles[0] = TileChoice(current, playing, from?.let { tf("Playing from %s", it.playlist.name) })
@@ -215,9 +236,14 @@ fun MultiViewScreen() {
             onDispose { activity?.let { app.tiviate.ui.phone.Rotation.free(it) } }
         }
     }
-    // Back: the selected channel fullscreen (the main player takes over).
+    // Back: the selected channel fullscreen (the main player takes over). Sedate TV (ui-fix): when that is the main
+    // picture it simply grows to fill the screen; else the tiles let go of their streams first, then the main player
+    // opens the selected channel, so the account never holds one connection more than the tiles did.
     fun leave() {
-        val channel = (tiles[order[selected]] ?: tiles.firstOrNull { it != null })?.picked
+        val n = order[selected].takeIf { tiles[it] != null } ?: tiles.indexOfFirst { it != null }
+        val channel = tiles.getOrNull(n)?.picked
+        if (n >= 0 && n == mainTile) { nav.back(); return }
+        tilePlayers.values.forEach { it.stop() }
         nav.back()
         channel?.let { graph.player.tune(it, playlistUa) }
     }
@@ -232,6 +258,19 @@ fun MultiViewScreen() {
     // tile: hold OK, or on a touch screen a double tap or a long press (discussion #122, AlexYangYH).
     fun makeMain(i: Int): Boolean {
         if (!layout.hasMain || i == 0 || tiles[order[i]] == null) return false
+        val m = mainTile
+        if (layout.pip && m != null && (order[0] == m || order[i] == m)) {
+            // Sedate TV (ui-fix): a corner picture can't sit over the main player's picture (it is drawn under the screen),
+            // so in these layouts the main player stays the full picture and the two channels change places instead.
+            val other = if (order[0] == m) order[i] else order[0]
+            val a = tiles[m]
+            val b = tiles[other]
+            tiles[other] = a
+            tiles[m] = b
+            b?.picked?.let { graph.player.tune(it, playlistUa) }
+            selected = 0
+            return true
+        }
         multiViewSwap(order, i).forEachIndexed { position, tile -> order[position] = tile }
         selected = 0
         return true
@@ -247,13 +286,19 @@ fun MultiViewScreen() {
     fun chooseLayout(to: MultiViewLayout) {
         choosingLayout = false
         bar = if (bar.shown) bar.peek() else bar
+        // Sedate TV (ui-fix): in a corner layout the main player's tile is the full picture (see makeMain).
+        mainTile?.let { m -> order.indexOf(m).takeIf { to.pip && it > 0 }?.let { at -> multiViewSwap(order, at).forEachIndexed { position, tile -> order[position] = tile }; if (selected == at) selected = 0 else if (selected == 0) selected = at } }
         if (selected >= to.count) selected = to.audio
         graph.appScope.launch { graph.settings.update { MultiViewLayouts.choose(it, to) } }
         root.requestFocusSafely()
     }
 
     Column(
-        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).testTag("multiview_screen")
+        // Sedate TV (ui-fix): black all around, with a hole where the main player's picture shows through.
+        Modifier.fillMaxSize()
+            .onGloballyPositioned { origin = it.positionInRoot() }
+            .backgroundWithHole(androidx.compose.ui.graphics.Color.Black, { mainTile?.takeIf { tiles[it] != null && order.indexOf(it) < layout.count }?.let { holes[it] }?.translate(-origin) })
+            .testTag("multiview_screen")
             .focusRequester(root)
             .onKeyEvent { e ->
                 if (picking || choosingLayout) return@onKeyEvent false
@@ -307,6 +352,9 @@ fun MultiViewScreen() {
                         Tile(
                             choice = tiles[n], index = i, selected = i == selected, audible = if (sedate) n == audioTile else i == selected, http = graph.http, settings = prefs, locked = tileLocked(n), lockedNow = { tileLockedNow(n) },
                             texture = layout.pip, retryAsk = retryAsks[n], onStopped = { stopped[n] = it },
+                            main = n == mainTile, mainState = if (n == mainTile) engineState else null,
+                            onHole = { r -> if (r == null) holes.remove(n) else holes[n] = r },
+                            onPlayer = { p -> if (p == null) tilePlayers.remove(n) else tilePlayers[n] = p },
                             modifier = Modifier.layoutId(i).pointerInput(i) {
                                 detectTapGestures(onDoubleTap = { makeMain(i) }, onLongPress = { makeMain(i) }) { if (selected == i) okOn(i) else selected = i }
                             },
@@ -352,7 +400,7 @@ fun MultiViewScreen() {
             onRight = (spot.left + spot.right) / 2 < 500,
             inPictures = (0 until layout.count).filter { it != selected }.mapNotNull { pos -> tiles[order[pos]]?.picked?.id?.let { it to pos + 1 } }.toMap(),
             onMakeMain = if (layout.hasMain && selected != 0 && tiles[n] != null) { { makeMain(selected); close() } } else null,
-            onEmpty = if (tiles[n] != null) { { picks[n]?.cancel(); tiles[n] = null; close() } } else null,
+            onEmpty = if (tiles[n] != null) { { picks[n]?.cancel(); if (n == mainTile) graph.player.stop(); tiles[n] = null; close() } } else null, // ui-fix: the main picture lets go of its stream
             onLayout = { close(); bar = bar.open(layout) },
             onPick = { c -> close(); pickOrAsk(n, c) },
             onDismiss = { close() },
@@ -385,8 +433,21 @@ fun MultiViewScreen() {
             }
             if (at == null) { picking = false; root.requestFocusSafely() }
         }
-        // Minimalist: a line between the actions (layout, main picture, empty) and the playlists, groups or channels.
-        var actionCount = 0
+        // Sedate TV (ui-fix): the actions (layout, main picture, empty) sit in a short fixed section above the playlists,
+        // groups or channels, one Up from the tile's channel, so they never move the list (Streamer, 12/19).
+        val actions = buildList {
+            add(Choice(t("Layout"), false) { picking = false; if (sedate) { bar = bar.open(layout); root.requestFocusSafely() } else choosingLayout = true })
+            if (layout.hasMain && selected != 0 && tiles[order[selected]] != null) add(Choice(t("Make main picture"), false) {
+                makeMain(selected)
+                picking = false
+                root.requestFocusSafely()
+            })
+            if (tiles[order[selected]] != null) add(Choice(t("Empty this tile"), false) {
+                picks[order[selected]]?.cancel()
+                if (order[selected] == mainTile) graph.player.stop() // Sedate TV (ui-fix): the main picture lets go of its stream
+                tiles[order[selected]] = null; picking = false; root.requestFocusSafely()
+            })
+        }
         ChoiceDialog(
             listOfNotNull(
                 tf("Tile %d", selected + 1),
@@ -394,20 +455,6 @@ fun MultiViewScreen() {
                 (at as? PickAt.Channels)?.let { it.group ?: t("All channels") },
             ).joinToString(" · "),
             buildList {
-                // The layout from here too, not only in Settings: on the list the picker opens with. Sedate TV: one entry
-                // that opens the layout picker (drawings of all twelve).
-                val opening = at.let { it == null || it is PickAt.Channels && it.group == null }
-                if (opening) add(Choice(t("Layout"), false) { picking = false; if (sedate) { bar = bar.open(layout); root.requestFocusSafely() } else choosingLayout = true })
-                if (layout.hasMain && selected != 0 && tiles[order[selected]] != null) add(Choice(t("Make main picture"), false) {
-                    makeMain(selected)
-                    picking = false
-                    root.requestFocusSafely()
-                })
-                if (tiles[order[selected]] != null) add(Choice(t("Empty"), false) {
-                    picks[order[selected]]?.cancel()
-                    tiles[order[selected]] = null; picking = false; root.requestFocusSafely()
-                })
-                actionCount = size
                 list.filterIsInstance<PlaylistEntity>().forEach { p -> add(Choice(p.name, p.id == tiles[order[selected]]?.picked?.playlistId) { at = PickAt.Groups(p) }) }
                 (at as? PickAt.Groups)?.let { g ->
                     add(Choice(t("All channels"), false) { at = PickAt.Channels(g.playlist, null) })
@@ -429,7 +476,7 @@ fun MultiViewScreen() {
             tag = "multiview_picker",
             message = if (at is PickAt.Channels) t("Back: the groups, then your playlists") else null,
             onDismiss = { picking = false },
-            dividerBefore = actionCount,
+            pinned = actions,
         )
         BackHandler { up() }
     }
@@ -487,6 +534,13 @@ private fun Tile(
     retryAsk: Int = 0,
     /** Sedate TV (#41): the tile stopped trying (true) or plays or tries again (false). */
     onStopped: (Boolean) -> Unit = {},
+    /** Sedate TV (ui-fix): this tile shows the main player (no player of its own), whose state is [mainState]. */
+    main: Boolean = false,
+    mainState: app.tiviate.player.PlaybackState? = null,
+    /** Sedate TV (ui-fix): where the main player's picture goes (in root coordinates), or null. */
+    onHole: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
+    /** Sedate TV (ui-fix): the tile's own player, or null when it has none. */
+    onPlayer: (ExoPlayer?) -> Unit = {},
     modifier: Modifier,
 ) {
     val context = LocalContext.current
@@ -502,9 +556,12 @@ private fun Tile(
     var gaveUp by remember(stream?.channel?.id) { mutableStateOf(false) }
     var nextTry by remember(stream?.channel?.id) { mutableStateOf<Long?>(null) }
     var tries by remember(stream?.channel?.id) { mutableIntStateOf(0) }
-    val player = remember(stream?.channel?.id) {
-        stream?.let { tilePlayer(context, http, TileSource.userAgent(it.channel, it.playlist, settings), it.channel, settings.udpProxy) }
+    val player = remember(stream?.channel?.id, main) {
+        if (main) null else stream?.let { tilePlayer(context, http, TileSource.userAgent(it.channel, it.playlist, settings), it.channel, settings.udpProxy) }
     }
+    DisposableEffect(player) { onPlayer(player); onDispose { onPlayer(null) } }
+    // Sedate TV (ui-fix): the main picture's state is the main player's.
+    val pictureOn = if (main) mainState?.isPlaying == true else playing
     // False while Tiviate is off screen (Home, the TV's sleep, another app): then nothing may open the tile's stream again.
     var shown by remember { mutableStateOf(true) }
     val isLocked by rememberUpdatedState(lockedNow)
@@ -557,6 +614,22 @@ private fun Tile(
             if (shown && !isLocked() && player.playbackState == Player.STATE_IDLE) { player.prepare(); player.play() }
         }
     }
+    // Sedate TV (ui-fix): a stream that opens but never gives a picture raises no error (Media3 quietly tries again, every
+    // 20 s on the Streamer, where tile 2 stayed black for good). With no picture for [TILE_NO_PICTURE_MS] the tile counts
+    // a failure: it says so, tries again a little later, then stops and waits for OK, as for any other error.
+    LaunchedEffect(player, playing, tries, shown, locked) {
+        if (player == null || playing || !shown || locked || gaveUp) return@LaunchedEffect
+        delay(TILE_NO_PICTURE_MS)
+        if (playing || failed || gaveUp || player.playbackState == Player.STATE_IDLE) return@LaunchedEffect
+        player.stop()
+        failed = true
+        noDecoder = false
+        val wait = retry.failed(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, android.os.SystemClock.elapsedRealtime())
+        gaveUp = wait == null
+        nextTry = wait
+        tries++
+        app.tiviate.data.EventLog.note("Multi-view", "tile ${position + 1} (${choice?.picked?.name}): no picture in ${TILE_NO_PICTURE_MS / 1000} s")
+    }
     // OK on a tile that stopped: one try now, two more after it if that fails.
     LaunchedEffect(retryAsk) {
         if (player != null && retry.retryNow()) {
@@ -574,8 +647,11 @@ private fun Tile(
             // Minimalist: an empty tile shows its edges.
             .then(if (Tokens.minimal && !selected && choice == null) Modifier.border(1.dp, Tokens.Outline) else Modifier)
             .testTag("multiview_tile_$index")
-            .semantics { stateDescription = if (playing) "playing" else "" },
+            .semantics { stateDescription = if (pictureOn) "playing" else "" },
     ) {
+        // Sedate TV (ui-fix): the main player's picture shows through a hole in multi-view's black, here.
+        if (main && choice != null) VideoSlot(app.tiviate.data.DisplayMode.FIT, 100, Modifier.fillMaxSize().testTag("multiview_main_picture"), onBounds = { onHole(it) })
+        if (main) DisposableEffect(Unit) { onDispose { onHole(null) } }
         if (player != null) {
             // Pictures on top of each other (corner layouts) need a TextureView: SurfaceViews ignore the drawing order.
             // Switching it rebuilds only the view; the player and its stream stay.
@@ -591,13 +667,15 @@ private fun Tile(
                 )
             }
         }
-        if (showRetry) TileStopped(Modifier.align(Alignment.Center))
+        if (showRetry) TileStopped(Modifier)
+        // Sedate TV (ui-fix): starting, or waiting for the stream: a spinner, not a black tile.
+        else if (choice != null && !pictureOn && !failed && (player != null || main && mainState?.error == null)) app.tiviate.ui.components.Spinner(if (Tokens.minimal) 28.dp else 36.dp, Modifier.align(Alignment.Center))
         Text(
             when {
                 choice == null -> t("Empty · OK to choose a channel")
                 showRetry -> choice.picked.name
                 failed && noDecoder -> tf("%s · this device can't play another picture at once", choice.picked.name)
-                failed -> tf("%s · can't play (connection limit?)", choice.picked.name)
+                failed || main && mainState?.error != null -> tf("%s · can't play (connection limit?)", choice.picked.name)
                 else -> listOfNotNull(choice.picked.name, choice.note).joinToString(" · ")
             },
             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -616,31 +694,55 @@ private fun Tile(
     }
 }
 
-/** Sedate TV (#41): a tile that stopped trying: a refresh icon and how to try again. */
+/**
+ * Sedate TV (#41): a tile that stopped trying: a refresh icon and how to try again. Sedate TV (ui-fix): as much of it as
+ * the picture has room for ([stoppedHint]), so it reads in the small corner pictures too, at 720p and 1080p alike.
+ */
 @Composable
 private fun TileStopped(modifier: Modifier) {
     val phone = LocalFormFactor.current == FormFactor.PHONE
-    Column(
-        modifier.padding(8.dp).background(Tokens.Scrim, Tokens.SmallShape).padding(horizontal = 12.dp, vertical = 8.dp).testTag("multiview_tile_stopped"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        androidx.tv.material3.Icon(
-            androidx.compose.material.icons.Icons.Rounded.Refresh, contentDescription = null, tint = Tokens.Text,
-            modifier = Modifier.padding(top = 2.dp).then(Modifier.size(if (Tokens.minimal) 24.dp else 28.dp)),
-        )
-        Text(
-            if (phone) t("Not playing. Tap to try again.") else t("Not playing. Press OK to try again."),
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-            style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-        )
-        // Robert, 12/19: say how to change the channel too, since OK no longer opens the list on a stopped tile.
-        if (!phone) Text(
-            t("Hold OK for the channel list."),
-            modifier = Modifier.testTag("multiview_tile_stopped_hold"),
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-        )
+    val first = if (phone) t("Not playing. Tap to try again.") else t("Not playing. Press OK to try again.")
+    val hold = t("Hold OK for the channel list.")
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val style = TextStyle(fontSize = Tokens.CaptionSize, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        val textWidth = StoppedHintSize.textWidth(maxWidth.value).coerceAtLeast(40f)
+        val kind = remember(maxWidth, maxHeight, first, hold, phone, density.fontScale) {
+            val px = with(density) { textWidth.dp.roundToPx() }
+            val a = measurer.measure(first, style, constraints = Constraints(maxWidth = px))
+            val b = measurer.measure(hold, style, maxLines = 1)
+            with(density) {
+                stoppedHint(StoppedHintSize.room(maxHeight.value), a.size.height.toDp().value, a.lineCount, b.size.height.toDp().value, !phone && b.size.width <= px)
+            }
+        }
+        val tight = kind == StoppedHint.TEXT_ONLY
+        Column(
+            modifier.align(Alignment.Center)
+                .padding((if (tight) StoppedHintSize.TIGHT_OUTER_DP else StoppedHintSize.OUTER_DP).dp)
+                .background(Tokens.Scrim, Tokens.SmallShape)
+                .padding(horizontal = (if (tight) StoppedHintSize.TIGHT_PAD_DP else StoppedHintSize.PAD_H_DP).dp, vertical = (if (tight) StoppedHintSize.TIGHT_PAD_DP else StoppedHintSize.PAD_V_DP).dp)
+                .testTag("multiview_tile_stopped"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(StoppedHintSize.GAP_DP.dp),
+        ) {
+            if (!tight) androidx.tv.material3.Icon(
+                androidx.compose.material.icons.Icons.Rounded.Refresh, contentDescription = null, tint = Tokens.Text,
+                modifier = Modifier.padding(top = 2.dp).size(24.dp),
+            )
+            Text(
+                first,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = style.copy(color = Tokens.Text),
+            )
+            // Robert, 12/19: say how to change the channel too, since OK no longer opens the list on a stopped tile.
+            if (kind == StoppedHint.FULL) Text(
+                hold,
+                modifier = Modifier.testTag("multiview_tile_stopped_hold"),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = style.copy(color = Tokens.TextSecondary),
+            )
+        }
     }
 }
 
@@ -662,3 +764,6 @@ private fun tilePlayer(context: Context, http: OkHttpClient, userAgent: String, 
 }
 
 private fun FocusRequester.requestFocusSafely() { runCatching { requestFocus() } }
+
+/** Sedate TV (ui-fix): how long a tile may go without a picture before it counts as failed (the main player's stall limit). */
+private const val TILE_NO_PICTURE_MS = 20_000L
