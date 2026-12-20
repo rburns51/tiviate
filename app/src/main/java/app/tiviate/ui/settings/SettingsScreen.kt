@@ -1195,16 +1195,12 @@ private fun RecordingSection() {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val settings by graph.settings.settings.collectAsStateWithLifecycle(graph.settings.latest)
-    val folders = remember { app.tiviate.data.record.Recordings.folders(context) }
-    val current = app.tiviate.data.record.Recordings.folder(context, settings.recordingFolder)
-    val index = folders.indexOfFirst { it.path == current.path }.coerceAtLeast(0)
     SectionColumn {
         Caption(t("Record the channel you are watching from the options, or a programme from the TV guide (long-press OK on it). While it records, a recording uses one of your provider's connections."))
         ToggleRow(t("Allow recording"), settings.recordingAllowed, { scope.launch { graph.settings.update { it.copy(recordingAllowed = !it.recordingAllowed) } } }, tag = "setting_recording_allowed", caption = t("Off: Record disappears from the player options and the TV guide, so nobody fills the storage by mistake. Recordings already made or booked stay."))
-        val free = android.text.format.Formatter.formatShortFileSize(context, app.tiviate.data.record.Recordings.freeBytes(current))
-        // Sedate TV: Google Drive as the place for recordings. Sedate TV (ui-fix): one place for where recordings go, with
-        // this box's storage (built in, or a USB drive) right under the choice, not a separate row above it.
-        RecordingDriveSection { drive -> BoxStorageRow(drive, index, folders.size, free) { next -> scope.launch { graph.settings.update { it.copy(recordingFolder = folders[next].path) } } } }
+        // Sedate TV: Google Drive as the place for recordings. Sedate TV (ui-fix): "Save recordings to" lives there now, one
+        // row for this device, a USB drive or Google Drive (it was two rows that said the same thing).
+        RecordingDriveSection()
         ValueRow(t("Start recordings early"), tf("%d min", settings.recordEarlyMin), "setting_record_early") {
             scope.launch { graph.settings.update { it.copy(recordEarlyMin = listOf(0, 1, 2, 5, 10, 15).after(it.recordEarlyMin)) } }
         }
