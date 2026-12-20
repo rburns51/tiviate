@@ -77,7 +77,7 @@ enum class LogoStyle(override val english: String) : Labelled { ROUNDED("Rounded
 /** The fullscreen options cards, in their default order. */
 val DEFAULT_OPTION_CARDS = listOf(
     "option_channels", "option_guide", "option_exit", "option_library", "option_recordings", "option_archive", "option_playpause", "option_reload", "option_previous", "option_audio", "option_speed", "option_subtitles", "option_display", "option_zoom",
-    "option_quality", "option_audio_sync", "option_stats", "option_sleep", "option_screen_off", "option_record", "option_multiview", "option_favorite", "option_channel", "option_pip",
+    "option_quality", "option_audio_sync", "option_stats", "option_test_channel", "option_sleep", "option_screen_off", "option_record", "option_multiview", "option_favorite", "option_channel", "option_pip",
     "option_external", "option_search", "option_settings",
 )
 
@@ -87,12 +87,12 @@ val DEFAULT_OPTION_CARDS = listOf(
  */
 val SEDATE_BAR_CARDS = listOf(
     "option_guide", "option_playpause", "option_record", "option_previous", "option_recent", "option_favorite", "option_multiview", "option_subtitles", "option_sleep",
-    "option_advanced", "option_reload", "option_display", "option_screen_off", "option_pip", "option_audio", "option_audio_sync", "option_quality", "option_stats", "option_channel",
+    "option_advanced", "option_test_channel", "option_reload", "option_display", "option_screen_off", "option_pip", "option_audio", "option_audio_sync", "option_quality", "option_stats", "option_channel",
     "option_external", "option_speed", "option_sources", "option_archive",
     "option_exit", "option_zoom", "option_channels", "option_search", "option_recordings", "option_library", "option_settings",
 )
 val SEDATE_BAR_ADVANCED = setOf(
-    "option_reload", "option_display", "option_screen_off", "option_pip", "option_audio", "option_audio_sync", "option_quality", "option_stats", "option_channel",
+    "option_test_channel", "option_reload", "option_display", "option_screen_off", "option_pip", "option_audio", "option_audio_sync", "option_quality", "option_stats", "option_channel",
     "option_external", "option_speed", "option_sources", "option_archive",
 )
 val SEDATE_BAR_HIDDEN = setOf("option_exit", "option_zoom", "option_channels", "option_search", "option_recordings", "option_library", "option_settings")

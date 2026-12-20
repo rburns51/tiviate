@@ -232,6 +232,7 @@ fun optionIcon(tag: String): ImageVector = when (tag) {
     "option_playpause" -> Icons.Rounded.Pause
     "option_live" -> Icons.Rounded.LiveTv
     "option_reload" -> Icons.Rounded.Refresh
+    "option_test_channel" -> Icons.Rounded.Speed
     "option_previous", "option_recent_1", "option_recent_2", "option_recent_3" -> Icons.Rounded.SkipPrevious
     "option_audio" -> Icons.Rounded.Audiotrack
     "option_speed" -> Icons.Rounded.Speed

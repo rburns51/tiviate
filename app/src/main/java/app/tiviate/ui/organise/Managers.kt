@@ -487,7 +487,7 @@ val OPTION_CARD_TITLES = mapOf(
     "option_audio" to "Audio", "option_speed" to "Speed", "option_subtitles" to "Subtitles", "option_display" to "Display", "option_zoom" to "Zoom",
     "option_quality" to "Quality", "option_audio_sync" to "Audio sync", "option_stats" to "Stats", "option_sleep" to "Sleep timer", "option_screen_off" to "Screen off",
     "option_record" to "Record", "option_multiview" to "Multi-view", "option_favorite" to "Favorite", "option_channel" to "Channel options", "option_pip" to "Picture-in-picture",
-    "option_external" to "Other player", "option_search" to "Search", "option_settings" to "Settings", "option_reload" to "Reload",
+    "option_external" to "Other player", "option_search" to "Search", "option_settings" to "Settings", "option_reload" to "Reload", "option_test_channel" to "Test this channel",
 )
 
 /** Which option cards show in the fullscreen options, and in what order. */

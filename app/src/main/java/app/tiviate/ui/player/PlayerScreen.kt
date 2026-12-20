@@ -239,6 +239,8 @@ fun PlayerScreen() {
                 if (catchup != null) ch?.let { graph.player.tune(it, playlist?.userAgent) } else engine.goLive()
             } else null,
             // GitHub #87: a stream that froze starts again from here, without zapping away and back.
+            // Sedate playback-diag: plays this channel briefly on each video decoder and says which is best. First inside Advanced.
+            if (ch != null && app.tiviate.BuildConfig.SEDATE) OptionItem("option_test_channel", t("Test this channel"), null) { vm.lastOptionTag = "option_test_channel"; vm.close(); app.tiviate.ui.diag.openChannelTest(nav, graph, graph.player.current.value) } else null,
             if (ch != null) OptionItem("option_reload", t("Reload"), null) { vm.lastOptionTag = "option_reload"; vm.close(); graph.player.retry() } else null,
             OptionItem("option_audio", t("Audio"), playback.audioLabel ?: t("Default")) { pick("option_audio", PickerKind.AUDIO) },
             if (catchup != null) OptionItem("option_speed", t("Speed"), app.tiviate.ui.library.speedLabel(engine.speed)) { pick("option_speed", PickerKind.SPEED) } else null,

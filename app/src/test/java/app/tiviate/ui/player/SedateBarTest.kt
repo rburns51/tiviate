@@ -23,13 +23,13 @@ class SedateBarTest {
         "option_channels", "option_guide", "option_recordings", "option_exit", "option_playpause", "option_reload", "option_audio", "option_previous",
         "option_subtitles", "option_audio_sync", "option_pip", "option_display", "option_zoom", "option_quality", "option_stats", "option_sleep",
         "option_screen_off", "option_multiview", "option_record", "option_favorite", "option_external", "option_channel", "option_search", "option_settings",
-        "option_recent",
+        "option_recent", "option_test_channel",
     )
     private fun tiles(available: List<String> = all, open: Boolean = false, hidden: Set<String> = SEDATE_BAR_HIDDEN, advanced: Set<String> = SEDATE_BAR_ADVANCED) =
         SedateBar.tiles(available, SEDATE_BAR_CARDS, hidden, advanced, open)
 
     private val bar = listOf("option_guide", "option_playpause", "option_record", "option_previous", "option_recent", "option_favorite", "option_multiview", "option_subtitles", "option_sleep")
-    private val inside = listOf("option_reload", "option_display", "option_screen_off", "option_pip", "option_audio", "option_audio_sync", "option_quality", "option_stats", "option_channel", "option_external")
+    private val inside = listOf("option_test_channel", "option_reload", "option_display", "option_screen_off", "option_pip", "option_audio", "option_audio_sync", "option_quality", "option_stats", "option_channel", "option_external")
 
     @Test
     fun theBarIsRobertsTenButtonsWithAdvancedLast() {
