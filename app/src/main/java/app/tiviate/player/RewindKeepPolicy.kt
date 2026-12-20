@@ -32,6 +32,28 @@ class RewindKeepPolicy(private val now: () -> Long) {
     private val kept = ArrayList<Kept>()
     private val refusedUntil = HashMap<Long?, Long>()
     private val startedAt = HashMap<Long?, Long>()
+    /** Sedate TV (playback-fix): lines seen carrying two connections at once in this run (multi-view, a recording next to live). */
+    private val provenTwo = HashSet<Long?>()
+
+    /**
+     * [playlistId] was seen carrying two connections at once (two multi-view tiles playing, or a recording next to the
+     * viewer's channel): with an unknown limit, a kept channel may stay connected on it, and a pause it was given ends.
+     */
+    fun proveTwo(playlistId: Long?) {
+        if (provenTwo.add(playlistId)) refusedUntil.remove(playlistId)
+    }
+
+    /**
+     * Sedate TV (playback-fix): the viewer's new channel on [playlistId] gave no first picture within a few seconds while
+     * kept channels on its line were connected. Robert's proxy never refuses a connection, it stalls, so this counts as a
+     * refusal: they are frozen at once (returned; the caller starts the viewer's channel again) and the line keeps only
+     * frozen channels for the rest of the run, unless it is later seen carrying two connections ([proveTwo]).
+     */
+    fun startStalled(playlistId: Long?): List<String> {
+        if (kept.none { it.playlistId == playlistId && it.mode == Mode.LIVE }) return emptyList()
+        provenTwo.remove(playlistId)
+        return refused(playlistId)
+    }
 
     val channels: List<Kept> get() = kept.toList()
 
@@ -69,6 +91,7 @@ class RewindKeepPolicy(private val now: () -> Long) {
     fun startFailed(playlistId: Long?, httpCode: Int?): List<String> {
         if (httpCode == 404 || httpCode == 410) return emptyList()
         if (kept.none { it.playlistId == playlistId && it.mode == Mode.LIVE }) return emptyList()
+        provenTwo.remove(playlistId)
         return refused(playlistId)
     }
 
@@ -121,6 +144,14 @@ class RewindKeepPolicy(private val now: () -> Long) {
     /** Everything goes (the player stopped, Rewind was turned off). */
     fun clear(): List<String> = kept.map { it.link }.also { kept.clear() }
 
+    /** A connected kept channel that stopped taking its stream in (reconnecting, erroring, no new part): frozen, never reconnected. */
+    fun stalled(link: String): Boolean {
+        val i = kept.indexOfFirst { it.link == link && it.mode == Mode.LIVE }
+        if (i < 0) return false
+        kept[i] = kept[i].copy(mode = Mode.FROZEN)
+        return true
+    }
+
     private fun refused(playlistId: Long?): List<String> {
         refusedUntil[playlistId] = now() + REFUSED_PAUSE_MS
         val froze = ArrayList<String>()
@@ -141,7 +172,9 @@ class RewindKeepPolicy(private val now: () -> Long) {
     /** How many kept channels on [playlistId] may hold a connection. An unknown limit is tried, but never next to a recording. */
     private fun liveRoom(playlistId: Long?, current: Long?, l: Line): Int {
         if (coolingDown(playlistId)) return 0
-        val limit = l.limit ?: return if (l.elsewhere == 0) Int.MAX_VALUE else 0
+        // Sedate TV (playback-fix, Robert: the new channel always wins): an unknown limit keeps channels frozen unless this
+        // line has shown it carries two connections at once in this run.
+        val limit = l.limit ?: return if (l.elsewhere == 0 && playlistId in provenTwo) Int.MAX_VALUE else 0
         // The viewer's channel: on this line, or not known (counted, to be safe).
         val viewer = if (current == null || current == playlistId) 1 else 0
         return (limit - l.elsewhere - viewer).coerceAtLeast(0)
@@ -158,8 +191,11 @@ class RewindKeepPolicy(private val now: () -> Long) {
         const val MIN_WATCHED_MS = 5_000L
         /** A kept channel that drops this soon after the viewer's channel started was pushed off by the provider. */
         const val PUSHED_OFF_MS = 20_000L
-        /** How long a line that refused an extra connection gets frozen channels only. */
-        const val REFUSED_PAUSE_MS = 30 * 60_000L
+        /**
+         * How long a line that refused an extra connection (or stalled the viewer's channel) gets frozen channels only:
+         * Sedate TV (playback-fix) made it the rest of the run (it was 30 min); proving two connections ends it.
+         */
+        const val REFUSED_PAUSE_MS = Long.MAX_VALUE / 4
         /** Settings: "Channels kept for rewind" (0 = off, the default). */
         val CHANNEL_CHOICES = listOf(0, 1, 2, 3)
         /** Settings: "Keep for", in seconds. */

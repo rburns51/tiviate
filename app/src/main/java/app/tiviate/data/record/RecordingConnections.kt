@@ -19,6 +19,9 @@ object RecordingConnections {
 
     fun release(recordingId: Long) { held.remove(recordingId) }
 
+    /** Sedate TV (playback-fix): a recording holds a connection of [playlistId] now. */
+    fun onPlaylist(playlistId: Long): Boolean = held.values.any { it.playlistId == playlistId }
+
     /** Some recording holds a connection now. */
     fun any(): Boolean = held.isNotEmpty()
 

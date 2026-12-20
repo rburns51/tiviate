@@ -28,6 +28,12 @@ class TsCutIndex(
     private var pmtPid = -1
     private var mainPid = -1
     private var keyframes = false
+    // Sedate TV (playback-fix): keyframes found in the video itself when the stream does not flag them.
+    private var mainCodec = app.tiviate.player.VideoCodec.OTHER
+    private var scan: app.tiviate.player.AccessUnitScan? = null
+    private var scanPts = -1L
+    private var scanAt = -1L
+    private var scanPackets = 0
 
     /** The piece being found: where it starts, its first and furthest PTS, and its tables. */
     private var pieceStart = -1L
@@ -67,7 +73,7 @@ class TsCutIndex(
         jumped = true
         lastPts = -1
         // The new connection may carry other tables (another server, another encoder).
-        pat = null; pmt = null; pmtPid = -1; mainPid = -1; keyframes = false
+        pat = null; pmt = null; pmtPid = -1; mainPid = -1; keyframes = false; scan = null
     }
 
     /** The recording ends: the piece being found is reported up to the last whole packet. */
@@ -85,19 +91,46 @@ class TsCutIndex(
         if (p[0] != SYNC) return
         val pid = ((p[1].toInt() and 0x1F) shl 8) or (p[2].toInt() and 0xFF)
         val start = p[1].toInt() and 0x40 != 0
-        val adaptation = (p[3].toInt() shr 4) and 0x3
-        val payload = if (adaptation and 2 != 0) 5 + (p[4].toInt() and 0xFF) else 4
+        val payload = app.tiviate.player.AccessUnitScan.payloadStart(p)
         if (payload >= PACKET) return
         when {
             pid == 0 && start -> if (readPat(p, payload)) pat = p.copyOf()
             pid == pmtPid && start -> if (readPmt(p, payload)) pmt = p.copyOf()
-            pid == mainPid && start && payload + 14 <= PACKET -> pts(p, payload)?.let { pts ->
-                val keyframe = adaptation and 2 != 0 && (p[4].toInt() and 0xFF) > 0 && p[5].toInt() and 0x40 != 0
-                if (keyframe) keyframes = true
-                track(pts, at)
-                if (keyframe || !keyframes) cutAt(pts, at)
+            pid == mainPid && start && payload + 14 <= PACKET -> {
+                decide(app.tiviate.player.AccessUnitScan.Verdict.NOT_KEY)
+                pts(p, payload)?.let { pts ->
+                    track(pts, at)
+                    val flagged = app.tiviate.player.AccessUnitScan.randomAccessFlag(p)
+                    val es = app.tiviate.player.AccessUnitScan.pesPayloadStart(p, payload)
+                    if (flagged || mainCodec == app.tiviate.player.VideoCodec.OTHER || es < 0) {
+                        picture(pts, at, flagged)
+                    } else {
+                        // The picture's first packet is already in the file: a piece may still start there once it is known.
+                        val s = app.tiviate.player.AccessUnitScan(mainCodec)
+                        scan = s; scanPts = pts; scanAt = at; scanPackets = 1
+                        decide(s.feed(p, es, PACKET - es))
+                    }
+                }
+            }
+            pid == mainPid && scan != null -> {
+                scanPackets++
+                val v = scan!!.feed(p, payload, PACKET - payload)
+                decide(if (v == app.tiviate.player.AccessUnitScan.Verdict.UNDECIDED && scanPackets >= MAX_SCAN_PACKETS) app.tiviate.player.AccessUnitScan.Verdict.NOT_KEY else v)
             }
         }
+    }
+
+    private fun decide(v: app.tiviate.player.AccessUnitScan.Verdict) {
+        if (scan == null || v == app.tiviate.player.AccessUnitScan.Verdict.UNDECIDED) return
+        scan = null
+        picture(scanPts, scanAt, v == app.tiviate.player.AccessUnitScan.Verdict.KEY)
+    }
+
+    /** A picture at [at]: a piece may start there (a keyframe, any picture before one was seen, or a piece far too long). */
+    private fun picture(pts: Long, at: Long, key: Boolean) {
+        if (key) keyframes = true
+        val overlong = pieceStart >= 0 && signed(pts - startPts) * 100 / 9 >= targetUs * MAX_WITHOUT_KEY
+        if (key || !keyframes || overlong) cutAt(pts, at)
     }
 
     private fun track(pts: Long, at: Long) {
@@ -155,10 +188,11 @@ class TsCutIndex(
             val type = p[i].toInt() and 0xFF
             val pid = ((p[i + 1].toInt() and 0x1F) shl 8) or (p[i + 2].toInt() and 0xFF)
             if (first < 0) first = pid
-            if (type in VIDEO_TYPES) { mainPid = pid; return true }
+            if (type in VIDEO_TYPES) { mainPid = pid; mainCodec = app.tiviate.player.VideoCodec.of(type); return true }
             i += 5 + (((p[i + 3].toInt() and 0x0F) shl 8) or (p[i + 4].toInt() and 0xFF))
         }
         mainPid = first
+        mainCodec = app.tiviate.player.VideoCodec.OTHER
         return true
     }
 
@@ -175,6 +209,8 @@ class TsCutIndex(
         const val HALF = 1L shl 32
         const val MAX_BACK_TICKS = 90_000L
         const val MAX_GAP_TICKS = 900_000L
+        const val MAX_SCAN_PACKETS = 64
+        const val MAX_WITHOUT_KEY = 3
         val VIDEO_TYPES = setOf(0x01, 0x02, 0x10, 0x1B, 0x24, 0x42, 0xD2)
     }
 }

@@ -17,6 +17,11 @@ class RewindKeepPolicyTest {
     /** A line whose limit nobody knows and that nothing else uses. */
     private val open: (Long?) -> Line = { Line(limit = null, elsewhere = 0) }
 
+    init {
+        // Sedate TV (playback-fix): an unknown limit stays connected only on a line proven to carry two connections.
+        policy.proveTwo(1); policy.proveTwo(2)
+    }
+
     private fun leave(link: String, watchedMs: Long = 60_000, playlist: Long? = 1, current: Long? = 1, config: Config = two, line: (Long?) -> Line = open) =
         policy.leave(link, playlist, watchedMs, connected = true, config = config, current = current, line = line)
 
@@ -116,9 +121,48 @@ class RewindKeepPolicyTest {
         assertEquals("another playlist is not touched", Mode.LIVE, policy.channels.first { it.link == "b" }.mode)
         assertTrue(policy.coolingDown(1))
         assertEquals("not tried again during the pause", Mode.FROZEN, leave("c").keep)
-        clock += RewindKeepPolicy.REFUSED_PAUSE_MS
+        // Sedate TV (playback-fix): the pause is the rest of the run, unless the line later carries two connections.
+        clock += 12 * 60 * 60_000L
+        assertTrue(policy.coolingDown(1))
+        assertEquals(Mode.FROZEN, leave("d").keep)
+        policy.proveTwo(1)
         assertFalse(policy.coolingDown(1))
+        assertEquals(Mode.LIVE, leave("e").keep)
+    }
+
+    // --- Sedate TV (playback-fix): the viewer's new channel always wins ---
+
+    @Test
+    fun anUnknownLimitKeepsTheLeftChannelFrozenUntilTheLineHasCarriedTwoConnections() {
+        val fresh = RewindKeepPolicy { clock }
+        assertEquals(Mode.FROZEN, fresh.leave("a", 1, 60_000, connected = true, config = two, current = 1, line = open).keep)
+        fresh.proveTwo(1) // two multi-view tiles played, or a recording ran next to live
+        assertEquals(Mode.LIVE, fresh.leave("b", 1, 60_000, connected = true, config = two, current = 1, line = open).keep)
+        assertEquals("another line is not proven by it", Mode.FROZEN, fresh.leave("c", 2, 60_000, connected = true, config = two, current = 2, line = open).keep)
+    }
+
+    @Test
+    fun aLineThatStallsInsteadOfRefusingFreezesTheKeptChannelsForTheRestOfTheRun() {
+        leave("a"); leave("b", playlist = 2)
+        // The viewer's channel on playlist 1 shows no picture within a few seconds (the proxy stalls, it never says no).
+        assertEquals(listOf("a"), policy.startStalled(1))
+        assertEquals(Mode.FROZEN, policy.channels.first { it.link == "a" }.mode)
+        assertEquals("another playlist is not touched", Mode.LIVE, policy.channels.first { it.link == "b" }.mode)
+        clock += 24 * 60 * 60_000L
+        assertEquals("one stall is enough: no second chance in this run", Mode.FROZEN, leave("c").keep)
+        // Nothing connected on the line: a slow start is just slow, nothing to freeze.
+        assertTrue(policy.startStalled(1).isEmpty())
+        // Only proof of two connections lifts it.
+        policy.proveTwo(1)
         assertEquals(Mode.LIVE, leave("d").keep)
+    }
+
+    @Test
+    fun aKeptChannelThatStopsTakingItsStreamInIsFrozenNotReconnected() {
+        leave("a")
+        assertTrue(policy.stalled("a"))
+        assertEquals(Mode.FROZEN, policy.channels.single().mode)
+        assertFalse("already frozen", policy.stalled("a"))
     }
 
     @Test

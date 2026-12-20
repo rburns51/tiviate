@@ -295,6 +295,14 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
         // Sedate TV: what earlier passes saved (RecordingResume: the stream went away and came back), and whether the row says it waits.
         var base = before
         var waiting = false
+        // Sedate TV (playback-fix): the finished file gets its cut index (RecordingIndex) before its row says it ended, so an
+        // upload sends file and index together, and the size saved is the file's.
+        val seal = {
+            if (list != null) {
+                runCatching { list.seal() }.onFailure { app.tiviate.data.EventLog.note("Recording", "index not written: ${it.javaClass.simpleName}") }
+                file?.takeIf { it.isFile }?.let { bytes = it.length() }
+            }
+        }
         try {
             val open = { ext: String ->
                 // A file to go on in: the one a run cut short saved to, or this run's own before the stream went away.
@@ -338,21 +346,25 @@ class RecordingWorker(context: Context, params: WorkerParameters) : CoroutineWor
                     ) + base - before
                 }
             }
+            seal()
             dao.setFile(id, file?.path, bytes)
             dao.setStatus(id, if (bytes > 0) RecordingStatus.DONE else RecordingStatus.FAILED, if (bytes > 0) null else t("Nothing was received from the channel"))
         } catch (e: StoppedByViewer) {
             // Stopped: it ends here (a queued download's queue goes on); a recording keeps what it has.
             Recordings.stopping -= id
+            seal()
             dao.setFile(id, file?.path, bytes)
             dao.setStatus(id, if (bytes > 0 && download == null) RecordingStatus.DONE else RecordingStatus.CANCELLED)
         } catch (e: CancellationException) {
             // Stopped by the viewer: what was recorded stays (a download stopped halfway isn't done).
             withContext(NonCancellable) {
+                seal()
                 dao.setFile(id, file?.path, bytes)
                 dao.setStatus(id, if (bytes > 0 && download == null) RecordingStatus.DONE else RecordingStatus.CANCELLED)
             }
             throw e
         } catch (e: Exception) {
+            seal()
             dao.setFile(id, file?.path, bytes)
             dao.setStatus(id, if (bytes > 0 && download == null) RecordingStatus.DONE else RecordingStatus.FAILED, e.message ?: t("Recording failed"))
         } finally {

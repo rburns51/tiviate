@@ -47,7 +47,9 @@ class RewindChannelsEngineTest {
     private fun url(n: Int) = server.url("/live/$n.ts").toString()
     private fun playing(e: Media3Engine): String? = e.player.currentMediaItem?.localConfiguration?.uri?.toString()
 
-    private fun engine(settings: AppSettings) = Media3Engine(ApplicationProvider.getApplicationContext(), okhttp3.OkHttpClient(), settings).also { engine = it }
+    // Sedate TV (playback-fix): these lines have shown they carry two connections (else kept channels stay frozen).
+    private fun engine(settings: AppSettings, provenTwo: Boolean = true) =
+        Media3Engine(ApplicationProvider.getApplicationContext(), okhttp3.OkHttpClient(), settings).also { engine = it; if (provenTwo) it.rewindChannels.proveTwo(1) }
 
     /** Plays channel [n] and waits until the player has its local list. */
     private fun tune(e: Media3Engine, n: Int): String {
@@ -65,6 +67,17 @@ class RewindChannelsEngineTest {
     }
 
     private fun watch(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+
+    /** Sedate TV (playback-fix): a line not known to carry two connections keeps the channel left frozen: what it has, no connection. */
+    @Test
+    fun onALineNotKnownToCarryTwoTheChannelLeftKeepsWhatItHasWithoutAConnection() {
+        val e = engine(AppSettings(liveRewind = true, rewindChannels = 1), provenTwo = false)
+        tune(e, 1)
+        watch(6)
+        tune(e, 2)
+        assertEquals(listOf(url(1)), e.rewindChannels.keptLinks)
+        assertTrue("the channel left no longer takes its stream in", e.rewindChannels.buffer(url(1))?.alive != true)
+    }
 
     @Test
     fun zappingBackToAKeptChannelPlaysItsBufferAtOnce() {
