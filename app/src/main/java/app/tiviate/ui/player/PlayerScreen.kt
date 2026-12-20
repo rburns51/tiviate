@@ -578,15 +578,23 @@ fun PlayerScreen() {
                 style = androidx.compose.ui.text.TextStyle(color = Tokens.Danger, fontSize = Tokens.CaptionSize, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
             )
         }
-        // Watching a catch-up: with no overlay up, a catch-up looks exactly like live. A badge in the
-        // corner opposite the REC one says which one it is.
-        if (catchup != null && inFullscreen) {
-            androidx.tv.material3.Text(
-                // On a dark backing: grey text alone vanished on bright pictures (checked on screen).
-                t("Catch-up"), modifier = Modifier.align(Alignment.TopEnd).padding(if (Tokens.minimal) Tokens.SafeMargin else 28.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), Tokens.SmallShape).padding(horizontal = if (Tokens.minimal) 8.dp else 10.dp, vertical = if (Tokens.minimal) 3.dp else 4.dp).testTag("catchup_badge"),
-                style = androidx.compose.ui.text.TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-            )
+        // Top right, full screen: "Catch-up" (with no overlay up, a catch-up looks exactly like live; the corner
+        // opposite the REC badge says which one it is), and under it Sedate TV's picture quality for a few seconds.
+        if (inFullscreen) {
+            Column(
+                Modifier.align(Alignment.TopEnd).padding(if (Tokens.minimal) Tokens.SafeMargin else 28.dp),
+                horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (catchup != null) {
+                    androidx.tv.material3.Text(
+                        // On a dark backing: grey text alone vanished on bright pictures (checked on screen).
+                        t("Catch-up"), modifier = Modifier
+                            .background(Color.Black.copy(alpha = 0.6f), Tokens.SmallShape).padding(horizontal = if (Tokens.minimal) 8.dp else 10.dp, vertical = if (Tokens.minimal) 3.dp else 4.dp).testTag("catchup_badge"),
+                        style = androidx.compose.ui.text.TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                    )
+                }
+                if (app.tiviate.BuildConfig.SEDATE) QualityFlash(playback)
+            }
         }
 
         val bannerChannel = pending ?: current
