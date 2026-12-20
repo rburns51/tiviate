@@ -151,7 +151,7 @@ class PhoneFeaturesTest {
         rule.onNodeWithTag("section_player").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("setting_follow_tilt") }
         InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90)
-        rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("section_general") && rule.onAllNodesWithTagExists("section_about") }
+        rule.waitUntil(10_000) { rule.onAllNodesWithTagExists(settingsTile("section_general", "section_playlists")) && rule.onAllNodesWithTagExists("section_about") }
         rule.waitForIdle()
         assertTrue("Playback stays open", rule.onAllNodesWithTagExists("setting_follow_tilt"))
     }

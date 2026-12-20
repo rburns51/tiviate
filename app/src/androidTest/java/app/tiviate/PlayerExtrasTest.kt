@@ -214,7 +214,7 @@ class PlayerExtrasTest {
         rule.downUntilFocused("Settings")
         Remote.ok()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("settings_screen") }
-        rule.onNodeWithTag("section_appearance").activate()
+        rule.onNodeWithTag(settingsTile("section_appearance", "section_about")).activate()
         rule.waitForIdle()
         holdBack()
         rule.waitUntil(5_000) { !rule.onAllNodesWithTagExists("settings_screen") }
@@ -230,7 +230,9 @@ class PlayerExtrasTest {
         rule.downUntilFocused("Einstellungen")
         Remote.ok()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("settings_screen") }
-        rule.waitUntil(3_000) { rule.textExists("Allgemein") && rule.textExists("Darstellung") }
+        // Sedate TV has no General or Appearance tile; its Playback tile and the title are translated.
+        if (BuildConfig.SEDATE) rule.waitUntil(3_000) { rule.textExists("Wiedergabe") && rule.textExists("Einstellungen") }
+        else rule.waitUntil(3_000) { rule.textExists("Allgemein") && rule.textExists("Darstellung") }
     }
 
     @Test

@@ -153,3 +153,19 @@ object Mouse {
         send(android.view.MotionEvent.ACTION_UP, 0)
     }
 }
+
+/**
+ * A Settings tile by the row the test goes to next: Tiviate's own tile, or the Sedate TV category that now holds that
+ * row (Sedate TV groups the sections into eight categories; the rows and their tags are the same).
+ */
+fun settingsTile(tiviate: String, sedate: String): String = if (BuildConfig.SEDATE) sedate else tiviate
+
+/** Settings: the API keys page. Tiviate has a tile for it; on Sedate TV it opens from Playback, Advanced. */
+fun androidx.compose.ui.test.junit4.ComposeTestRule.openApiKeys() {
+    if (!BuildConfig.SEDATE) { onNodeWithTag("section_api_keys").activate(); return }
+    onNodeWithTag("section_player").activate()
+    waitUntil(5_000) { onAllNodesWithTagExists("setting_playback_advanced") }
+    if (!onAllNodesWithTagExists("setting_api_keys")) onNodeWithTag("setting_playback_advanced").activate()
+    waitUntil(5_000) { onAllNodesWithTagExists("setting_api_keys") }
+    onNodeWithTag("setting_api_keys").activate()
+}

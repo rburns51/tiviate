@@ -65,7 +65,7 @@ class StyleTest {
         rule.downToRailSettings()
         Remote.ok()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("settings_screen") }
-        rule.onNodeWithTag("section_appearance").activate()
+        rule.onNodeWithTag(settingsTile("section_appearance", "section_about")).activate()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("setting_ui_style") }
         rule.onNodeWithTag("setting_ui_style").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
         rule.waitForIdle()

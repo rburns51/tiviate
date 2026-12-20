@@ -73,12 +73,12 @@ class SettingsTest {
         app.tiviate.data.MetaEndpoints.omdb = fixtures.url("/omdb").trimEnd('/')
         app.tiviate.data.MetaEndpoints.openSubtitles = fixtures.url("/os/api/v1").trimEnd('/')
         launchWith(xtream = false)
-        rule.onNodeWithTag("section_api_keys").activate()
+        rule.openApiKeys()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("apikeys_tmdb_input") }
         rule.onNodeWithTag("apikeys_tmdb_input").performTextInput("good-key")
         rule.onNodeWithTag("apikeys_omdb_input").performTextInput("wrong-key")
         rule.onNodeWithTag("apikeys_check").activate()
-        rule.waitUntil(10_000) { rule.textExists("Key works") && rule.textExists("Key not accepted") && rule.textExists("No key") }
+        rule.waitUntil(10_000) { rule.textExists(app.tiviate.ui.t("Key works")) && rule.textExists(app.tiviate.ui.t("Key not accepted")) && rule.textExists(app.tiviate.ui.t("No key")) }
         org.junit.Assert.assertTrue(runBlocking { graph.settings.settings.first() }.let { it.tmdbKey == "good-key" && it.omdbKey == "wrong-key" && it.openSubtitlesKey == null })
         rule.onNodeWithTag("apikeys_guide").activate()
         rule.waitUntil(3_000) { rule.textExists("themoviedb.org") && rule.textExists("omdbapi.com") && rule.textExists("opensubtitles.com") }
@@ -91,10 +91,10 @@ class SettingsTest {
         app.tiviate.data.MetaEndpoints.omdb = fixtures.url("/omdb").trimEnd('/')
         app.tiviate.data.MetaEndpoints.openSubtitles = fixtures.url("/os/api/v1").trimEnd('/')
         launchWith(xtream = false)
-        rule.onNodeWithTag("section_api_keys").activate()
+        rule.openApiKeys()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("phone_code") }
         org.junit.Assert.assertTrue(rule.sendFromPhone("tmdb" to "good-key", "omdb" to "", "opensubtitles" to "") == 200)
-        rule.waitUntil(10_000) { runBlocking { graph.settings.settings.first() }.tmdbKey == "good-key" && rule.textExists("Key works") }
+        rule.waitUntil(10_000) { runBlocking { graph.settings.settings.first() }.tmdbKey == "good-key" && rule.textExists(app.tiviate.ui.t("Key works")) }
     }
 
     /** On a short screen (a TV, a phone turned sideways) the list scrolls to the last section, "About", instead of hiding its name. */
@@ -125,7 +125,7 @@ class SettingsTest {
             val sent = org.json.JSONObject(fixtures.reports.single())
             assertEquals("report", sent.getString("kind"))
             assertEquals("Archive stays live", sent.getString("note"))
-            assertTrue("Tiviate's own events go with it", sent.getString("log").contains("Tiviate events:"))
+            assertTrue("Tiviate's own events go with it", sent.getString("log").contains("${app.tiviate.APP_NAME} events:"))
         } finally {
             app.tiviate.data.Reports.relay = app.tiviate.data.Reports.RELAY
         }
@@ -193,7 +193,7 @@ class SettingsTest {
         Remote.ok()
         rule.waitForIdle()
         Remote.right()
-        rule.downUntilFocused("Organise from your phone", tries = 25)
+        rule.downUntilFocused(app.tiviate.ui.t("Organise from your phone"), tries = 40) // Sedate TV: more rows on a playlist card
         Remote.ok()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("phone_code") }
         val screen = rule.onRoot().fetchSemanticsNode().size.height
@@ -209,7 +209,7 @@ class SettingsTest {
         automation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
         try {
             launchWith(xtream = false)
-            rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("section_general") }
+            rule.waitUntil(5_000) { rule.onAllNodesWithTagExists(settingsTile("section_general", "section_playlists")) }
             repeat(12) { Remote.down(); rule.waitForIdle() } // to the last section
             val about = rule.onNodeWithTag("section_about").fetchSemanticsNode()
             val screen = rule.onRoot().fetchSemanticsNode().size.height
@@ -228,7 +228,7 @@ class SettingsTest {
     @Test
     fun manageGroupsOpensFromSettings() {
         launchWith(xtream = false)
-        rule.onNodeWithTag("section_appearance").activate()
+        rule.onNodeWithTag(settingsTile("section_appearance", "section_channels")).activate()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("setting_manage_groups") }
         rule.onNodeWithTag("setting_manage_groups").activate()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("manage_groups") }
@@ -268,7 +268,7 @@ class SettingsTest {
     @Test
     fun addManualEpgSourceAndRefresh() {
         launchWith(xtream = false)
-        rule.onNodeWithTag("section_guide").activate()
+        rule.onNodeWithTag(settingsTile("section_guide", "section_channels")).activate()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("epg_url") }
         rule.onNodeWithTag("epg_url").activate()
         rule.onNodeWithTag("epg_url_input").performTextInput(fixtures.url("/epg.xml?manual=1"))
@@ -283,7 +283,7 @@ class SettingsTest {
     @Test
     fun aTypedGuideLinkIsAddedByUpdateGuideNow() {
         launchWith(xtream = false)
-        rule.onNodeWithTag("section_guide").activate()
+        rule.onNodeWithTag(settingsTile("section_guide", "section_channels")).activate()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("epg_url") }
         rule.onNodeWithTag("epg_url").activate()
         rule.onNodeWithTag("epg_url_input").performTextInput(" " + fixtures.url("/epg.xml?manual=1") + " ")
@@ -295,8 +295,9 @@ class SettingsTest {
     /** Reddit wish: a choice of app icons (TV and player styles); the launcher changes once Tiviate leaves the screen. */
     @Test
     fun anAppIconCanBePicked() {
+        org.junit.Assume.assumeFalse("Sedate TV has one icon: no picker", BuildConfig.SEDATE)
         launchWith(xtream = false)
-        rule.onNodeWithTag("section_appearance").activate()
+        rule.onNodeWithTag(settingsTile("section_appearance", "section_about")).activate()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("setting_app_icon_group") }
         rule.onNodeWithTag("setting_app_icon_group").activate() // folded away (discussion #83)
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("app_icon_retro") }
@@ -377,7 +378,7 @@ class SettingsTest {
     @Test
     fun sportsScoresAreOffUntilTurnedOnAndThenListTheLeagues() {
         launchWith(xtream = false)
-        rule.onNodeWithTag("section_sports").activate()
+        rule.onNodeWithTag(settingsTile("section_sports", "section_channels")).activate()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("setting_sports_scores") }
         org.junit.Assert.assertFalse(rule.onAllNodesWithTagExists("setting_league_soccer/eng.1"))
         rule.onNodeWithTag("setting_sports_scores").activate()
@@ -391,7 +392,7 @@ class SettingsTest {
     @Test
     fun showSportsOffFoldsAwayTheOtherSportsSettings() {
         launchWith(xtream = false)
-        rule.onNodeWithTag("section_sports").activate()
+        rule.onNodeWithTag(settingsTile("section_sports", "section_channels")).activate()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("setting_show_sports") && rule.onAllNodesWithTagExists("setting_sports_scores") }
         rule.onNodeWithTag("setting_show_sports").activate()
         rule.waitUntil(3_000) { runBlocking { !graph.settings.settings.first().showSports } }
@@ -403,7 +404,7 @@ class SettingsTest {
     @Test
     fun confirmExitCanBeTurnedOff() {
         launchWith(xtream = false)
-        rule.onNodeWithTag("section_general").activate()
+        rule.onNodeWithTag(settingsTile("section_general", "section_remote")).activate()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("setting_confirm_exit") }
         rule.onNodeWithTag("setting_confirm_exit").activate()
         rule.waitUntil(3_000) { runBlocking { !graph.settings.settings.first().confirmExit } }
@@ -412,7 +413,7 @@ class SettingsTest {
     @Test
     fun guideKeepsTheChosenNumberOfPastDays() {
         launchWith(xtream = false)
-        rule.onNodeWithTag("section_guide").activate()
+        rule.onNodeWithTag(settingsTile("section_guide", "section_channels")).activate()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("setting_epg_past_days") }
         rule.onNodeWithTag("setting_epg_past_days").activate() // 1 → 2 days
         rule.waitUntil(3_000) { runBlocking { graph.settings.settings.first().epgPastDays == 2 } }
@@ -428,7 +429,7 @@ class SettingsTest {
     @Test
     fun appearanceAndRecentChoicesPersist() {
         launchWith(xtream = false)
-        rule.onNodeWithTag("section_appearance").activate()
+        rule.onNodeWithTag(settingsTile("section_appearance", "section_channels")).activate()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("setting_panel_timeout") }
         rule.onNodeWithTag("setting_panel_timeout").activate() // 10 s → 20 s
         rule.onNodeWithTag("setting_guide_highlight").activate() // On-air → Progress only
@@ -436,7 +437,7 @@ class SettingsTest {
         rule.waitUntil(3_000) {
             runBlocking { graph.settings.settings.first().let { it.panelTimeoutSec == 20 && it.guideHighlight == app.tiviate.data.GuideHighlight.PROGRESS && !it.listShowProgramme } }
         }
-        rule.onNodeWithTag("section_other").activate()
+        rule.onNodeWithTag(settingsTile("section_other", "section_channels")).activate()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("setting_recent_count") }
         rule.onNodeWithTag("setting_recent_count").activate() // 50 → 100
         rule.waitUntil(3_000) { runBlocking { graph.settings.settings.first().recentCount == 100 } }

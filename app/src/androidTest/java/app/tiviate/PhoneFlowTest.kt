@@ -187,7 +187,7 @@ class PhoneFlowTest {
         // Tablets keep the two-column settings: Back leaves at once. Phones go back to the list first.
         if (rule.onAllNodesWithTagExists("settings_back")) {
             Remote.back()
-            rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("section_general") }
+            rule.waitUntil(5_000) { rule.onAllNodesWithTagExists(settingsTile("section_general", "section_playlists")) }
         }
         Remote.back()
         rule.onNodeWithTag("tab_search").performClick()

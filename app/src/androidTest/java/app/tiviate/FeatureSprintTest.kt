@@ -110,7 +110,7 @@ class FeatureSprintTest {
         val id = addM3u()
         launch(id)
         openSettings()
-        rule.onNodeWithTag("section_appearance").activate()
+        rule.onNodeWithTag(settingsTile("section_appearance", "section_channels")).activate()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("setting_manage_groups") }
         rule.onNodeWithTag("setting_manage_groups").activate()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("groups_invert") }
@@ -126,7 +126,7 @@ class FeatureSprintTest {
         val id = addM3u()
         launch(id)
         openSettings()
-        rule.onNodeWithTag("section_appearance").activate()
+        rule.onNodeWithTag(settingsTile("section_appearance", "section_channels")).activate()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("setting_manage_groups") }
         rule.onNodeWithTag("setting_manage_groups").activate()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("groups_filter") }
@@ -240,7 +240,7 @@ class FeatureSprintTest {
         val id = addM3u()
         launch(id)
         openSettings()
-        rule.onNodeWithTag("section_guide").activate()
+        rule.onNodeWithTag(settingsTile("section_guide", "section_channels")).activate()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("epg_unguided") }
         rule.onNodeWithTag("epg_unguided").activate()
         rule.waitUntil(5_000) { rule.textExists("Every channel has a guide.") || rule.textExists("have no guide") }
