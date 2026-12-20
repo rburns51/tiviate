@@ -43,6 +43,9 @@ sealed interface Screen {
     data object DriveRecordings : Screen
     /** Up to four channels at once. */
     data object MultiView : Screen
+    /** Sedate playback-diag: Recent Playback Problems, and Test This Channel (app.tiviate.ui.diag). */
+    data object PlaybackProblems : Screen
+    data class ChannelTest(val playlistId: Long, val stableKey: String) : Screen
 }
 
 /** A tiny back stack; screens are cheap to recreate and state that must survive lives in view models/DB. */

@@ -354,6 +354,9 @@ fun ChannelSheet(
             if (ch.renamed) add(SheetItem.Row("sheet_restore_name", t("Restore channel name")) { scope.launch { graph.channels.restoreChannelName(ch); onClose() } })
             add(SheetItem.Row("sheet_assign_guide", t("Assign guide")) { dialog = SheetDialog.AssignGuide })
             if (ch.epgRef != null) add(SheetItem.Row("sheet_guide_time", t("Guide time")) { dialog = SheetDialog.GuideTime })
+            // Sedate playback-diag: test the channel's video decoders, and the decoder chosen for it (OK removes it).
+            add(SheetItem.Row("sheet_test_channel", t(app.tiviate.ui.diag.DiagCopy.TEST_THIS_CHANNEL)) { onClose(); app.tiviate.ui.diag.openChannelTest(nav, graph, ch) })
+            app.tiviate.ui.diag.DiagCopy.channelDecoderRow(ch)?.let { (label, value, forget) -> add(SheetItem.Row("sheet_channel_decoder", label, value) { forget(); onMessage(t(app.tiviate.ui.diag.DiagCopy.CHOICE_REMOVED)); onClose() }) }
             add(SheetItem.Row("sheet_add_to_group", t("Add to group")) { dialog = SheetDialog.AddToGroup })
             if (cat is Category.Custom) {
                 add(SheetItem.Row("sheet_remove_from_group", tf("Remove from %s", cat.name)) {

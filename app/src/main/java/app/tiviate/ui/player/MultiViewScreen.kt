@@ -768,6 +768,7 @@ private fun tilePlayer(context: Context, http: OkHttpClient, userAgent: String, 
             setMediaItem(MediaItem.Builder().setUri(channel.streamUrl).setMimeType(mime).build())
             volume = 0f
             playWhenReady = true // prepared by its Tile once Tiviate is on screen
+            app.tiviate.diag.PlaybackDiag.tile(this, channel) // Sedate playback-diag: a record for the tile
         }
 }
 

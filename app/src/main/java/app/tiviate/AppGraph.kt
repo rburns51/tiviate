@@ -126,6 +126,7 @@ class AppGraph(context: Context) {
         PlayerController(appContext, http, settings, channels, appScope).also { p ->
             // Sedate rewind-channels: connection limits and recordings, for channels kept for rewind.
             p.rewindLines = app.tiviate.player.RewindLines(db, { id -> playlists.xtreamAccount(id)?.maxConnections }, appScope)::line
+            app.tiviate.diag.PlaybackDiag.install(appContext, { p.current.value }, { p.foreground }) // Sedate playback-diag: records stay on this box
         }
     }
 

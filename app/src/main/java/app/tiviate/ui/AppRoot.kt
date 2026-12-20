@@ -318,6 +318,8 @@ fun AppRoot() {
                 Screen.Recordings -> app.tiviate.ui.library.RecordingsScreen()
                 Screen.DriveRecordings -> app.tiviate.ui.library.DriveRecordingsScreen()
                 Screen.MultiView -> app.tiviate.ui.player.MultiViewScreen()
+                Screen.PlaybackProblems -> app.tiviate.ui.diag.PlaybackProblemsScreen() // Sedate playback-diag
+                is Screen.ChannelTest -> app.tiviate.ui.diag.ChannelTestScreen(screen.playlistId, screen.stableKey) // Sedate playback-diag
             }
             SedateSplashOver(nav.current, dialogOpen) // Sedate TV
             }

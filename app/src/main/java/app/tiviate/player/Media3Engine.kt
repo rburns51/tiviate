@@ -234,6 +234,7 @@ class Media3Engine(
         watchdog,
         schedule = { delay, issue ->
             _state.update { it.copy(isBuffering = true, retrying = reconnector.attempt, notice = if (issue.longRetry) BUSY_NOTICE else null) }
+            diag.reconnect(issue.name) // Sedate playback-diag
             main.postDelayed(retryRunnable, delay)
         },
         giveUp = { issue, detail -> gaveUp(issue, detail) },
@@ -242,6 +243,7 @@ class Media3Engine(
     internal fun gaveUp(issue: PlaybackIssue, given: String?) {
         // Sedate TV (dvr-connection): the account is busy and a recording holds one of its connections: the card says so.
         val detail = if (issue == PlaybackIssue.ACCOUNT_BUSY && app.tiviate.data.record.RecordingConnections.any()) app.tiviate.ui.t("A recording is using one of your provider's connections.") else given
+        diag.gaveUp(listOfNotNull(issue.title, given).joinToString(": ")) // Sedate playback-diag
         handingOver = true // set before stop(): its idle event must not hide the spinner
         player.stop() // a stalled stream still holds the account's connection
         dropBuffer() // and so does the rewind buffer; "Try again" takes the channel in afresh
@@ -255,6 +257,7 @@ class Media3Engine(
     /** The error card for [issue]. */
     fun showIssue(issue: PlaybackIssue, detail: String?) {
         handingOver = false
+        diag.showedIssue(listOfNotNull(issue.title, detail).joinToString(": ")) // Sedate playback-diag
         _state.update {
             it.copy(isBuffering = false, isPlaying = false, issue = issue, issueDetail = detail, error = issue.title, notice = null, retrying = 0)
         }
@@ -286,7 +289,7 @@ class Media3Engine(
                 catchUpSample(now, p, r, liveItem) // Sedate live-speed (item 4)
                 // Tunnelled video shows frames the app can't check for a frozen picture; a software decoder in use has nothing to fall back to.
                 val video = p.videoFormat
-                if (video != null && !decoder.software && !settings.preferSoftwareDecoder && !settings.useTunneling) {
+                if (video != null && !softwareFirst && !settings.useTunneling) { // Sedate playback-diag: software for any reason (was: fallback or the setting)
                     val shown = p.videoDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount.toLong() }
                     if (shown != null && frozenPicture.onSample(now, p.isPlaying, shown, p.currentPosition) &&
                         FreezeJudge.decoderToBlame(file, p.currentPosition, itemStartPositionMs, arriving)
@@ -526,6 +529,7 @@ class Media3Engine(
         override fun onTransferEnd(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) = Unit
         override fun onBytesTransferred(source: androidx.media3.datasource.DataSource, dataSpec: androidx.media3.datasource.DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
             if (bytesTransferred > 0) lastBytesAt.set(SystemClock.elapsedRealtime())
+            diag.bytes(bytesTransferred) // Sedate playback-diag
         }
     }
 
@@ -560,6 +564,14 @@ class Media3Engine(
         app.tiviate.data.EventLog.note("Player", "The new channel was slow to start while a kept channel held a connection: kept channels on this line now keep only what they recorded")
         startBuffer(r, resumeKept = resumingLink == r.url)
     }
+
+    /** Sedate playback-diag: one record per start (app.tiviate.diag); the decoder in use, and why, comes from [wantSoftware]. */
+    internal val diag = app.tiviate.diag.PlaybackDiag.forEngine({ app.tiviate.diag.ChannelDecoders.reason(rewindPlaylistId, request?.channelKey, settings.preferSoftwareDecoder, decoder.software) }) {
+        app.tiviate.diag.EngineFacts(settings.useTunneling, settings.refreshRateMatch.name, request?.let { bufferedLocal != null && bufferedLink == it.url } == true, _state.value.frameRate)
+    }
+
+    /** Sedate playback-diag: the software video decoder first? A choice made for this channel beats the setting, never a fallback. */
+    private fun wantSoftware(): Boolean = app.tiviate.diag.ChannelDecoders.softwareFirst(rewindPlaylistId, request?.channelKey, settings.preferSoftwareDecoder, decoder.software)
 
     // Declared after the listener/runnables above (and decoder, loadControl): Kotlin initialises properties in order.
     var player: ExoPlayer = buildPlayer(settings)
@@ -631,7 +643,7 @@ class Media3Engine(
             .setExtensionRendererMode(if (s.preferSoftwareAudio || softwareAudio) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         // Sedate live-speed (item 3): the decoder order is read each time a decoder is set up, so a switch to or from the
         // software decoder only lets the decoders go (releaseDecoders) instead of building a new player.
-        softwareFirst = s.preferSoftwareDecoder || decoder.software
+        softwareFirst = wantSoftware() // Sedate playback-diag (was: s.preferSoftwareDecoder || decoder.software; s is settings here)
         renderers.setMediaCodecSelector(decoderChoice)
 
         val trackSelector = DefaultTrackSelector(context).apply {
@@ -660,6 +672,7 @@ class Media3Engine(
                 playWhenReady = true
                 addListener(listener)
                 addAnalyticsListener(decoderCount) // Sedate live-speed: was a video decoder set up for this channel?
+                addAnalyticsListener(diag) // Sedate playback-diag
             }
     }
 
@@ -715,6 +728,7 @@ class Media3Engine(
         main.removeCallbacks(retryRunnable)
         main.removeCallbacks(bufferStallCheck)
         resolving?.cancel(); resolving = null
+        diag.started(channelKey, url, archiveSpan != null) // Sedate playback-diag
         // Sedate live-speed: timing from here (or the key press) to the first picture; the last channel's picture stays at most
         // STALE_FRAME_MS under the spinner.
         val now = SystemClock.elapsedRealtime()
@@ -733,7 +747,7 @@ class Media3Engine(
             originalUrl = url, startAtMs = startAtMs, drm = drm, manifestMime = manifestMime, alternatives = alternatives, subtitle = subtitle,
         )
         // Sedate TV (playback-fix): the software video decoder was for the item before; this one starts on hardware.
-        if (decoder.newItem(channelKey)) releaseDecoders() // Sedate live-speed: the same player, its decoders set up again
+        if (decoder.newItem(channelKey) || wantSoftware() != softwareFirst) releaseDecoders() // Sedate live-speed; playback-diag: or this channel's own choice
         requestPlaylist = rewindPlaylistId // Sedate rewind-channels
         reconnector.reset()
         reconnector.quick = quick
@@ -977,7 +991,7 @@ class Media3Engine(
 
     /** stop() resets the renderers, so the next start sets its decoders up afresh through [decoderChoice]. */
     private fun releaseDecoders() {
-        softwareFirst = settings.preferSoftwareDecoder || decoder.software
+        softwareFirst = wantSoftware() // Sedate playback-diag
         val oldCalls = callGate.snapshot()
         player.stop()
         CallGate.close(oldCalls)
@@ -1127,6 +1141,7 @@ class Media3Engine(
             else r.copy(url = workingUrl[r.channelKey] ?: r.originalUrl, forcedMime = null, triedOtherFormat = false, played = false)
         }
         reconnector.reset()
+        diag.restarted() // Sedate playback-diag
         _state.update { it.copy(error = null, issue = null, issueDetail = null, isBuffering = true) }
         startCurrent(keepPlace = true)
     }
@@ -1216,6 +1231,7 @@ class Media3Engine(
         stopCatchUp()
         liveStall.reset()
         firstShownKey = null // Sedate TV (splash-ready)
+        if (request != null) diag.stopped() // Sedate playback-diag
         request = null
         pausedAtMs = null
         handingOver = false
@@ -1230,6 +1246,7 @@ class Media3Engine(
     }
 
     override fun release() {
+        diag.stopped() // Sedate playback-diag
         main.removeCallbacksAndMessages(null)
         liveBuffer?.clear()
         rewindChannels.clear() // Sedate rewind-channels
