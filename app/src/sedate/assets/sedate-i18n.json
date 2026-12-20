@@ -387,7 +387,6 @@
     "The guide link sent no programmes, so the previous guide was kept.": "The guide link sent no programs, so the previous guide was kept.",
     "No programme information": "No program information",
     "An .m3u file on this device @@welcome": "M3U file on this device",
-    "This device can't pick a file. @@welcome": "File selection is not available on this device.",
     "TV guide address/EPG (optional) @@add_playlist": "TV guide URL (optional)",
     "Hold OK on a channel and choose Add to Favorites. @@channel_list": "Hold OK on a channel, then select Add to Favorites.",
     "Sync between devices @@section_list": "Sync Between Devices",

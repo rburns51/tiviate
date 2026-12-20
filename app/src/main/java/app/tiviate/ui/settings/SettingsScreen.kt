@@ -2625,9 +2625,6 @@ internal fun BackupRows() {
         status = t("Restoring… loading your channels")
         restoreBackup(graph, activity ?: return, uri) { ok -> busy = false; if (!ok) status = t("Couldn't read this backup") }
     }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) confirm = uri
-    }
     val writePermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
 
     Part("bk_h") {
@@ -2654,10 +2651,9 @@ internal fun BackupRows() {
                 backups = app.tiviate.data.backup.BackupFiles.list(context)
             }
         }, tag = "backup_now")
-    NavRow(t("Restore a backup"), {
-        // Report #158: Fire TV has no file picker.
-        runCatching { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { status = t("This device can't pick a file.") }
-    }, tag = "backup_pick", caption = t("Choose a file…"))
+    // Report #158 and Reddit (Fire TV): no system file picker, so the in-app chooser (Sedate reddit-fixes, B3).
+    val nav = app.tiviate.ui.LocalNavigator.current
+    NavRow(t("Restore a backup"), { nav.push(app.tiviate.ui.Screen.RestoreBackup) }, tag = "backup_pick", caption = t("From this device, a USB drive or your phone"))
     backups.take(5).forEach { f ->
         NavRow(t("Restore") + ": " + f.name.substringAfter("-backup-").removeSuffix(".json"), { confirm = f.uri }, tag = "backup_restore_${f.name}")
     }

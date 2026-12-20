@@ -318,6 +318,7 @@ fun AppRoot() {
                 Screen.Recordings -> app.tiviate.ui.library.RecordingsScreen()
                 Screen.DriveRecordings -> app.tiviate.ui.library.DriveRecordingsScreen()
                 Screen.MultiView -> app.tiviate.ui.player.MultiViewScreen()
+                Screen.RestoreBackup -> app.tiviate.ui.settings.RestoreChooserScreen() // Sedate reddit-fixes (B3)
             }
             SedateSplashOver(nav.current, dialogOpen) // Sedate TV
             }

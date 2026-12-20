@@ -43,6 +43,8 @@ sealed interface Screen {
     data object DriveRecordings : Screen
     /** Up to four channels at once. */
     data object MultiView : Screen
+    /** Sedate reddit-fixes (B3): the in-app backup chooser (Fire TV has no file picker). */
+    data object RestoreBackup : Screen
 }
 
 /** A tiny back stack; screens are cheap to recreate and state that must survive lives in view models/DB. */
