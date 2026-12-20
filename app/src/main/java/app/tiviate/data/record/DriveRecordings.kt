@@ -195,6 +195,7 @@ object DriveRecordings {
             DriveProblem.LIMIT, DriveProblem.DAILY_LIMIT -> t("Google Drive asked to wait. The upload tries again later.")
             DriveProblem.SERVER, DriveProblem.REFUSED -> t("Google Drive had a problem. Try again later.")
             DriveProblem.NETWORK -> t("Google Drive could not be reached.")
+            DriveProblem.MISMATCH -> t("The copy in Google Drive did not match the one on this box.")
         }
         is LocalFileGone -> t("The file is no longer on this device.")
         is UploadStopped -> t("Google Drive could not be reached.")

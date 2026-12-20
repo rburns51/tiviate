@@ -62,9 +62,17 @@ enum class DriveProblem {
     REFUSED,
     SERVER,
     NETWORK,
+    /** Sedate TV (dvr-storage): Drive's copy did not match the box's (size or MD5) twice; the box keeps the recording. */
+    MISMATCH,
 }
 
-class DriveException(val problem: DriveProblem, detail: String, cause: Throwable? = null) : IOException(detail, cause) {
+class DriveException(
+    val problem: DriveProblem,
+    detail: String,
+    cause: Throwable? = null,
+    /** Google's Retry-After, when it sent one (429, 503). */
+    val retryAfterMs: Long? = null,
+) : IOException(detail, cause) {
     /** Worth trying again later, from the upload work. */
     val retry: Boolean get() = soon || problem == DriveProblem.DAILY_LIMIT
     /** Worth trying again within the same upload, after a few seconds. */
